@@ -143,12 +143,7 @@ function finish(state: GameState, winner: Player | null, reason: GameState['endR
  * Applies a move for `player`. Returns an error string for illegal moves.
  * Never mutates the input state.
  */
-export function applyMove(
-  state: GameState,
-  player: Player,
-  pieceId: string,
-  to: Square,
-): MoveResult | string {
+export function applyMove(state: GameState, player: Player, pieceId: string, to: Square): MoveResult | string {
   if (state.phase !== 'playing') return 'Game is not in progress';
   if (state.turn !== player) return 'Not your turn';
   const piece = state.pieces.find((p) => p.id === pieceId);
@@ -195,7 +190,9 @@ export function applyMove(
   // This player's Flag just reached the far row.
   const moverAlive = pieces.some((p) => p.id === mover.id);
   if (moverAlive && mover.rank === Rank.Flag && mover.y === farRow(player)) {
-    const threatened = neighbors(mover).some((s) => pieces.some((p) => p.x === s.x && p.y === s.y && p.owner !== player));
+    const threatened = neighbors(mover).some((s) =>
+      pieces.some((p) => p.x === s.x && p.y === s.y && p.owner !== player),
+    );
     if (!threatened) return { state: finish(next, player, 'flag-reached-far-row'), record };
     next = { ...next, pendingFlag: { player, pieceId: mover.id } };
   }

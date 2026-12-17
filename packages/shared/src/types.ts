@@ -87,13 +87,7 @@ export interface VisiblePiece {
 export type ChallengeOutcome = 'attacker' | 'defender' | 'split';
 
 export type EndReason =
-  | 'flag-captured'
-  | 'flag-reached-far-row'
-  | 'resigned'
-  | 'draw-agreed'
-  | 'timeout'
-  | 'no-moves'
-  | 'abandoned';
+  'flag-captured' | 'flag-reached-far-row' | 'resigned' | 'draw-agreed' | 'timeout' | 'no-moves' | 'abandoned';
 
 export type Phase = 'setup' | 'playing' | 'finished';
 

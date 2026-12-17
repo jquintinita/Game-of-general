@@ -64,5 +64,7 @@ export interface ClientToServer {
 export interface ServerToClient {
   room: (view: RoomView) => void;
   queued: () => void;
+  /** Quick match found: the queued player's room code and rejoin token. */
+  matched: (code: string, token: string) => void;
   notice: (text: string) => void;
 }
