@@ -1,7 +1,0 @@
-# Render Blueprint: one web service runs the game server and serves the client.
-services:
-  - type: web
-    name: game-of-general
-    runtime: docker
-    plan: free
-    healthCheckPath: /health

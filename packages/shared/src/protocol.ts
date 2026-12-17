@@ -4,8 +4,10 @@ import type { ChallengeOutcome, EndReason, Placement, Player, Square, VisiblePie
 export const MOVE_SECONDS = 60;
 /** Seconds for setup before a random layout is used. */
 export const SETUP_SECONDS = 180;
-/** Seconds a disconnected player has to come back before forfeiting. */
+/** Seconds a player can be unseen (no polls) before forfeiting. */
 export const RECONNECT_SECONDS = 60;
+/** A player counts as connected if seen within this many seconds. */
+export const ONLINE_SECONDS = 8;
 
 export type RoomPhase = 'waiting' | 'setup' | 'playing' | 'finished';
 
@@ -27,6 +29,10 @@ export interface LastMove {
 /** Everything one player is allowed to know about a room. Built on the server per player. */
 export interface RoomView {
   code: string;
+  /** Increases on every change, so clients can skip unchanged polls. */
+  version: number;
+  /** Quick-match room still waiting for an opponent. */
+  isPublic: boolean;
   you: Player;
   seats: [SeatView | null, SeatView | null];
   phase: RoomPhase;
@@ -44,27 +50,29 @@ export interface RoomView {
   moveCount: number;
 }
 
-export type Ack = (res: { ok: true; code?: string; token?: string } | { ok: false; error: string }) => void;
+/**
+ * Requests to POST /api/game. Every request except create/join/quickMatch carries the room
+ * code and the seat token the server issued, which is how the server knows who is asking.
+ */
+export type ApiRequest =
+  | { action: 'createRoom'; name: string }
+  | { action: 'joinRoom'; code: string; name: string }
+  | { action: 'quickMatch'; name: string }
+  | { action: 'poll'; code: string; token: string; since?: number }
+  | { action: 'submitSetup'; code: string; token: string; placement: Placement[] }
+  | { action: 'move'; code: string; token: string; pieceId: string; to: Square }
+  | { action: 'resign'; code: string; token: string }
+  | { action: 'offerDraw'; code: string; token: string }
+  | { action: 'respondDraw'; code: string; token: string; accept: boolean }
+  | { action: 'rematch'; code: string; token: string }
+  | { action: 'leave'; code: string; token: string };
 
-export interface ClientToServer {
-  quickMatch: (name: string, ack: Ack) => void;
-  createRoom: (name: string, ack: Ack) => void;
-  joinRoom: (code: string, name: string, ack: Ack) => void;
-  rejoin: (code: string, token: string, ack: Ack) => void;
-  cancelQueue: () => void;
-  submitSetup: (placement: Placement[], ack: Ack) => void;
-  move: (pieceId: string, to: Square, ack: Ack) => void;
-  resign: () => void;
-  offerDraw: () => void;
-  respondDraw: (accept: boolean) => void;
-  rematch: () => void;
-  leave: () => void;
-}
-
-export interface ServerToClient {
-  room: (view: RoomView) => void;
-  queued: () => void;
-  /** Quick match found: the queued player's room code and rejoin token. */
-  matched: (code: string, token: string) => void;
-  notice: (text: string) => void;
-}
+export type ApiResponse =
+  | {
+      ok: true;
+      /** Present after create/join/quickMatch. */
+      session?: { code: string; token: string };
+      /** Omitted on a poll when nothing changed since `since`. */
+      view?: RoomView;
+    }
+  | { ok: false; error: string; /** The room or seat no longer exists. */ gone?: boolean };

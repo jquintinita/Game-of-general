@@ -1,0 +1,169 @@
+import { describe, expect, it } from 'vitest';
+import {
+  MOVE_SECONDS,
+  RECONNECT_SECONDS,
+  SETUP_SECONDS,
+  randomPlacement,
+  type ApiResponse,
+  type RoomView,
+} from '@gog/shared';
+import { GameApi } from './api.ts';
+import { MemoryStore } from './store.ts';
+
+function setup() {
+  let clock = 1_000_000;
+  const api = new GameApi(new MemoryStore(), () => clock);
+  const call = async (body: object) => api.handle(body);
+  const ok = async (body: object) => {
+    const r = await call(body);
+    if (!r.ok) throw new Error(r.error);
+    return r;
+  };
+  return { api, call, ok, advance: (ms: number) => (clock += ms) };
+}
+
+type Session = { code: string; token: string };
+
+async function startGame(t: ReturnType<typeof setup>) {
+  const a = (await t.ok({ action: 'createRoom', name: 'Alice' })).session as Session;
+  const b = (await t.ok({ action: 'joinRoom', code: a.code.toLowerCase(), name: 'Bob' })).session as Session;
+  const va = (await t.ok({ action: 'poll', ...a })).view!;
+  const vb = (await t.ok({ action: 'poll', ...b })).view!;
+  expect(va.phase).toBe('setup');
+  return { a, b, pa: va.you, pb: vb.you };
+}
+
+describe('game API', () => {
+  it('plays a whole game; enemy ranks never leak before the end', async () => {
+    const t = setup();
+    const { a, b, pa, pb } = await startGame(t);
+    expect(pa).not.toBe(pb);
+
+    const bad = await t.call({ action: 'submitSetup', ...a, placement: randomPlacement(pb) });
+    expect(bad.ok).toBe(false);
+    await t.ok({ action: 'submitSetup', ...a, placement: randomPlacement(pa) });
+    const started = await t.ok({ action: 'submitSetup', ...b, placement: randomPlacement(pb) });
+    expect(started.view!.phase).toBe('playing');
+
+    const sessions = { [pa]: a, [pb]: b } as Record<number, Session>;
+    const seenViews: RoomView[] = [];
+    let view = started.view!;
+    let rand = 7;
+    const next = () => (rand = (rand * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    for (let i = 0; i < 2000 && view.phase === 'playing'; i++) {
+      const me = sessions[view.turn];
+      const mine = (await t.ok({ action: 'poll', ...me })).view!;
+      seenViews.push(mine);
+      const own = mine.pieces.filter((p) => p.owner === mine.you);
+      const options = own.flatMap((p) =>
+        [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ]
+          .map(([dx, dy]) => ({ pieceId: p.id, to: { x: p.x + dx, y: p.y + dy } }))
+          .filter(({ to }) => to.x >= 0 && to.x < 9 && to.y >= 0 && to.y < 8)
+          .filter(({ to }) => !own.some((q) => q.x === to.x && q.y === to.y)),
+      );
+      const pick = options[Math.floor(next() * options.length)];
+      view = (await t.ok({ action: 'move', ...me, ...pick })).view!;
+      t.advance(500);
+    }
+    for (const v of seenViews)
+      expect(v.pieces.filter((p) => p.owner !== v.you).every((p) => p.rank === null)).toBe(true);
+    if (view.phase === 'playing') view = (await t.ok({ action: 'resign', ...a })).view!;
+    expect(view.phase).toBe('finished');
+    expect(view.pieces.every((p) => p.rank !== null)).toBe(true);
+  });
+
+  it('rejects wrong-turn moves, bad tokens and unknown rooms', async () => {
+    const t = setup();
+    const { a, b, pa, pb } = await startGame(t);
+    await t.ok({ action: 'submitSetup', ...a, placement: randomPlacement(pa) });
+    const v = (await t.ok({ action: 'submitSetup', ...b, placement: randomPlacement(pb) })).view!;
+    const waiter = v.turn === pa ? b : a;
+    const wv = (await t.ok({ action: 'poll', ...waiter })).view!;
+    const p = wv.pieces.find((q) => q.owner === wv.you)!;
+    const r = await t.call({
+      action: 'move',
+      ...waiter,
+      pieceId: p.id,
+      to: { x: p.x, y: p.y + (wv.you === 0 ? 1 : -1) },
+    });
+    expect(r).toMatchObject({ ok: false, error: 'Not your turn' });
+    expect(await t.call({ action: 'poll', code: a.code, token: 'nope' })).toMatchObject({ ok: false, gone: true });
+    expect(await t.call({ action: 'poll', code: 'ZZZZZZ', token: a.token })).toMatchObject({ ok: false, gone: true });
+    expect(await t.call({ action: 'hack' })).toMatchObject({ ok: false });
+  });
+
+  it('poll returns nothing when unchanged', async () => {
+    const t = setup();
+    const { a } = await startGame(t);
+    const v = (await t.ok({ action: 'poll', ...a })).view!;
+    const again = (await t.ok({ action: 'poll', ...a, since: v.version })) as ApiResponse;
+    expect(again).toEqual({ ok: true });
+  });
+
+  it('setup timer gives random layouts; move timer forfeits', async () => {
+    const t = setup();
+    const { a, b } = await startGame(t);
+    // Both keep polling while the clock runs out, as real clients do.
+    const wait = async (ms: number) => {
+      for (let left = ms; left > 0; left -= 5000) {
+        t.advance(Math.min(5000, left));
+        await t.ok({ action: 'poll', ...b });
+        await t.ok({ action: 'poll', ...a });
+      }
+    };
+    await wait(SETUP_SECONDS * 1000 + 1);
+    const v = (await t.ok({ action: 'poll', ...a })).view!;
+    expect(v.phase).toBe('playing');
+    expect(v.pieces).toHaveLength(42);
+    await wait(MOVE_SECONDS * 1000 + 1);
+    const end = (await t.ok({ action: 'poll', ...a })).view!;
+    expect(end).toMatchObject({ phase: 'finished', endReason: 'timeout' });
+    expect(end.winner).not.toBe(v.turn);
+  });
+
+  it('a player who stops polling forfeits', async () => {
+    const t = setup();
+    const { a } = await startGame(t);
+    for (let s = 0; s <= RECONNECT_SECONDS + 5; s += 5) {
+      t.advance(5000);
+      await t.ok({ action: 'poll', ...a });
+    }
+    const v = (await t.ok({ action: 'poll', ...a })).view!;
+    expect(v).toMatchObject({ phase: 'finished', endReason: 'abandoned', winner: v.you });
+  });
+
+  it('quick match pairs an online host and skips a stale one', async () => {
+    const t = setup();
+    const first = await t.ok({ action: 'quickMatch', name: 'A' });
+    expect(first.view).toMatchObject({ phase: 'waiting', isPublic: true });
+    const second = await t.ok({ action: 'quickMatch', name: 'B' });
+    expect(second.session!.code).toBe(first.session!.code);
+    expect(second.view!.phase).toBe('setup');
+
+    const lonely = await t.ok({ action: 'quickMatch', name: 'C' });
+    t.advance(30_000); // C closed the tab
+    const late = await t.ok({ action: 'quickMatch', name: 'D' });
+    expect(late.session!.code).not.toBe(lonely.session!.code);
+    expect(late.view!.phase).toBe('waiting');
+  });
+
+  it('draw, rematch and leave', async () => {
+    const t = setup();
+    const { a, b, pa, pb } = await startGame(t);
+    await t.ok({ action: 'submitSetup', ...a, placement: randomPlacement(pa) });
+    await t.ok({ action: 'submitSetup', ...b, placement: randomPlacement(pb) });
+    await t.ok({ action: 'offerDraw', ...a });
+    const d = (await t.ok({ action: 'respondDraw', ...b, accept: true })).view!;
+    expect(d).toMatchObject({ phase: 'finished', endReason: 'draw-agreed', winner: null });
+    await t.ok({ action: 'rematch', ...a });
+    const r = (await t.ok({ action: 'rematch', ...b })).view!;
+    expect(r.phase).toBe('setup');
+    const left = (await t.ok({ action: 'leave', ...b })).view!;
+    expect(left).toMatchObject({ phase: 'finished', endReason: 'abandoned', winner: pa });
+  });
+});

@@ -1,0 +1,269 @@
+import { randomBytes } from 'node:crypto';
+import {
+  MOVE_SECONDS,
+  ONLINE_SECONDS,
+  RECONNECT_SECONDS,
+  SETUP_SECONDS,
+  agreeDraw,
+  applyMove,
+  createGame,
+  other,
+  randomPlacement,
+  resign,
+  validatePlacement,
+  viewFor,
+  type EndReason,
+  type GameState,
+  type LastMove,
+  type Placement,
+  type Player,
+  type RoomPhase,
+  type RoomView,
+  type Square,
+} from '@gog/shared';
+
+/**
+ * A room is plain JSON so it can live in Redis between requests. Every function here
+ * mutates the room in place and returns an error string or null; the caller saves it.
+ * There are no timers: `tick` applies any deadline that passed, on every request.
+ */
+export interface Seat {
+  name: string;
+  token: string;
+  setup: Placement[] | null;
+  left: boolean;
+}
+
+export interface RoomData {
+  code: string;
+  version: number;
+  isPublic: boolean;
+  phase: RoomPhase;
+  seats: [Seat | null, Seat | null];
+  game: GameState | null;
+  deadline: number | null;
+  lastMove: LastMove | null;
+  drawOfferFrom: Player | null;
+  rematchFrom: Player | null;
+  firstPlayer: Player;
+  seq: number;
+}
+
+/** Last time each seat polled, epoch ms (0 = never). Stored separately so polls stay cheap. */
+export type Seen = [number, number];
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+export function newCode(): string {
+  return Array.from(randomBytes(6), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
+}
+
+export function newToken(): string {
+  return randomBytes(16).toString('hex');
+}
+
+export function cleanName(name: unknown): string {
+  const s =
+    typeof name === 'string'
+      ? name
+          .replace(/[^\p{L}\p{N} _.-]/gu, '')
+          .trim()
+          .slice(0, 20)
+      : '';
+  return s || 'Soldier';
+}
+
+export function newRoom(code: string, isPublic: boolean): RoomData {
+  return {
+    code,
+    version: 0,
+    isPublic,
+    phase: 'waiting',
+    seats: [null, null],
+    game: null,
+    deadline: null,
+    lastMove: null,
+    drawOfferFrom: null,
+    rematchFrom: null,
+    firstPlayer: randomBytes(1)[0] < 128 ? 0 : 1,
+    seq: 0,
+  };
+}
+
+export function seatOfToken(room: RoomData, token: string): Player | null {
+  if (room.seats[0]?.token === token) return 0;
+  if (room.seats[1]?.token === token) return 1;
+  return null;
+}
+
+/** Adds a player to the first free seat. */
+export function join(room: RoomData, name: string, now: number): { player: Player; token: string } | null {
+  if (room.phase !== 'waiting') return null;
+  const player: Player | null = room.seats[0] === null ? 0 : room.seats[1] === null ? 1 : null;
+  if (player === null) return null;
+  const token = newToken();
+  room.seats[player] = { name: cleanName(name), token, setup: null, left: false };
+  if (room.seats[0] && room.seats[1]) startSetup(room, now);
+  return { player, token };
+}
+
+export function leave(room: RoomData, player: Player, now: number): void {
+  if (room.phase === 'setup' || room.phase === 'playing') forfeit(room, player, 'abandoned', now);
+  if (room.phase === 'waiting') room.seats[player] = null;
+  else if (room.seats[player]) room.seats[player]!.left = true;
+}
+
+export function submitSetup(room: RoomData, player: Player, placement: Placement[], now: number): string | null {
+  if (room.phase !== 'setup') return 'Setup is over';
+  const err = validatePlacement(player, placement);
+  if (err) return err;
+  room.seats[player]!.setup = placement.map((p) => ({ rank: p.rank, x: p.x, y: p.y }));
+  if (room.seats[0]?.setup && room.seats[1]?.setup) startPlaying(room, now);
+  return null;
+}
+
+export function move(room: RoomData, player: Player, pieceId: string, to: Square, now: number): string | null {
+  if (room.phase !== 'playing' || !room.game) return 'Game is not in progress';
+  const result = applyMove(room.game, player, pieceId, to);
+  if (typeof result === 'string') return result;
+  room.game = result.state;
+  room.seq += 1;
+  room.lastMove = { seq: room.seq, ...result.record };
+  room.drawOfferFrom = null;
+  if (room.game.phase === 'finished') finish(room);
+  else room.deadline = now + MOVE_SECONDS * 1000;
+  return null;
+}
+
+export function resignGame(room: RoomData, player: Player): string | null {
+  if (room.phase !== 'playing' || !room.game) return 'Game is not in progress';
+  room.game = resign(room.game, player);
+  finish(room);
+  return null;
+}
+
+export function offerDraw(room: RoomData, player: Player): string | null {
+  if (room.phase !== 'playing') return 'Game is not in progress';
+  room.drawOfferFrom = player;
+  return null;
+}
+
+export function respondDraw(room: RoomData, player: Player, accept: boolean): string | null {
+  if (room.phase !== 'playing' || !room.game || room.drawOfferFrom !== other(player)) return 'No draw offer';
+  room.drawOfferFrom = null;
+  if (accept) {
+    room.game = agreeDraw(room.game);
+    finish(room);
+  }
+  return null;
+}
+
+export function requestRematch(room: RoomData, player: Player, now: number): string | null {
+  if (room.phase !== 'finished' || !room.seats[0] || !room.seats[1]) return 'Rematch is not available';
+  if (room.seats[other(player)]!.left) return 'Your opponent has left';
+  if (room.rematchFrom === other(player)) {
+    room.firstPlayer = other(room.firstPlayer);
+    startSetup(room, now);
+  } else {
+    room.rematchFrom = player;
+  }
+  return null;
+}
+
+/**
+ * Applies anything time has decided since the last request: setup or move deadlines, and
+ * players who stopped polling. Returns true if the room changed.
+ */
+export function tick(room: RoomData, now: number, seen: Seen): boolean {
+  if (room.phase === 'setup' || room.phase === 'playing') {
+    for (const p of [0, 1] as Player[]) {
+      if (seen[p] && now - seen[p] > RECONNECT_SECONDS * 1000) {
+        forfeit(room, p, 'abandoned', now);
+        return true;
+      }
+    }
+  }
+  if (room.deadline === null || now < room.deadline) return false;
+  if (room.phase === 'setup') {
+    for (const p of [0, 1] as Player[]) {
+      const seat = room.seats[p];
+      if (seat && !seat.setup) seat.setup = randomPlacement(p);
+    }
+    startPlaying(room, now);
+    return true;
+  }
+  if (room.phase === 'playing' && room.game) {
+    forfeit(room, room.game.turn, 'timeout', now);
+    return true;
+  }
+  return false;
+}
+
+export function roomView(room: RoomData, player: Player, now: number, seen: Seen): RoomView {
+  const g = room.game;
+  const seat = (p: Player) => {
+    const s = room.seats[p];
+    if (!s) return null;
+    return { name: s.name, connected: !s.left && now - seen[p] < ONLINE_SECONDS * 1000, ready: s.setup !== null };
+  };
+  return {
+    code: room.code,
+    version: room.version,
+    isPublic: room.isPublic,
+    you: player,
+    seats: [seat(0), seat(1)],
+    phase: room.phase,
+    pieces: g ? viewFor(g, player) : [],
+    turn: g?.turn ?? room.firstPlayer,
+    deadline: room.deadline,
+    winner: g?.winner ?? null,
+    endReason: g?.endReason ?? null,
+    lastMove: room.lastMove,
+    drawOfferFrom: room.drawOfferFrom,
+    rematchFrom: room.rematchFrom,
+    yourFlagPending: g?.pendingFlag?.player === player,
+    moveCount: g?.history.length ?? 0,
+  };
+}
+
+function startSetup(room: RoomData, now: number): void {
+  room.phase = 'setup';
+  room.isPublic = false;
+  room.game = null;
+  room.lastMove = null;
+  room.drawOfferFrom = null;
+  room.rematchFrom = null;
+  room.seq = 0;
+  for (const seat of room.seats) if (seat) seat.setup = null;
+  room.deadline = now + SETUP_SECONDS * 1000;
+}
+
+function startPlaying(room: RoomData, now: number): void {
+  room.game = createGame([room.seats[0]!.setup!, room.seats[1]!.setup!], room.firstPlayer);
+  room.phase = 'playing';
+  room.seq = 0;
+  room.deadline = now + MOVE_SECONDS * 1000;
+}
+
+function forfeit(room: RoomData, player: Player, reason: EndReason, _now: number): void {
+  if (room.phase === 'setup') {
+    room.game = {
+      phase: 'finished',
+      pieces: [],
+      turn: player,
+      pendingFlag: null,
+      winner: other(player),
+      endReason: reason,
+      history: [],
+    };
+  } else if (room.phase === 'playing' && room.game) {
+    room.game = { ...room.game, phase: 'finished', winner: other(player), endReason: reason, pendingFlag: null };
+  } else return;
+  finish(room);
+}
+
+function finish(room: RoomData): void {
+  room.phase = 'finished';
+  room.deadline = null;
+  room.drawOfferFrom = null;
+}

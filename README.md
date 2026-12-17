@@ -13,14 +13,16 @@ Not yet built: accounts, ratings, match history, computer opponent.
 ## Stack
 
 - `packages/shared`: rules engine (TypeScript, no dependencies) used by both server and client
-- `server`: Node.js + Socket.IO. The server is the arbiter: each player only ever receives their own ranks
-- `client`: React + React Three Fiber (Three.js) 3D board, plain CSS overlay, WebAudio sound
+- `server`: stateless game API (`POST /api/game`). The server is the arbiter: each player only ever receives
+  their own ranks. Games live in Redis (Upstash) between requests; timers are applied on each request
+- `client`: React + React Three Fiber (Three.js) 3D board, plain CSS overlay, WebAudio sound. Polls the API
+  about once a second
 
 ## Run locally
 
 ```sh
 npm install
-npm run dev          # server on :3001, client on http://localhost:5173
+npm run dev          # API on :3001 (in-memory storage), client on http://localhost:5173
 ```
 
 Open two browser windows to play yourself.
@@ -28,16 +30,16 @@ Open two browser windows to play yourself.
 ## Test
 
 ```sh
-npm test             # rules + online integration tests
+npm test             # rules + API tests
 npm run typecheck
 ```
 
-## Production
+## Deploy (Vercel)
 
-```sh
-npm run build        # builds the client into client/dist
-npm start            # one process serves the client and the game on $PORT (default 3001)
-```
+1. Import the repo in Vercel. `vercel.json` sets the build (`node scripts/build-vercel.mjs`), which outputs the
+   static client and one function at `/api/game` using the Build Output API.
+2. Add **Upstash for Redis** from the Vercel Marketplace (Storage tab) and connect it to the project. It sets
+   `KV_REST_API_URL` and `KV_REST_API_TOKEN`, which the server reads.
+3. Redeploy.
 
-A `Dockerfile` and a Render blueprint (`render.yaml`) are included. Any host that keeps a Node
-process running with WebSockets works (Render, Fly.io, Railway). Serverless hosts like Vercel do not.
+Usage on free tiers: each player polls about once a second during a game.

@@ -1,18 +1,17 @@
 import { create } from 'zustand';
-import { io, type Socket } from 'socket.io-client';
 import {
   randomPlacement,
-  type ClientToServer,
+  type ApiRequest,
+  type ApiResponse,
   type Placement,
   type RoomView,
-  type ServerToClient,
   type Square,
 } from '@gog/shared';
 
-type GameSocket = Socket<ServerToClient, ClientToServer>;
-
 const SESSION_KEY = 'gog-session';
 const NAME_KEY = 'gog-name';
+const POLL_MS = 1000;
+const POLL_HIDDEN_MS = 4000;
 
 export interface Notice {
   id: number;
@@ -61,13 +60,17 @@ export interface GameStore {
   dismissNotice(id: number): void;
 }
 
-let socket: GameSocket;
-let noticeId = 0;
+type Session = { code: string; token: string };
+type SessionAction = Extract<ApiRequest, { token: string }>['action'];
 
-function saveSession(code: string, token: string) {
-  localStorage.setItem(SESSION_KEY, JSON.stringify({ code, token }));
+let noticeId = 0;
+let session: Session | null = loadSession();
+
+function saveSession(s: Session) {
+  session = s;
+  localStorage.setItem(SESSION_KEY, JSON.stringify(s));
 }
-function loadSession(): { code: string; token: string } | null {
+function loadSession(): Session | null {
   try {
     return JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null');
   } catch {
@@ -75,32 +78,32 @@ function loadSession(): { code: string; token: string } | null {
   }
 }
 function clearSession() {
+  session = null;
   localStorage.removeItem(SESSION_KEY);
 }
 
-export const useGame = create<GameStore>((set, get) => {
-  socket = io({ transports: ['websocket', 'polling'] });
+async function post(body: ApiRequest): Promise<ApiResponse> {
+  const res = await fetch('/api/game', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()) as ApiResponse;
+}
 
+export const useGame = create<GameStore>((set, get) => {
   const fail = (error: string) => get().notify(error, 'error');
 
-  socket.on('connect', () => {
-    set({ connected: true });
-    const session = loadSession();
-    if (session) {
-      socket.emit('rejoin', session.code, session.token, (res) => {
-        if (!res.ok) clearSession();
-      });
+  /** Applies a fresh view from the server. Quick-match rooms still waiting show as "queued" in the lobby. */
+  const applyView = (view: RoomView) => {
+    const current = get().view;
+    if (current && current.code === view.code && view.version < current.version) return; // stale reply
+    if (view.phase === 'waiting' && view.isPublic) {
+      set({ queued: true, view: null, prevView: null });
+      return;
     }
-  });
-  socket.on('disconnect', () => set({ connected: false }));
-  socket.on('queued', () => set({ queued: true }));
-  socket.on('matched', (code, token) => {
-    saveSession(code, token);
-    set({ queued: false });
-  });
-  socket.on('notice', (text) => get().notify(text));
-  socket.on('room', (view) => {
-    const prev = get().view;
+    const prev = current;
     const enteringSetup = view.phase === 'setup' && prev?.phase !== 'setup';
     set({
       prevView: prev,
@@ -111,7 +114,69 @@ export const useGame = create<GameStore>((set, get) => {
         : {}),
       ...(view.phase !== 'playing' ? { selectedId: null } : {}),
     });
-  });
+  };
+
+  const handle = (res: ApiResponse) => {
+    set({ connected: true });
+    if (!res.ok) {
+      if (res.gone) {
+        clearSession();
+        set({ view: null, prevView: null, queued: false });
+      }
+      fail(res.error);
+      return false;
+    }
+    if (res.session) saveSession(res.session);
+    if (res.view) applyView(res.view);
+    return true;
+  };
+
+  const request = async (body: ApiRequest) => {
+    try {
+      return handle(await post(body));
+    } catch {
+      set({ connected: false });
+      fail('Connection problem, please try again');
+      return false;
+    }
+  };
+
+  /** Runs an action for the current seat. */
+  const act = (action: SessionAction, extra: object = {}) => {
+    if (!session) return Promise.resolve(false);
+    return request({ action, ...session, ...extra } as ApiRequest);
+  };
+
+  // Polling loop: the server pushes nothing, so each client asks about once a second.
+  const pollOnce = async () => {
+    if (!session) return;
+    const since = get().view?.code === session.code ? get().view?.version : undefined;
+    try {
+      const res = await post({ action: 'poll', ...session, since });
+      set({ connected: true });
+      if (!res.ok) {
+        if (res.gone) {
+          clearSession();
+          set({ view: null, prevView: null, queued: false });
+        }
+        return;
+      }
+      if (res.view) applyView(res.view);
+    } catch {
+      set({ connected: false });
+    }
+  };
+  const loop = async () => {
+    await pollOnce();
+    setTimeout(loop, document.hidden ? POLL_HIDDEN_MS : POLL_MS);
+  };
+  if (typeof window !== 'undefined') {
+    // A quick health check so the lobby can show the connection state before any game.
+    fetch('/api/game', { method: 'POST', body: '{}' })
+      .then(() => set({ connected: true }))
+      .catch(() => set({ connected: false }));
+    void loop();
+  }
 
   return {
     connected: false,
@@ -131,29 +196,21 @@ export const useGame = create<GameStore>((set, get) => {
     },
 
     quickMatch() {
-      socket.emit('quickMatch', get().name, (res) => {
-        if (!res.ok) return fail(res.error);
-        if (res.code && res.token) saveSession(res.code, res.token);
-      });
+      void request({ action: 'quickMatch', name: get().name });
     },
     cancelQueue() {
-      socket.emit('cancelQueue');
+      void act('leave');
+      clearSession();
       set({ queued: false });
     },
     createRoom() {
-      socket.emit('createRoom', get().name, (res) => {
-        if (!res.ok) return fail(res.error);
-        saveSession(res.code!, res.token!);
-      });
+      void request({ action: 'createRoom', name: get().name });
     },
     joinRoom(code) {
-      socket.emit('joinRoom', code, get().name, (res) => {
-        if (!res.ok) return fail(res.error);
-        saveSession(res.code!, res.token!);
-      });
+      void request({ action: 'joinRoom', code, name: get().name });
     },
     leave() {
-      socket.emit('leave');
+      void act('leave');
       clearSession();
       set({ view: null, prevView: null, queued: false, selectedId: null, selectedSquare: null });
     },
@@ -182,9 +239,8 @@ export const useGame = create<GameStore>((set, get) => {
       set({ setup: next, selectedSquare: null });
     },
     submitSetup() {
-      socket.emit('submitSetup', get().setup, (res) => {
-        if (!res.ok) return fail(res.error);
-        set({ setupSubmitted: true, selectedSquare: null });
+      void act('submitSetup', { placement: get().setup }).then((ok) => {
+        if (ok && get().view?.phase === 'setup') set({ setupSubmitted: true, selectedSquare: null });
       });
     },
 
@@ -194,24 +250,22 @@ export const useGame = create<GameStore>((set, get) => {
     moveTo(square) {
       const { selectedId, view } = get();
       if (!selectedId || !view || view.phase !== 'playing' || view.turn !== view.you) return;
-      socket.emit('move', selectedId, square, (res) => {
-        if (!res.ok) fail(res.error);
-      });
+      void act('move', { pieceId: selectedId, to: square });
       set({ selectedId: null });
     },
 
     resign() {
-      socket.emit('resign');
+      void act('resign');
     },
     offerDraw() {
-      socket.emit('offerDraw');
+      void act('offerDraw');
       get().notify('Draw offered');
     },
     respondDraw(accept) {
-      socket.emit('respondDraw', accept);
+      void act('respondDraw', { accept });
     },
     rematch() {
-      socket.emit('rematch');
+      void act('rematch');
     },
     notify(text, kind = 'info') {
       const id = ++noticeId;
