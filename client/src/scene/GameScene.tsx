@@ -1,0 +1,208 @@
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
+import * as THREE from 'three';
+import type { Player } from '@gog/shared';
+import { useGame } from '../store.ts';
+import { anim, now } from './anim.ts';
+import { Board } from './Board.tsx';
+import { Pieces } from './Pieces.tsx';
+import { Particles } from './Particles.tsx';
+import { LOW_QUALITY } from './quality.ts';
+
+const SKY_TOP = '#141a26';
+const SKY_HORIZON = '#7a5a3e';
+const FOG = '#2a2522';
+
+/** Procedural gradient dome (no network assets). */
+function Sky() {
+  const material = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms: {
+          top: { value: new THREE.Color(SKY_TOP) },
+          horizon: { value: new THREE.Color(SKY_HORIZON) },
+          bottom: { value: new THREE.Color(FOG) },
+          dim: { value: 1 },
+        },
+        vertexShader: /* glsl */ `
+          varying vec3 vDir;
+          void main() {
+            vDir = normalize(position);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */ `
+          uniform vec3 top; uniform vec3 horizon; uniform vec3 bottom; uniform float dim;
+          varying vec3 vDir;
+          void main() {
+            float h = vDir.y;
+            vec3 c = h > 0.0 ? mix(horizon, top, pow(smoothstep(0.0, 0.6, h), 0.7)) : mix(horizon, bottom, smoothstep(0.0, 0.15, -h));
+            gl_FragColor = vec4(c * dim, 1.0);
+            #include <colorspace_fragment>
+          }
+        `,
+      }),
+    [],
+  );
+  useFrame(() => {
+    material.uniforms.dim.value = 0.6 + 0.4 * anim.light;
+  });
+  return (
+    <mesh material={material} renderOrder={-1} frustumCulled={false}>
+      <sphereGeometry args={[90, 32, 16]} />
+    </mesh>
+  );
+}
+
+/** Warm key light with soft shadows, cool rim, hemisphere fill. Intensities follow the mood. */
+function Lights() {
+  const key = useRef<THREE.DirectionalLight>(null);
+  const hemi = useRef<THREE.HemisphereLight>(null);
+  useFrame((_, dt) => {
+    anim.light += (anim.mood - anim.light) * Math.min(1, dt * 2);
+    if (key.current) key.current.intensity = 2.4 * anim.light;
+    if (hemi.current) hemi.current.intensity = 0.75 * anim.light;
+  });
+  return (
+    <>
+      <hemisphereLight ref={hemi} args={['#d6dcff', '#4a3826', 0.75]} />
+      <ambientLight intensity={0.12} />
+      <directionalLight
+        ref={key}
+        color="#ffd9a8"
+        position={[8, 11, 2]}
+        intensity={2.4}
+        castShadow={!LOW_QUALITY}
+        shadow-mapSize={[2048, 2048]}
+        shadow-camera-left={-8}
+        shadow-camera-right={8}
+        shadow-camera-top={8}
+        shadow-camera-bottom={-8}
+        shadow-camera-near={1}
+        shadow-camera-far={40}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.03}
+        shadow-radius={4}
+      />
+      <directionalLight color="#8fb4ff" position={[-7, 6, -8]} intensity={0.7} />
+    </>
+  );
+}
+
+/** Positions the camera behind the local player (rotated 180° for player 1); orbits in the lobby. */
+function CameraRig({ side }: { side: Player | null }) {
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update(): void } | null;
+  const size = useThree((s) => s.size);
+  const aspect = size.width / Math.max(1, size.height);
+
+  useEffect(() => {
+    // Fit the 9-wide board (about 10.6 units with frame) into the horizontal field of view.
+    // Portrait screens get a steeper, more top-down view so the board fills the tall screen.
+    const vfov = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 180;
+    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
+    const dist = Math.max(11.5, 5.6 / Math.tan(hfov / 2));
+    const elev = ((aspect < 1 ? 62 : 47) * Math.PI) / 180;
+    const sign = side === 1 ? -1 : 1;
+    if (side === null) camera.position.set(dist * 0.55, dist * 0.62, dist * 0.55);
+    else camera.position.set(0, Math.sin(elev) * dist, sign * Math.cos(elev) * dist);
+    camera.lookAt(0, 0, 0);
+    if (controls) {
+      controls.target.set(0, 0, 0);
+      controls.update();
+    }
+    // Only on side change / controls ready: don't fight the player's own orbiting on resize.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [side, controls, camera, aspect < 1]);
+
+  return (
+    <OrbitControls
+      makeDefault
+      enablePan={false}
+      enableDamping
+      dampingFactor={0.08}
+      minDistance={6}
+      maxDistance={40}
+      minPolarAngle={0.15}
+      maxPolarAngle={1.32}
+      rotateSpeed={0.6}
+      zoomSpeed={0.8}
+      autoRotate={side === null}
+      autoRotateSpeed={0.35}
+    />
+  );
+}
+
+/** Shakes the whole world briefly on challenge impact (camera stays under OrbitControls). */
+function Shaker({ children }: { children: ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame(() => {
+    const g = ref.current;
+    if (!g) return;
+    const e = now() - anim.shakeStart;
+    if (e >= 0 && e < anim.shakeDur) {
+      const a = anim.shakeAmp * (1 - e / anim.shakeDur);
+      g.position.set(Math.sin(e * 93) * a, Math.cos(e * 71) * a * 0.5, Math.sin(e * 117 + 1) * a);
+    } else if (g.position.x !== 0 || g.position.y !== 0 || g.position.z !== 0) {
+      g.position.set(0, 0, 0);
+    }
+  });
+  return <group ref={ref}>{children}</group>;
+}
+
+function World() {
+  const side = useGame((s) => s.view?.you ?? null);
+  const phase = useGame((s) => s.view?.phase ?? null);
+  const won = useGame((s) => !!s.view && s.view.phase === 'finished' && s.view.winner === s.view.you);
+  const finished = phase === 'finished';
+
+  useEffect(() => {
+    anim.mood = finished ? (won ? 1.12 : 0.55) : 1;
+  }, [finished, won]);
+
+  return (
+    <>
+      <color attach="background" args={[FOG]} />
+      <fog attach="fog" args={[FOG, 24, 60]} />
+      <Sky />
+      <Lights />
+      {!LOW_QUALITY && (
+        // Procedural studio reflections; Lightformers render locally, nothing is fetched.
+        <Environment resolution={64} frames={1} environmentIntensity={0.35}>
+          <Lightformer form="rect" intensity={2} color="#ffe2b8" position={[0, 6, 4]} scale={[10, 4, 1]} />
+          <Lightformer form="rect" intensity={1} color="#9fb8ff" position={[-6, 3, -6]} scale={[6, 3, 1]} />
+          <Lightformer form="ring" intensity={1.5} color="#ffb070" position={[6, 4, -2]} scale={3} />
+        </Environment>
+      )}
+      <CameraRig side={side} />
+      <Shaker>
+        <Board />
+        <Pieces />
+        <Particles celebrate={won} />
+      </Shaker>
+    </>
+  );
+}
+
+/** Full-viewport 3D battlefield. Sits under the UI overlay. */
+export function GameScene() {
+  return (
+    <Canvas
+      style={{ position: 'fixed', inset: 0, touchAction: 'none' }}
+      shadows={LOW_QUALITY ? false : 'percentage'}
+      dpr={LOW_QUALITY ? [1, 1.5] : [1, 2]}
+      camera={{ fov: 42, near: 0.1, far: 200, position: [0, 10, 7.5] }}
+      gl={{ antialias: true, powerPreference: 'high-performance' }}
+      onPointerMissed={() => {
+        const s = useGame.getState();
+        if (s.selectedId) s.selectPiece(null);
+      }}
+    >
+      <World />
+    </Canvas>
+  );
+}

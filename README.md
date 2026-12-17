@@ -7,8 +7,37 @@ A 3D, browser-based Game of the Generals for two players online. The game server
 
 ## Status
 
-Planning. No game code yet. Phase 1 (shared rules engine) starts on go-ahead.
+Playable: online 1v1 with private rooms and quick match, full rules, 3D board with animations.
+Not yet built: accounts, ratings, match history, computer opponent.
 
-## Proposed stack
+## Stack
 
-React + React Three Fiber (Three.js), Colyseus game server (Node.js, WebSockets), Postgres, TypeScript throughout.
+- `packages/shared`: rules engine (TypeScript, no dependencies) used by both server and client
+- `server`: Node.js + Socket.IO. The server is the arbiter: each player only ever receives their own ranks
+- `client`: React + React Three Fiber (Three.js) 3D board, plain CSS overlay, WebAudio sound
+
+## Run locally
+
+```sh
+npm install
+npm run dev          # server on :3001, client on http://localhost:5173
+```
+
+Open two browser windows to play yourself.
+
+## Test
+
+```sh
+npm test             # rules + online integration tests
+npm run typecheck
+```
+
+## Production
+
+```sh
+npm run build        # builds the client into client/dist
+npm start            # one process serves the client and the game on $PORT (default 3001)
+```
+
+A `Dockerfile` and a Render blueprint (`render.yaml`) are included. Any host that keeps a Node
+process running with WebSockets works (Render, Fly.io, Railway). Serverless hosts like Vercel do not.

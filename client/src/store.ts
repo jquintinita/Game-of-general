@@ -228,3 +228,8 @@ export const useGame = create<GameStore>((set, get) => {
 export function squareToWorld(x: number, y: number): [number, number, number] {
   return [x - 4, 0, -(y - 3.5)];
 }
+
+// Test hook: `?debug` exposes the store for automated end-to-end checks.
+if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug')) {
+  (window as unknown as { __gog: typeof useGame }).__gog = useGame;
+}
