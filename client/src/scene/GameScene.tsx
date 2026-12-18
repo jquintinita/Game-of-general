@@ -11,6 +11,8 @@ import { Particles } from './Particles.tsx';
 import { LOW_QUALITY } from './quality.ts';
 import { useViewMode } from './viewMode.ts';
 import { loadTheme, type LoadedTheme, type ThemeId } from './themes.ts';
+import { tickThemeMaterials } from './themeMaterials.ts';
+import { setAmbience } from '../ui/ambience.ts';
 
 const SKY_TOP = '#141a26';
 const SKY_HORIZON = '#7a5a3e';
@@ -227,6 +229,9 @@ function useThemeScenery(): LoadedTheme | null {
       alive = false;
     };
   }, [theme]);
+  // Background audio follows the map; a landmark's .json may set its loudness.
+  const level = loaded?.id === theme ? loaded.theme.look.audioVolume : undefined;
+  useEffect(() => setAmbience(theme, level ?? 0.5), [theme, level]);
   return theme !== 'classic' && loaded?.id === theme ? loaded.theme : null;
 }
 
@@ -238,6 +243,10 @@ function World() {
   const scenery = useThemeScenery();
   const look = scenery?.look;
   const fog = look?.fog ?? FOG;
+
+  useFrame((_, dt) => {
+    if (scenery) tickThemeMaterials(Math.min(dt, 0.1));
+  });
 
   useEffect(() => {
     anim.mood = finished ? (won ? 1.12 : 0.55) : 1;
