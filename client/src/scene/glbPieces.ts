@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { Rank } from '@gog/shared';
+import { Rank, type AvatarId } from '@gog/shared';
 import { LOW_QUALITY } from './quality.ts';
 
 /**
@@ -110,7 +110,41 @@ export interface GlbInstance {
   dispose(): void;
 }
 
-function instantiate(gltf: GLTF): GlbInstance {
+type Rgb = [number, number, number];
+/**
+ * Uniform colours (linear RGB, like the Blender materials) for a side's soldiers, following the
+ * commander the player picked. Army is the models' own olive; the Spy keeps its civilian black.
+ */
+const UNIFORMS: Record<AvatarId, Partial<Record<string, Rgb>>> = {
+  army: {},
+  navy: {
+    Coat: [0.9, 0.9, 0.88],
+    'Coat Dark': [0.62, 0.64, 0.66],
+    Trouser: [0.01, 0.015, 0.06],
+    Shirt: [0.95, 0.95, 0.95],
+    Tie: [0.01, 0.01, 0.015],
+    Helmet: [0.03, 0.05, 0.12],
+  },
+  marines: {
+    Coat: [0.02, 0.06, 0.03],
+    'Coat Dark': [0.012, 0.035, 0.018],
+    Trouser: [0.018, 0.05, 0.025],
+    Shirt: [0.3, 0.26, 0.15],
+    Tie: [0.01, 0.02, 0.01],
+    Helmet: [0.035, 0.07, 0.03],
+  },
+  airforce: {
+    Coat: [0.02, 0.06, 0.26],
+    'Coat Dark': [0.012, 0.035, 0.15],
+    Trouser: [0.018, 0.05, 0.22],
+    Shirt: [0.6, 0.72, 0.92],
+    Tie: [0.01, 0.02, 0.08],
+    Helmet: [0.018, 0.05, 0.22],
+  },
+};
+
+function instantiate(gltf: GLTF, uniform: AvatarId, rank: Rank): GlbInstance {
+  const colours = rank === Rank.Spy ? {} : UNIFORMS[uniform];
   const model = cloneSkinned(gltf.scene) as THREE.Group;
   const materials: THREE.MeshStandardMaterial[] = [];
   const matCopies = new Map<THREE.Material, THREE.MeshStandardMaterial>();
@@ -128,6 +162,8 @@ function instantiate(gltf: GLTF): GlbInstance {
         c = (m as THREE.MeshStandardMaterial).clone();
         // Without the environment map (low quality) full metals read as black: tone them down.
         if (LOW_QUALITY && c.metalness > 0.5) c.metalness = 0.45;
+        const rgb = colours[c.name];
+        if (rgb) c.color.setRGB(rgb[0], rgb[1], rgb[2]);
         matCopies.set(m, c);
         materials.push(c);
       }
@@ -196,7 +232,7 @@ function instantiate(gltf: GLTF): GlbInstance {
 }
 
 /** A per-piece animated model for a known rank, or null while loading / for hidden pieces. */
-export function useGlbPiece(rank: Rank | null): GlbInstance | null {
+export function useGlbPiece(rank: Rank | null, uniform: AvatarId = 'army'): GlbInstance | null {
   const [gltf, setGltf] = useState<GLTF | null>(null);
   useEffect(() => {
     if (rank === null) {
@@ -211,7 +247,7 @@ export function useGlbPiece(rank: Rank | null): GlbInstance | null {
       alive = false;
     };
   }, [rank]);
-  const inst = useMemo(() => (gltf ? instantiate(gltf) : null), [gltf]);
+  const inst = useMemo(() => (gltf && rank !== null ? instantiate(gltf, uniform, rank) : null), [gltf, uniform, rank]);
   useEffect(() => () => inst?.dispose(), [inst]);
   return inst;
 }

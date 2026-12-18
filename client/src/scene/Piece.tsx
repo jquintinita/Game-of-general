@@ -1,7 +1,8 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import { Rank, type Player } from '@gog/shared';
+import { Rank, cleanAvatar, type Player } from '@gog/shared';
+import { useGame } from '../store.ts';
 import { geo, squareTexture, blobTexture } from './assets.ts';
 import {
   anim,
@@ -148,7 +149,9 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     };
   }, [key, rank]);
 
-  const glb = useGlbPiece(rank);
+  // Soldiers wear the uniform of the commander their player picked.
+  const uniform = useGame((s) => cleanAvatar(s.view?.seats[item.owner]?.avatar));
+  const glb = useGlbPiece(rank, uniform);
   const glbRef = useRef(glb);
   glbRef.current = glb;
   const teamRingRef = useRef<THREE.Mesh>(null);
