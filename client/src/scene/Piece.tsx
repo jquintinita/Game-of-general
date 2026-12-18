@@ -2,7 +2,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Rank, type Player } from '@gog/shared';
-import { geo, ringTexture, blobTexture } from './assets.ts';
+import { geo, squareTexture, blobTexture } from './assets.ts';
 import {
   anim,
   CLASH_FRAC,
@@ -145,7 +145,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
       }),
       blob: new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false }),
       ring: new THREE.MeshBasicMaterial({
-        map: ringTexture(),
+        map: squareTexture(),
         color: TEAM_ACCENT[owner],
         transparent: true,
         depthWrite: false,
@@ -425,7 +425,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
       ring.visible = sel;
       if (sel) {
         const p = 0.5 + 0.5 * Math.sin(t * 5);
-        ring.scale.setScalar(1.05 + p * 0.15);
+        ring.scale.setScalar(0.97); // fill the square, like the move targets
         mats.ring.opacity = 0.6 + p * 0.4;
         ring.position.y = 0.015 - r.position.y; // stay on the board while the piece lifts
       }

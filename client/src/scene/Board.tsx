@@ -3,7 +3,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { COLS, ROWS, homeRows, type Player, type Square } from '@gog/shared';
 import { squareToWorld, useGame } from '../store.ts';
-import { geo, ringTexture, TEAM_COLOR, woodTexture } from './assets.ts';
+import { geo, squareTexture, TEAM_COLOR, woodTexture } from './assets.ts';
 import { clickSquare, isClickable, legalTargets } from './interaction.ts';
 import { setHover } from './anim.ts';
 
@@ -114,7 +114,7 @@ function Markers() {
   const moveMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        map: ringTexture(),
+        map: squareTexture(),
         color: '#8dffa8',
         transparent: true,
         depthWrite: false,
@@ -125,7 +125,7 @@ function Markers() {
   const attackMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        map: ringTexture(),
+        map: squareTexture(),
         color: '#ff5040',
         transparent: true,
         depthWrite: false,
@@ -136,7 +136,7 @@ function Markers() {
   const selMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        map: ringTexture(),
+        map: squareTexture(),
         color: '#ffd76a',
         transparent: true,
         depthWrite: false,
@@ -152,9 +152,6 @@ function Markers() {
     moveMat.opacity = 0.55 + 0.45 * pulse;
     attackMat.opacity = 0.6 + 0.4 * pulse;
     selMat.opacity = 0.7 + 0.3 * pulse;
-    const s = 0.82 + 0.1 * pulse;
-    const g = group.current;
-    if (g) for (const child of g.children) if (child.userData.pulse) child.scale.set(s, 1, s);
   });
 
   return (
@@ -167,7 +164,7 @@ function Markers() {
             geometry={geo.flat()}
             material={enemyAt(s) ? attackMat : moveMat}
             position={[x, 0.012, z]}
-            userData={{ pulse: true }}
+            scale={0.97}
             raycast={() => null}
             renderOrder={2}
           />
@@ -182,7 +179,7 @@ function Markers() {
             0.012,
             squareToWorld(selectedSquare.x, selectedSquare.y)[2],
           ]}
-          userData={{ pulse: true }}
+          scale={0.97}
           raycast={() => null}
           renderOrder={2}
         />
