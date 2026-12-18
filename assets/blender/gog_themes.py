@@ -574,112 +574,313 @@ def theme_mayon():
     return dict(sky="#8fcbf0", fog="#bfe0f0", sun="#fff1d8", hideTable=True)
 
 # ------------------------------------------------------------------ CHOCOLATE HILLS (Bohol)
-def dome(x, y, R, H, r, palette, base_green=(0.24, 0.45, 0.14), segs=14, rings=7):
+# The board is set into the plank floor of a hilltop viewing deck (bamboo railings, a nipa
+# pavilion, a coin binocular, a tarsier on a post). Below, a green valley full of hills.
+WOOD = (0.34, 0.2, 0.1)
+WOOD_LT = (0.4, 0.25, 0.13)
+WOOD_DK = (0.27, 0.16, 0.08)
+BAMBOO = (0.62, 0.5, 0.25)
+BAMBOO_DK = (0.42, 0.33, 0.15)
+THATCH = (0.72, 0.46, 0.16)
+THATCH_DK = (0.48, 0.32, 0.13)
+DECK_X, DECK_Y0, DECK_Y1 = 11.6, -11.4, 15.0
+VALLEY = GROUND - 6.5          # valley floor, below the hilltop deck
+MOUND_C = (DECK_Y0 + DECK_Y1) / 2
+MOUND_TOP = (DECK_X + 0.6, (DECK_Y1 - DECK_Y0) / 2 + 0.6)
+MOUND_BOT = (DECK_X + 12.0, (DECK_Y1 - DECK_Y0) / 2 + 10.0)
+
+def dome(x, y, R, H, r, palette, base_green=(0.2, 0.36, 0.1), segs=12, rings=6):
+    """A Chocolate Hill: a faceted haystack dome, grass-green at the foot, sun-baked brown above."""
     pts = []
+    wob = [r.uniform(0.92, 1.08) for _ in range(segs)]
     for k in range(rings + 1):
         t = k / rings
-        rr = R * math.cos(t * math.pi / 2) ** 0.9 + 0.15 * (1 - t)
-        z = H * math.sin(t * math.pi / 2) ** 1.25
-        pts.append([(x + rr * math.cos(i * TAU / segs + k * 0.11), y + rr * math.sin(i * TAU / segs + k * 0.11), G + z) for i in range(segs)])
+        rr = R * math.cos(t * math.pi / 2) ** 0.85 + 0.12 * (1 - t)
+        z = H * math.sin(t * math.pi / 2) ** 1.15
+        pts.append([(x + rr * wob[i] * math.cos(i * TAU / segs + k * 0.13),
+                     y + rr * wob[i] * math.sin(i * TAU / segs + k * 0.13), G + z) for i in range(segs)])
     tone = r.choice(palette)
     def col(f):
-        c = f.calc_center_median()
-        t = (c.z - G) / H
-        if t < 0.12:
+        t = (f.calc_center_median().z - G) / H
+        if t < 0.1:
             return jit(base_green, 0.1, r)
-        return jit(mix(tone, (tone[0] * 1.18, tone[1] * 1.15, tone[2] * 1.05), t), 0.07, r)
+        if t < 0.22:
+            return jit(mix(base_green, tone, 0.6), 0.08, r)
+        return jit(mix(tone, (tone[0] * 1.2, tone[1] * 1.14, tone[2] * 1.05), t), 0.06, r)
     B.loft(pts, col, jitter=0.04)
 
-def tarsier(TX, TY, S):
-    """Bohol's other icon: a big-eyed tarsier clinging to a branch, as a park statue."""
+def tarsier(x, y, z, S, a=0.0):
+    """Bohol's big-eyed tarsier, hugging a post at height z, facing direction a (0 = toward the camera)."""
     def P(dx, dy, dz):
-        return (TX + dx * S, TY + dy * S, G + dz * S)
+        return at(x, y, a, dx * S, dy * S, z + dz * S)
     def bx(size, d, c, rot=(0, 0, 0)):
-        B.box((size[0] * S, size[1] * S, size[2] * S), P(*d), c, rot=rot)
-    bark, fur, fur2, eye = (0.34, 0.24, 0.14), (0.66, 0.48, 0.3), (0.58, 0.41, 0.26), (0.85, 0.62, 0.22)
-    bx((0.28, 0.28, 2.3), (0.45, 0.05, 1.15), bark, rot=(0, D(6), 0))
-    bx((0.6, 0.5, 0.2), (0.45, 0.05, 0.08), (0.5, 0.48, 0.44))
-    bx((0.7, 0.62, 0.9), (0, 0, 1.55), fur)
-    bx((0.92, 0.78, 0.78), (0, -0.05, 2.3), fur2)
+        B.box((size[0] * S, size[1] * S, size[2] * S), P(*d), c, rot=(rot[0], rot[1], a + rot[2]))
+    fur, fur2, eye = (0.5, 0.34, 0.2), (0.44, 0.3, 0.17), (0.8, 0.55, 0.14)
+    bx((0.62, 0.55, 0.85), (0, 0.32, 0.0), fur)                     # body
+    bx((0.86, 0.72, 0.72), (0, 0.36, 0.72), fur2)                   # head
     for sx in (-1, 1):
-        B.cone(0.26 * S, 0.26 * S, 0.06 * S, P(sx * 0.23, -0.45, 2.33), (0.96, 0.92, 0.8), segs=12, rot=(D(90), 0, 0))
-        B.cone(0.2 * S, 0.2 * S, 0.06 * S, P(sx * 0.23, -0.48, 2.33), eye, segs=12, rot=(D(90), 0, 0))
-        B.cone(0.1 * S, 0.1 * S, 0.06 * S, P(sx * 0.23, -0.51, 2.33), (0.03, 0.02, 0.02), segs=10, rot=(D(90), 0, 0))
-        B.cone(0.035 * S, 0.035 * S, 0.06 * S, P(sx * 0.2, -0.53, 2.38), (1, 1, 1), segs=6, rot=(D(90), 0, 0))
-        bx((0.3, 0.08, 0.38), (sx * 0.5, -0.02, 2.75), fur, rot=(0, sx * D(25), 0))
-        bx((0.18, 0.06, 0.25), (sx * 0.5, -0.07, 2.75), (0.75, 0.55, 0.45), rot=(0, sx * D(25), 0))
-        bx((0.12, 0.42, 0.12), (sx * 0.22, -0.25, 1.75), fur, rot=(D(-30), 0, 0))     # arms round the branch
-        bx((0.14, 0.1, 0.22), (sx * 0.2, -0.05, 1.98), (0.7, 0.55, 0.42))
-        bx((0.14, 0.4, 0.14), (sx * 0.25, -0.15, 1.15), fur, rot=(D(25), 0, 0))       # legs
-    bx((0.1, 0.06, 0.06), (0, -0.44, 2.12), (0.3, 0.18, 0.12))
-    bx((0.06, 0.06, 1.3), (0.05, 0.3, 1.1), (0.4, 0.33, 0.25), rot=(D(-15), 0, 0))     # tail
+        for rad, dy, c in ((0.25, 0.73, (0.95, 0.9, 0.78)), (0.2, 0.76, eye), (0.1, 0.79, (0.03, 0.02, 0.02))):
+            B.cone(rad * S, rad * S, 0.05 * S, P(sx * 0.21, dy, 0.75), c, segs=12, rot=(D(90), 0, a))
+        B.cone(0.035 * S, 0.035 * S, 0.05 * S, P(sx * 0.17, 0.82, 0.8), (1, 1, 1), segs=6, rot=(D(90), 0, a))
+        bx((0.3, 0.08, 0.36), (sx * 0.47, 0.34, 1.15), fur, rot=(0, sx * D(25), 0))      # ears
+        bx((0.18, 0.05, 0.24), (sx * 0.47, 0.38, 1.15), (0.66, 0.46, 0.38), rot=(0, sx * D(25), 0))
+        bx((0.12, 0.42, 0.12), (sx * 0.24, 0.1, 0.2), fur, rot=(D(30), 0, 0))           # arms round the post
+        bx((0.14, 0.12, 0.2), (sx * 0.17, -0.12, 0.38), (0.62, 0.48, 0.36))
+        bx((0.14, 0.4, 0.14), (sx * 0.26, 0.15, -0.45), fur, rot=(D(-25), 0, 0))       # legs
+    bx((0.1, 0.06, 0.06), (0, 0.74, 0.5), (0.26, 0.15, 0.1))           # nose
+    bx((0.06, 0.06, 1.2), (0.05, 0.42, -1.0), (0.36, 0.28, 0.2), rot=(D(10), 0, 0))     # tail
+
+def bamboo_post(x, y, h, w=0.2, z=None):
+    z = G if z is None else z
+    B.box((w, w, h), (x, y, z + h / 2), BAMBOO, jitter=0.06)
+    for k in range(1, int(h / 0.55)):
+        B.box((w + 0.04, w + 0.04, 0.05), (x, y, z + k * 0.55), BAMBOO_DK, jitter=0.02)
+    B.box((w + 0.05, w + 0.05, 0.06), (x, y, z + h), BAMBOO_DK)
+
+def bamboo_rail(x0, y0, x1, y1, r, h=1.15, step=2.4):
+    L = math.hypot(x1 - x0, y1 - y0); a = math.atan2(y1 - y0, x1 - x0)
+    n = max(1, round(L / step))
+    for k in range(n + 1):
+        t = k / n
+        bamboo_post(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, h + 0.12)
+    for hz, w in ((h, 0.16), (h * 0.55, 0.12)):
+        B.box((L, w, w), ((x0 + x1) / 2, (y0 + y1) / 2, G + hz), jit(BAMBOO, 0.05, r), rot=(0, 0, a), jitter=0.05)
+        for k in range(int(L / 1.4)):  # nodes along the poles
+            t = (k + 0.5) / int(L / 1.4)
+            B.box((0.05, w + 0.04, w + 0.04), (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, G + hz), BAMBOO_DK, rot=(0, 0, a), jitter=0)
+
+def stone_pillar(x, y, h=1.6):
+    for k in range(4):
+        B.box((0.86, 0.86, h / 4 - 0.02), (x, y, G + h / 8 + k * h / 4), jit((0.42, 0.4, 0.36), 0.08), rot=(0, 0, (k % 2) * 0.06))
+    B.box((1.0, 1.0, 0.14), (x, y, G + h + 0.07), (0.5, 0.48, 0.44))
+
+def plank_deck(r):
+    """Plank floor running toward the view, staggered butt joints, dark gaps, a fascia beam round it."""
+    B.box((2 * DECK_X, DECK_Y1 - DECK_Y0, 0.3), (0, MOUND_C, G - 0.15), (0.12, 0.07, 0.04), jitter=0)
+    w = 0.44
+    x = -DECK_X
+    col = 0
+    while x < DECK_X - 0.01:
+        y = DECK_Y0 + (col % 3) * 1.3 - 1.3 * (col % 3 > 0)
+        tone = jit(r.choice([WOOD, WOOD_LT, (0.37, 0.22, 0.11), (0.3, 0.18, 0.09)]), 0.05, r)
+        while y < DECK_Y1 - 0.01:
+            L = r.uniform(3.2, 4.6)
+            ya, yb = max(DECK_Y0, y + 0.03), min(DECK_Y1, y + L - 0.03)
+            c = jit(tone, 0.06, r)
+            B.quad([(x + 0.025, ya, G + 0.004), (x + w - 0.025, ya, G + 0.004), (x + w - 0.025, yb, G + 0.004), (x + 0.025, yb, G + 0.004)], c)
+            for yy in (ya + 0.12, yb - 0.12):  # nail heads
+                B.quad([(x + 0.1, yy - 0.03, G + 0.006), (x + 0.16, yy - 0.03, G + 0.006), (x + 0.16, yy + 0.03, G + 0.006), (x + 0.1, yy + 0.03, G + 0.006)], (0.12, 0.1, 0.08))
+            y += L
+        x += w
+        col += 1
+    for (sx, sy, cx, cy) in ((2 * DECK_X + 0.5, 0.35, 0, DECK_Y0 - 0.1), (0.35, DECK_Y1 - DECK_Y0, -DECK_X - 0.1, MOUND_C),
+                             (0.35, DECK_Y1 - DECK_Y0, DECK_X + 0.1, MOUND_C)):
+        B.box((sx, sy, 0.55), (cx, cy, G - 0.22), WOOD_DK, jitter=0.03)
+    for k in range(9):  # posts under the far edge, down the slope
+        x = -DECK_X + k * DECK_X * 2 / 8
+        B.box((0.3, 0.3, 3.4), (x, DECK_Y0 + 0.2, G - 1.9), WOOD_DK)
+
+def bench(x, y, a, r):
+    for d in (-1.0, 1.0):
+        B.box((0.12, 0.42, 0.42), at(x, y, a, d, 0, G + 0.21), WOOD_DK, rot=(0, 0, a))
+    B.box((2.6, 0.5, 0.1), at(x, y, a, 0, 0, G + 0.46), jit(WOOD_LT, 0.05, r), rot=(0, 0, a))
+    B.box((2.6, 0.08, 0.36), at(x, y, a, 0, -0.26, G + 0.75), jit(WOOD, 0.05, r), rot=(D(-12), 0, a))
+
+def plant_pot(x, y, r, s=1.0):
+    B.cone(0.34 * s, 0.46 * s, 0.62 * s, (x, y, G + 0.31 * s), (0.62, 0.3, 0.17), segs=10)
+    B.cone(0.5 * s, 0.5 * s, 0.09 * s, (x, y, G + 0.62 * s), (0.52, 0.25, 0.14), segs=10)
+    for k in range(9):
+        ang = k * TAU / 9 + r.uniform(-0.2, 0.2)
+        dv = V((math.cos(ang) * 0.7, math.sin(ang) * 0.7, r.uniform(0.6, 1.1))).normalized()
+        q = dv.to_track_quat("Y", "Z").to_matrix()
+        B.box((0.2 * s, 0.85 * s, 0.03), V((x, y, G + 0.7 * s)) + dv * 0.4 * s, jit((0.2, 0.46, 0.13), 0.12, r), mat=q)
+
+def binocular(x, y):
+    """Coin-operated viewer on a post, lenses toward the hills."""
+    steel, dark = (0.5, 0.53, 0.56), (0.08, 0.08, 0.09)
+    B.cone(0.4, 0.45, 0.14, (x, y, G + 0.07), steel, segs=10)
+    B.cone(0.12, 0.12, 1.3, (x, y, G + 0.75), steel, segs=8)
+    B.box((0.75, 0.46, 0.42), (x, y, G + 1.55), steel, kind="gloss")
+    B.box((0.3, 0.3, 0.32), (x, y + 0.05, G + 1.25), (0.42, 0.45, 0.48))
+    for dx in (-0.18, 0.18):
+        B.cone(0.15, 0.15, 0.35, (x + dx, y - 0.38, G + 1.58), steel, segs=10, rot=(D(90), 0, 0), kind="gloss")
+        B.cone(0.11, 0.11, 0.04, (x + dx, y - 0.56, G + 1.58), (0.25, 0.38, 0.5), segs=10, rot=(D(90), 0, 0), kind="water")
+        B.cone(0.08, 0.08, 0.14, (x + dx, y + 0.28, G + 1.6), dark, segs=8, rot=(D(90), 0, 0))
+    B.box((0.8, 0.5, 0.08), (x, y, G + 1.8), steel)
+
+def pavilion(x, y, r):
+    """Nipa-roofed viewing pavilion with a bench and table."""
+    W, Dp, H = 4.4, 4.0, 2.6
+    B.box((W + 0.4, Dp + 0.4, 0.22), (x, y, G + 0.11), jit(WOOD_LT, 0.04, r))
+    for dx in (-1, 1):
+        for dy in (-1, 1):
+            B.box((0.26, 0.26, H), (x + dx * W / 2, y + dy * Dp / 2, G + 0.22 + H / 2), WOOD_DK)
+    for (x0, y0, x1, y1) in ((x - W / 2, y - Dp / 2, x + W / 2, y - Dp / 2), (x + W / 2, y - Dp / 2, x + W / 2, y + Dp / 2),
+                             (x - W / 2, y - Dp / 2, x - W / 2, y + Dp / 2 - 1.4)):
+        L = math.hypot(x1 - x0, y1 - y0); a = math.atan2(y1 - y0, x1 - x0)
+        for hz in (0.65, 1.1):
+            B.box((L, 0.1, 0.1), ((x0 + x1) / 2, (y0 + y1) / 2, G + 0.22 + hz), WOOD, rot=(0, 0, a))
+        for k in range(1, int(L / 0.32)):
+            t = k / int(L / 0.32)
+            B.box((0.06, 0.06, 0.45), (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, G + 0.22 + 0.87), WOOD, rot=(0, 0, a))
+    B.box((W - 0.5, 0.5, 0.1), (x, y - Dp / 2 + 0.45, G + 0.7), WOOD_LT)          # bench along the back
+    B.box((W - 0.5, 0.08, 0.5), (x, y - Dp / 2 + 0.2, G + 0.98), WOOD)
+    B.box((1.6, 1.0, 0.1), (x, y + 0.2, G + 0.95), WOOD_LT)                       # table
+    B.box((0.16, 0.16, 0.72), (x, y + 0.2, G + 0.58), WOOD_DK)
+    top = G + 0.22 + H
+    for dx in (-1, 1):
+        B.box((W + 0.3, 0.18, 0.18), (x, y + dx * Dp / 2, top), WOOD_DK)
+        B.box((0.18, Dp + 0.3, 0.18), (x + dx * W / 2, y, top), WOOD_DK)
+    B.cone(4.3, 0.5, 2.0, (x, y, top + 0.97), THATCH, segs=4, rot=(0, 0, D(45)), scale=(1.06, 0.96, 1), jitter=0.05)
+    B.cone(4.45, 4.3, 0.18, (x, y, top - 0.1), THATCH_DK, segs=4, rot=(0, 0, D(45)), scale=(1.06, 0.96, 1))
+    B.cone(0.9, 0.05, 0.9, (x, y, top + 2.3), jit(THATCH, 0.05, r), segs=4, rot=(0, 0, D(45)))
+    for k in range(40):  # ragged thatch fringe
+        ang = k * TAU / 40
+        R = min(3.05 / max(abs(math.cos(ang)), abs(math.sin(ang))), 3.6)
+        B.box((0.5, 0.08, r.uniform(0.25, 0.42)), (x + R * math.cos(ang) * 1.02, y + R * math.sin(ang) * 0.92, top - 0.3),
+              jit(THATCH, 0.1, r), rot=(0, 0, ang + D(90)))
+
+def mound_s(x, y):
+    """Where (x, y) sits on the hilltop slope: 0 at the deck edge, 1 at the valley floor (superellipse)."""
+    lo, hi = 0.0, 1.0
+    if ((abs(x) / MOUND_TOP[0]) ** 4 + (abs(y - MOUND_C) / MOUND_TOP[1]) ** 4) < 1:
+        return -1.0
+    for _ in range(30):
+        s = (lo + hi) / 2
+        hx = MOUND_TOP[0] + (MOUND_BOT[0] - MOUND_TOP[0]) * s
+        hy = MOUND_TOP[1] + (MOUND_BOT[1] - MOUND_TOP[1]) * s
+        if (abs(x) / hx) ** 4 + (abs(y - MOUND_C) / hy) ** 4 > 1:
+            lo = s
+        else:
+            hi = s
+    return min(1.0, hi) if hi < 1.0 else 2.0
+
+def mound_z(s):
+    s = max(0.0, min(1.0, s))
+    return GROUND - 0.3 - (GROUND - 0.3 - VALLEY) * (1 - (1 - s) ** 2.2) ** 0.8 if s < 1 else VALLEY
+
+def hilltop_mound(r):
+    rings = []
+    segs = 48
+    for k in range(9):
+        s = k / 8
+        hx = MOUND_TOP[0] + (MOUND_BOT[0] - MOUND_TOP[0]) * s
+        hy = MOUND_TOP[1] + (MOUND_BOT[1] - MOUND_TOP[1]) * s
+        ring = []
+        for i in range(segs):
+            t = i * TAU / segs
+            c, sn = math.cos(t), math.sin(t)
+            ex = math.copysign(abs(c) ** 0.5, c); ey = math.copysign(abs(sn) ** 0.5, sn)
+            wob = 1 + (0.04 * math.sin(i * 1.7 + k) if 0 < k < 8 else 0)
+            ring.append((ex * hx * wob, MOUND_C + ey * hy * wob, mound_z(s) - (0.02 if k == 8 else 0)))
+        rings.append(ring)
+    B.loft(rings, lambda f: jit(mix((0.2, 0.38, 0.1), (0.26, 0.42, 0.12), r.random()), 0.08, r), jitter=0.04)
 
 def theme_chocolate():
+    """Golden-morning Chocolate Hills from a hilltop viewing deck: the board set into the planks, bamboo
+    railings, a nipa pavilion, a coin binocular and a tarsier on a post; below, a green valley of
+    brown haystack hills, forest, farms, a winding road and huts, with blue ridges far off."""
+    global G
     r = random.Random(12)
-    ground(lambda x, y: (0.3, 0.52, 0.18))
-    browns = [(0.46, 0.3, 0.15), (0.52, 0.36, 0.18), (0.42, 0.3, 0.16), (0.55, 0.42, 0.22), (0.44, 0.34, 0.2)]
-    VX, VY = -4.0, -21.0
+    G0 = GROUND
+    # ---- the deck (ground level = board level)
+    plank_deck(r)
+    bamboo_rail(-DECK_X, DECK_Y0 + 0.25, DECK_X, DECK_Y0 + 0.25, r)
+    for sx in (-1, 1):
+        bamboo_rail(sx * DECK_X, DECK_Y0 + 0.25, sx * DECK_X, 6.0, r)
+        stone_pillar(sx * DECK_X, DECK_Y0 + 0.25)
+        stone_pillar(sx * DECK_X, 2.0)
+        stone_pillar(sx * DECK_X, 6.0)
+        bench(sx * (DECK_X - 1.1), 1.2, D(90) * -sx, r)
+    pavilion(7.9, -8.6, r)
+    binocular(-1.8, DECK_Y0 + 1.0)
+    for (x, y, s_) in ((-9.8, DECK_Y0 + 0.9, 1.1), (2.6, DECK_Y0 + 0.9, 1.0), (-DECK_X + 0.8, -4.2, 1.0),
+                       (DECK_X - 0.8, -4.6, 1.0), (DECK_X - 0.8, 5.0, 0.9), (-DECK_X + 0.8, 4.8, 0.9)):
+        plant_pot(x, y, r, s_)
+    bamboo_post(-6.6, DECK_Y0 + 0.25, 3.4, w=0.3)
+    tarsier(-6.6, DECK_Y0 + 0.5, G0 + 2.25, 0.62, D(10))
+    # ---- the hill under the deck, with trees and bushes on its slopes
+    hilltop_mound(r)
+    placed = 0
+    for _ in range(900):
+        if placed >= 70:
+            break
+        x = r.uniform(-MOUND_BOT[0], MOUND_BOT[0]); y = r.uniform(MOUND_C - MOUND_BOT[1], MOUND_C + MOUND_BOT[1])
+        s = mound_s(x, y)
+        if not (0.08 < s < 0.95) or (y > 6 and abs(x) < 15):
+            continue
+        G = mound_z(s)
+        if y < DECK_Y0 and abs(x) < DECK_X + 2:
+            tree(x, y, r.uniform(0.9, 1.3), r=r, trunk_h=0.9)
+        elif r.random() < 0.15:
+            palm(x, y, s=r.uniform(0.9, 1.2), r=r)
+        else:
+            tree(x, y, r.uniform(1.1, 1.7), r=r, trunk_h=1.0)
+        placed += 1
+    for (x, y) in ((-14.0, 4.0), (14.2, 3.0), (-13.4, -8.5), (13.8, -6.0)):
+        G = mound_z(mound_s(x, y))
+        palm(x, y, h=r.uniform(6.5, 7.5), lean=0.25, ang=D(180) if x < 0 else 0.0, r=r, s=1.3)
+    for (x, y) in ((-13.0, 9.0), (13.0, 8.5), (-12.6, -2.0), (12.8, -10.5), (-12.8, -11.6)):
+        G = mound_z(mound_s(x, y))
+        bush(x, y, 2.2, r=r)
+    # ---- the valley
+    G = VALLEY
+    ground(lambda x, y: mix((0.22, 0.4, 0.11), (0.28, 0.45, 0.13), 0.5 + 0.5 * math.sin(x * 0.07 + y * 0.05)), extent=125, cell=6.0, var=0.07)
+    browns = [(0.36, 0.19, 0.06), (0.42, 0.23, 0.08), (0.34, 0.2, 0.07), (0.46, 0.27, 0.1), (0.39, 0.22, 0.08)]
     hills = []
     tries = 0
-    while len(hills) < 130 and tries < 9000:
+    while len(hills) < 78 and tries < 12000:
         tries += 1
-        y = -r.uniform(12, 110)
-        x = r.uniform(-1, 1) * (0.72 * (14.4 - y) + 16)
-        R = r.uniform(2.3, 3.4) * (1 + (-y) / 140)
-        if in_clear(x, y, R + 1) or in_corridor(x, y, R):
+        y = -r.uniform(14, 118)
+        x = r.uniform(-1, 1) * (0.72 * (14.4 - y) + 18)
+        R = r.uniform(2.4, 3.8) * (1 + (-y) / 90)
+        if (x / (MOUND_BOT[0] + R)) ** 2 + ((y - MOUND_C) / (MOUND_BOT[1] + R)) ** 2 < 1:
             continue
-        if (x - VX) ** 2 + (y - VY) ** 2 < 8.5 ** 2:
-            continue
-        if any((x - hx) ** 2 + (y - hy) ** 2 < (R + hr) ** 2 * 0.72 for hx, hy, hr in hills):
+        if any((x - hx) ** 2 + (y - hy) ** 2 < (R + hr) ** 2 * 1.5 for hx, hy, hr in hills):
             continue
         hills.append((x, y, R))
     for x, y, R in hills:
         dome(x, y, R, R * r.uniform(0.85, 1.05), r, browns)
-        for k in range(r.randint(1, 3) if y > -45 else 0):
-            a = r.uniform(0, TAU)
-            tx, ty = x + (R + 0.3) * math.cos(a), y + (R + 0.3) * math.sin(a)
-            if free(tx, ty, 0.5):
-                tree(tx, ty, r.uniform(0.6, 0.9), r=r, trunk_h=0.6)
-    # the viewing hill: taller, with the deck, roofed pavilion and the long stairway
-    dome(VX, VY, 5.2, 5.6, r, [(0.5, 0.36, 0.19)])
-    deckz = G + 5.55
-    B.cone(1.9, 1.9, 0.35, (VX, VY, deckz), (0.86, 0.85, 0.8), segs=12)
-    for i in range(16):
-        a = i * TAU / 16
-        B.box((0.08, 0.08, 0.55), (VX + 1.85 * math.cos(a), VY + 1.85 * math.sin(a), deckz + 0.45), (0.95, 0.95, 0.93))
-    B.cone(1.88, 1.88, 0.07, (VX, VY, deckz + 0.72), (0.95, 0.95, 0.93), segs=16)
-    for dx, dy in ((-0.6, -0.6), (0.6, -0.6), (-0.6, 0.6), (0.6, 0.6)):
-        B.box((0.12, 0.12, 1.3), (VX + dx, VY + dy - 0.4, deckz + 0.8), (0.92, 0.92, 0.9))
-    B.cone(1.35, 0.1, 0.75, (VX, VY - 0.4, deckz + 1.8), (0.72, 0.2, 0.15), segs=4, rot=(0, 0, D(45)))
-    n = 22
-    for k in range(n):
-        t = k / n
-        d = 5.0 * (1 - t) + 1.7 * t
-        y = VY + d
-        z = G + 5.6 * math.sin((1 - d / 5.2) * math.pi / 2) ** 1.25 + 0.05
-        B.box((0.9, 0.3, 0.12), (VX + 0.2, y, z), (0.9, 0.9, 0.88))
-        for sx in (-0.5, 0.5):
-            B.box((0.06, 0.06, 0.45), (VX + 0.2 + sx, y, z + 0.25), (0.95, 0.95, 0.95))
-    for k in range(5):
-        a = k * TAU / 5
-        person(VX + 1.2 * math.cos(a), VY + 1.2 * math.sin(a), a + math.pi,
-               shirt=jit(r.choice([(0.9, 0.3, 0.3), (0.2, 0.5, 0.8), (0.95, 0.85, 0.2)]), 0.1, r), s=0.5)
-    B.box((7, 3.5, 0.05), (VX + 4.5, VY + 7.2, G + 0.03), (0.4, 0.4, 0.4))
-    jeepney(VX + 3.0, VY + 7.0, D(90), body=(0.8, 0.75, 0.15))
-    jeepney(VX + 6.0, VY + 7.4, D(90), body=(0.15, 0.55, 0.25))
-    road([(-60, -11), (-20, -11.5), (0, -14.0), (VX + 4.5, VY + 9), (20, -12), (60, -10.5)])
-    tarsier(-10.8, -10.0, 1.25)
-    paddy_grid(-40, -16, 40, -9.5, seed=22, cell=(3.2, 2.0))
-    for (x, y, a) in ((-16, -10.5, 0.2), (17, -13.5, -0.3)):
-        nipa_hut(x, y, a, 1.0, r=r)
-    carabao(-12, -13.8, 1.2, 0.85)
-    scatter(lambda x, y, rr: palm(x, y, r=rr), 16, 9, 30, 41, pad=1.5, arc=(D(110), D(250)))
-    scatter(lambda x, y, rr: palm(x, y, r=rr), 10, 9, 30, 44, pad=1.5, arc=(D(-70), D(70)))
-    scatter(lambda x, y, rr: tree(x, y, rr.uniform(0.8, 1.3), r=rr), 20, 8, 30, 42)
-    grass_tufts(50, 7, 20, 43)
-    for (x, y, z, s) in ((-30, -85, 18, 1.8), (10, -100, 22, 1.5), (36, -80, 19, 2.0)):
-        cloud(x, y, z, s=s, r=r)
-    return dict(sky="#8ccdf2", fog="#cbe6f1", sun="#fff0d2", hideTable=True)
+    def near_hill(x, y, pad=0.4):
+        return any((x - hx) ** 2 + (y - hy) ** 2 < (hr + pad) ** 2 for hx, hy, hr in hills)
+    def off_mound(x, y):
+        return (x / (MOUND_BOT[0] + 0.5)) ** 2 + ((y - MOUND_C) / (MOUND_BOT[1] + 0.5)) ** 2 > 1
+    # winding dirt road and farm plots
+    road_pts = [(-60, -30), (-34, -27), (-20, -33), (-8, -30), (2, -38), (14, -36), (22, -46), (12, -58), (18, -72), (8, -95)]
+    road(road_pts, w=1.6, color=(0.6, 0.46, 0.3), dash=(0.6, 0.46, 0.3))
+    paddy_grid(-30, -42, 30, -26, seed=22, cell=(3.4, 2.4), states=("young", "green", "gold", "green"),
+               skip=lambda x, y: near_hill(x, y, 1.2) or not off_mound(x, y) or abs(y + 33) > 6)
+    for (x, y, a) in ((-30, -24.5, 0.2), (-26.5, -25.5, -0.3), (6.0, -33.0, 0.1), (19.5, -40.5, -0.4), (-14, -36, 0.3)):
+        if not near_hill(x, y, 1.6):
+            nipa_hut(x, y, a, 1.0, r=r)
+    carabao(-22, -30, 1.2, 0.9)
+    # forest between the hills
+    placed = 0
+    for _ in range(4000):
+        if placed >= 150:
+            break
+        y = -r.uniform(12, 70)
+        x = r.uniform(-1, 1) * (0.72 * (14.4 - y) + 10)
+        if not off_mound(x, y) or near_hill(x, y, 0.3) or abs(y + 33) < 5 and abs(x) < 28:
+            continue
+        if r.random() < 0.08:
+            palm(x, y, s=r.uniform(0.8, 1.1), r=r)
+        else:
+            tree(x, y, r.uniform(0.8, 1.3), r=r, trunk_h=0.7)
+        placed += 1
+    for (fy, h0, h1, c, sd) in ((-130, 7, 12, (0.36, 0.46, 0.44), 31), (-116, 4, 7, (0.27, 0.4, 0.27), 32)):
+        rr = random.Random(sd)
+        x = -150
+        while x < 150:  # rolling blue-green ridges on the horizon
+            w = rr.uniform(12, 22)
+            B.cone(w, w * 0.35, rr.uniform(h0, h1), (x, fy + rr.uniform(-5, 5), G + h0 / 2), jit(c, 0.04, rr), segs=8, scale=(1.6, 0.7, 1))
+            x += w * 1.1
+    G = G0
+    for (x, y, z, s_) in ((-34, -88, 16, 1.9), (-6, -100, 20, 1.5), (22, -92, 15, 2.0), (46, -80, 18, 1.6), (-56, -76, 14, 1.4)):
+        lowpoly_cloud(x, y, z, s_, r)
+    # Laid out as seen from the player's seat (screen right = +x); the build mirrors it for the game.
+    return dict(sky="#8fbfe0", fog="#ece8d0", sun="#ffe0b4", fill=0.6, skyLight="#fff0d8", hideTable=True, mirror=True,
+                board=dict(light="#ecc994", dark="#b27c4a", line="#fbefd2", corner="#e0b23a"))
 
 # ------------------------------------------------------------------ BANAUE (Ifugao)
 def terraced_mountain(cx, cy, R, steps, dz, seed, stretch=(1.0, 1.0)):
