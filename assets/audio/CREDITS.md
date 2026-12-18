@@ -9,6 +9,6 @@ that are made by us or released under CC0.
 | intramuros.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
 | boracay.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
 | chocolate_hills.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
-| banaue.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
+| banaue.mp3 | Synthesised by `assets/audio/gen_banaue.py` (made by us: waterfall, stream, wind, crickets, birds, frogs, distant gangsa gongs) |
 | mayon.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
 | rizal_park.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |

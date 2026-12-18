@@ -107,8 +107,8 @@ def terraces(cx, cy, R, steps, dz, z0, seed, stretch=(1.0, 1.0), segs=48, top_r=
             tx = r.uniform(min(xs) + 0.3, max(xs) - 0.3); ty = r.uniform(min(ys) + 0.3, max(ys) - 0.3)
             hz = z0 + (steps - 2) * dz
             s = r.uniform(0.8, 1.3)
-            B.box((1.2 * s, 1.2 * s, 1.0 * s), (tx, ty, hz + 0.5 * s), jit((0.12, 0.3, 0.1), 0.15, r), rot=(0, 0, r.uniform(0, 1)))
-            B.box((0.8 * s, 0.8 * s, 0.7 * s), (tx + 0.15, ty, hz + 1.25 * s), jit((0.16, 0.36, 0.12), 0.15, r), rot=(0, 0, r.uniform(0, 1)))
+            B.box((1.2 * s, 1.2 * s, 1.0 * s), (tx, ty, hz + 0.5 * s), jit((0.12, 0.3, 0.1), 0.15, r), rot=(0, 0, r.uniform(0, 1)), kind=K("leaf"))
+            B.box((0.8 * s, 0.8 * s, 0.7 * s), (tx + 0.15, ty, hz + 1.25 * s), jit((0.16, 0.36, 0.12), 0.15, r), rot=(0, 0, r.uniform(0, 1)), kind=K("leaf"))
     return out
 
 def on_shelf(rings, k, th, f=0.6):
@@ -274,7 +274,7 @@ def fern_pot(x, y, z, s=1.0, r=None):
         el = r.uniform(0.25, 0.75)
         dv = V((math.cos(th) * math.cos(el), math.sin(th) * math.cos(el), math.sin(el)))
         q = dv.to_track_quat("Y", "Z").to_matrix()
-        B.box((0.16 * s, 0.85 * s, 0.03), V((x, y, z + 0.62 * s)) + dv * 0.42 * s, jit((0.2, 0.48, 0.14), 0.12, r), mat=q)
+        B.box((0.16 * s, 0.85 * s, 0.03), V((x, y, z + 0.62 * s)) + dv * 0.42 * s, jit((0.2, 0.48, 0.14), 0.12, r), mat=q, kind=K("leaf"))
 
 def farmer(x, y, z, a, r):
     shirt = jit(r.choice([(0.62, 0.12, 0.1), (0.85, 0.82, 0.74), (0.18, 0.22, 0.38), (0.55, 0.45, 0.3)]), 0.1, r)
@@ -286,6 +286,87 @@ def mist(x, y, z, w, d, r, color=(0.97, 0.93, 0.86)):
         rr = r.uniform(0.35, 0.6) * w
         B.cone(rr, rr * 0.7, r.uniform(0.6, 1.2), (x + r.uniform(-w, w), y + r.uniform(-d, d), z + r.uniform(0, 0.5)),
                jit(color, 0.02, r), segs=6, rot=(0, 0, r.uniform(0, 1)), scale=(1.8, 0.7, 1.0), jitter=0.02)
+
+def K(kind):
+    """Material kind, falling back to matte where the shared builder doesn't have it yet."""
+    return kind if kind in KINDS else "matte"
+
+def rice_tufts(rings, ks, r, every=2, view=6):
+    """Clumps of rice plants standing in rows on the paddy shelves (sway in the breeze)."""
+    for k in ks:
+        a, b, z = rings[k]
+        n = len(a)
+        for i in range(0, n, every):
+            f = r.uniform(0.3, 0.8)
+            x = a[i][0] + (b[i][0] - a[i][0]) * f; y = a[i][1] + (b[i][1] - a[i][1]) * f
+            if not in_view(x, y, view):
+                continue
+            h = r.uniform(0.28, 0.42)
+            B.box((0.22, 0.22, h), (x, y, z + h / 2), jit((0.36, 0.66, 0.14), 0.15, r), kind=K("leaf"),
+                  rot=(r.uniform(-0.15, 0.15), r.uniform(-0.15, 0.15), r.uniform(0, 1)))
+
+def egret(x, y, z, a=0.0):
+    w = (0.95, 0.95, 0.92)
+    B.box((0.2, 0.42, 0.22), at(x, y, a, 0, 0, z + 0.5), w, rot=(D(-15), 0, a))
+    B.box((0.07, 0.07, 0.3), at(x, y, a, 0, -0.2, z + 0.72), w, rot=(D(20), 0, a))
+    B.box((0.08, 0.14, 0.08), at(x, y, a, 0, -0.27, z + 0.88), w, rot=(0, 0, a))
+    B.box((0.03, 0.16, 0.03), at(x, y, a, 0, -0.4, z + 0.87), (0.9, 0.7, 0.2), rot=(0, 0, a))
+    for dx in (-0.05, 0.05):
+        B.box((0.03, 0.03, 0.4), at(x, y, a, dx, 0.02, z + 0.2), (0.15, 0.15, 0.12), rot=(0, 0, a))
+
+def stone_steps(rings, k0, k1, th, r):
+    """A stone stairway climbing the terrace walls."""
+    for k in range(k0, k1):
+        x, y, z = on_shelf(rings, k, th, 0.0)
+        x2, y2, _ = on_shelf(rings, k, th, 1.0)
+        ang = math.atan2(y2 - y, x2 - x)
+        for j in range(2):
+            B.box((0.55, 0.7, 0.24), at(x, y, ang, -0.15 + j * 0.5, 0, z - 0.24 * (1 - j) + 0.02), jit(ROCK_LT, 0.08, r),
+                  rot=(0, 0, ang))
+
+def lusong(x, y, a=0.0):
+    """Wooden rice mortar with two pestles."""
+    B.cone(0.42, 0.5, 0.7, (x, y, G + 0.35), WOOD, segs=10)
+    B.cone(0.3, 0.3, 0.05, (x, y, G + 0.71), (0.12, 0.08, 0.05), segs=10)
+    B.box((0.1, 0.1, 1.6), at(x, y, a, 0.12, 0, G + 1.4), WOOD_LT, rot=(0, D(8), a))
+    B.box((0.1, 0.1, 1.6), at(x, y, a, 0.75, 0.3, G + 0.8), WOOD_LT, rot=(D(4), D(-22), a))
+
+def bench(x, y, a=0.0):
+    B.box((2.0, 0.55, 0.12), (x, y, G + 0.5), WOOD_LT, rot=(0, 0, a))
+    for dx in (-0.75, 0.75):
+        B.box((0.14, 0.45, 0.45), at(x, y, a, dx, 0, G + 0.22), WOOD, rot=(0, 0, a))
+
+def firewood(x, y, a=0.0, r=None):
+    r = r or rnd
+    for row in range(3):
+        for k in range(4 - row):
+            B.cone(0.1, 0.1, 1.1, at(x, y, a, (k - (3 - row) / 2) * 0.21, 0, G + 0.1 + row * 0.18), jit(WOOD, 0.15, r),
+                   segs=6, rot=(D(90), 0, a))
+
+def palay_bundles(x, y, z, a, n, r):
+    """Bundles of harvested rice hanging to dry."""
+    for k in range(n):
+        dx = (k - (n - 1) / 2) * 0.32
+        B.box((0.05, 0.05, 0.25), at(x, y, a, dx, 0, z - 0.12), (0.45, 0.35, 0.18), rot=(0, 0, a))
+        B.box((0.2, 0.2, 0.5), at(x, y, a, dx, 0, z - 0.5), jit((0.85, 0.7, 0.3), 0.08, r), kind=K("leaf"), rot=(0, 0, a))
+
+def woven_cloth(x, y, z, a, w=1.5, h=1.0):
+    """Ifugao woven blanket hung over a rail: red, black and white bands."""
+    bands = [(0.12, 0.08, 0.07), (0.65, 0.1, 0.08), (0.92, 0.9, 0.82), (0.65, 0.1, 0.08), (0.12, 0.08, 0.07),
+             (0.82, 0.6, 0.12), (0.12, 0.08, 0.07), (0.65, 0.1, 0.08), (0.92, 0.9, 0.82), (0.65, 0.1, 0.08), (0.12, 0.08, 0.07)]
+    n = len(bands)
+    for i, c in enumerate(bands):
+        B.box((w, 0.04, h / n + 0.002), at(x, y, a, 0, 0.1, z - (i + 0.5) * h / n), c, kind=K("cloth"), rot=(0, 0, a), jitter=0.02)
+
+def hearth(x, y, r):
+    """Small cooking fire in a ring of stones, with a pot."""
+    for k in range(7):
+        th = k * TAU / 7
+        B.box((0.26, 0.22, 0.2), (x + 0.42 * math.cos(th), y + 0.42 * math.sin(th), G + 0.1), jit(ROCK_DK, 0.1, r), rot=(0, 0, th))
+    for k in range(3):
+        B.box((0.08, 0.08, 0.6), (x, y, G + 0.12), WOOD_DK, rot=(D(80), 0, k * TAU / 3))
+    B.cone(0.22, 0.03, 0.55, (x, y, G + 0.4), (1.0, 0.55, 0.12), segs=6, kind=K("flame"))
+    B.cone(0.12, 0.02, 0.4, (x + 0.08, y, G + 0.5), (1.0, 0.85, 0.3), segs=5, kind=K("flame"))
 
 def theme_banaue_detail():
     """Golden-hour Banaue: the board set into the flagstone floor of a viewing deck on a terrace
@@ -333,6 +414,14 @@ def theme_banaue_detail():
     fern_pot(9.6, 4.4, G, s=1.2, r=r)
     basket(-9.5, 3.2, G, s=0.8, r=r)
     fern_pot(-9.7, -0.8, G, s=0.9, r=r)
+    # village life on the deck
+    lusong(-9.0, -3.8)
+    bench(-9.6, 1.6, D(90))
+    firewood(7.9, -8.9, 0, r=r)
+    hearth(7.8, -3.9, r)
+    palay_bundles(9.4, -5.5, G + 2.95, D(-8), 4, r)
+    woven_cloth(-1.6, -9.75, G + 1.1, 0, w=1.6, h=0.95)
+    woven_cloth(8.4, -9.75, G + 1.1, 0, w=1.3, h=0.85)
     # palms and greenery on the shelves beside the deck
     for (x, y, h, ang) in ((-15.2, -3.0, 4.8, D(160)), (-16.5, 3.5, 4.2, D(200)), (15.4, -2.0, 5.2, D(20)), (16.8, 4.0, 4.4, D(-15)),
                            (-17.5, -10.0, 4.6, D(140)), (18.0, -9.0, 4.4, D(40))):
@@ -362,7 +451,7 @@ def theme_banaue_detail():
         B.box((1.4, 0.4, 0.64), (x, y, z - 0.3), (0.8, 0.92, 1.0), kind="glow", jitter=0.06, rot=(0, 0, th_w + D(90)))
         B.box((1.7, 0.5, 0.18), (x, y, z - 0.56), (1.0, 1.0, 1.0), kind="glow", jitter=0.03, rot=(0, 0, th_w + D(90)))
         x2, y2, _ = on_shelf(right, k, th_w, 0.6)
-        B.box((1.3, math.hypot(x2 - x, y2 - y) + 0.2, 0.04), ((x + x2) / 2, (y + y2) / 2, z + 0.02), (0.55, 0.78, 0.9), kind="glow",
+        B.box((1.3, math.hypot(x2 - x, y2 - y) + 0.2, 0.04), ((x + x2) / 2, (y + y2) / 2, z + 0.02), (0.55, 0.78, 0.9), kind="water",
               rot=(0, 0, th_w + D(90)), jitter=0.02)
     bx, by, _ = on_shelf(right, 0, th_w, -0.4)
     B.cone(1.8, 1.8, 0.06, (bx, by, VALLEY + 0.03), (0.5, 0.68, 0.74), segs=10, kind="water")
@@ -399,6 +488,18 @@ def theme_banaue_detail():
                     with_ground(z, palm, x, y, lean=0.2, r=r, s=0.9)
                 else:
                     with_ground(z, tree, x, y, r.uniform(0.8, 1.2), palette=((0.12, 0.32, 0.1), (0.17, 0.4, 0.13)), r=r)
+    # rice in rows, egrets in the paddies, a stone stairway and carabao
+    rice_tufts(left, range(1, 18, 2), r, every=2)
+    rice_tufts(right, range(1, 22, 2), r, every=2)
+    rice_tufts(right2, range(1, 13, 2), r, every=2)
+    rice_tufts(mid, range(1, 13, 3), r, every=3)
+    stone_steps(left, 0, 18, D(15), r)
+    for (rings, k, th) in ((left, 3, D(-25)), (left, 7, D(30)), (right, 4, D(160)), (right, 9, D(175)), (mid, 5, D(85)), (right2, 5, D(185))):
+        x, y, z = on_shelf(rings, k, th, 0.5)
+        egret(x, y, z, r.uniform(0, TAU))
+    for (rings, k, th, a) in ((left, 2, D(10), 0.8), (mid, 2, D(100), -0.6)):
+        x, y, z = on_shelf(rings, k, th, 0.5)
+        with_ground(z, carabao, x, y, a, s=0.8)
     # valley trees and mist
     for k in range(26):
         x = r.uniform(-30, 30); y = r.uniform(-60, -22)
@@ -410,7 +511,7 @@ def theme_banaue_detail():
         mist(x, y, z, w, d, r)
     for (x, y, z, s_) in ((-28, -86, 16, 2.0), (-6, -100, 21, 1.7), (24, -90, 15, 2.1), (48, -80, 18, 1.6), (-52, -76, 13, 1.5)):
         lowpoly_cloud(x, y, z, s_, r)
-    return dict(sky="#93bfd8", fog="#efd6ac", sun="#ffcf8a", fill=0.6, skyLight="#ffe6c4", hideTable=True, mirror=True,
+    return dict(sky="#93bfd8", fog="#efd6ac", sun="#ffcf8a", fill=0.6, skyLight="#ffe6c4", hideTable=True, mirror=True, audioVolume=0.6,
                 board=dict(light="#cfc6b0", dark="#a59a83", line="#f5f0e4", corner="#e0b23a"))
 
 THEMES["banaue"] = theme_banaue_detail
