@@ -1,13 +1,21 @@
 {
-  "sky": "#8fcbf0",
-  "fog": "#bfe0f0",
-  "sun": "#fff1d8",
+  "sky": "#92bfe2",
+  "fog": "#f2d4ae",
+  "sun": "#ffcf8c",
+  "fill": 0.6,
+  "skyLight": "#ffecd2",
   "hideTable": true,
+  "board": {
+    "light": "#e3d5b3",
+    "dark": "#a48a63",
+    "line": "#f6f0e2",
+    "corner": "#d9a73c"
+  },
   "id": "mayon",
   "ground": -0.3,
   "clearZone": [
     7.2,
     6.6
   ],
-  "tris": 59324
+  "tris": 67262
 }
