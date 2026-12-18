@@ -23,7 +23,10 @@ D = math.radians
 TAU = math.tau
 GROUND = -0.3
 G = GROUND
-KINDS = ["matte", "water", "glow", "gloss"]
+# Material kinds. The game upgrades each by name ("Theme <kind>"): water ripples, leaf sways,
+# cloth flutters, metal shines, glass is see-through, flame flickers, glow is a steady light.
+# Append only: a kind's position is its material slot.
+KINDS = ["matte", "water", "glow", "gloss", "leaf", "cloth", "metal", "glass", "flame"]
 
 # ------------------------------------------------------------------ mesh builder
 class Builder:
@@ -133,10 +136,15 @@ def make_mat(kind):
     ca = nt.nodes.new("ShaderNodeVertexColor")
     ca.layer_name = "Col"
     nt.links.new(ca.outputs["Color"], b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = {"matte": 0.9, "water": 0.12, "glow": 0.6, "gloss": 0.35}[kind]
-    if kind == "glow":
+    b.inputs["Roughness"].default_value = {"matte": 0.9, "water": 0.12, "glow": 0.6, "gloss": 0.35, "leaf": 0.85,
+                                           "cloth": 0.8, "metal": 0.32, "glass": 0.05, "flame": 0.6}[kind]
+    if kind == "metal":
+        b.inputs["Metallic"].default_value = 0.85
+    if kind == "glass":
+        b.inputs["Alpha"].default_value = 0.45
+    if kind in ("glow", "flame"):
         nt.links.new(ca.outputs["Color"], b.inputs["Emission Color"])
-        b.inputs["Emission Strength"].default_value = 1.0
+        b.inputs["Emission Strength"].default_value = 1.0 if kind == "glow" else 2.0
     return mt
 
 B = None  # current builder
@@ -230,7 +238,7 @@ def palm(x, y, h=None, lean=None, ang=None, s=1.0, r=None):
             q = dv.to_track_quat("Y", "Z").to_matrix()
             w = (0.46 - sgi * 0.1) * s
             green = mix((0.14, 0.42, 0.1), (0.36, 0.5, 0.12), sgi / segs + r.uniform(-0.1, 0.1))
-            B.box((w, L, 0.05 * s), c, jit(green, 0.1, r), mat=q, jitter=0.03)
+            B.box((w, L, 0.05 * s), c, jit(green, 0.1, r), mat=q, jitter=0.03, kind="leaf")
             p = p + dv * L
     for k in range(4):
         a = k * TAU / 4 + 0.4
@@ -246,18 +254,18 @@ def tree(x, y, s=1.0, palette=((0.13, 0.36, 0.11), (0.18, 0.43, 0.13), (0.1, 0.3
         sz = r.uniform(0.7, 1.15) * s
         B.box((sz, sz * r.uniform(0.85, 1.1), sz * 0.75),
               (x + r.uniform(-0.55, 0.55) * s, y + r.uniform(-0.55, 0.55) * s, G + th + 0.45 * s + r.uniform(0, 0.75) * s),
-              jit(r.choice(palette), 0.1, r), rot=(0, 0, r.uniform(0, 0.8)), jitter=0.06)
+              jit(r.choice(palette), 0.1, r), rot=(0, 0, r.uniform(0, 0.8)), jitter=0.06, kind="leaf")
 
 def bush(x, y, s=1.0, palette=((0.14, 0.38, 0.11), (0.19, 0.44, 0.13)), flowers=None, r=None):
     r = r or rnd
     for k in range(r.randint(2, 4)):
         sz = r.uniform(0.35, 0.6) * s
         B.box((sz, sz, sz * 0.8), (x + r.uniform(-0.3, 0.3) * s, y + r.uniform(-0.3, 0.3) * s, G + sz * 0.4),
-              jit(r.choice(palette), 0.1, r), rot=(0, 0, r.uniform(0, 1)))
+              jit(r.choice(palette), 0.1, r), rot=(0, 0, r.uniform(0, 1)), kind="leaf")
     if flowers:
         for k in range(r.randint(3, 6)):
             B.box((0.12, 0.12, 0.12), (x + r.uniform(-0.4, 0.4) * s, y + r.uniform(-0.4, 0.4) * s, G + r.uniform(0.3, 0.55) * s),
-                  jit(flowers, 0.1, r))
+                  jit(flowers, 0.1, r), kind="leaf")
 
 def banana(x, y, s=1.0, r=None):
     r = r or rnd
@@ -478,7 +486,7 @@ def fieldstone_wall(x0, y0, x1, y1, h, thick, r, z=None, moss=0.25):
             pos += w
     B.box((L, thick * 0.92, h * 0.96), ((x0 + x1) / 2, (y0 + y1) / 2, z + h * 0.48), M_STONE_DK, rot=(0, 0, a), jitter=0)  # mortar core
 
-def stone_pillar(x, y, h, w, r, z=None):
+def m_pillar(x, y, h, w, r, z=None):
     """Square fieldstone post with a dressed capstone."""
     z = G if z is None else z
     rows = max(2, round(h / 0.3))
@@ -510,7 +518,7 @@ def bamboo_railing(x0, y0, x1, y1, z, r, h=1.0):
     for hz in (0.45, 0.92):
         bamboo_pole((x0, y0, z + h * hz), (x1, y1, z + h * hz), rad=0.075, color=jit(BAMBOO, 0.05, r))
 
-def bench(x, y, a, L=2.6):
+def m_bench(x, y, a, L=2.6):
     """Plank bench on two chunky legs."""
     for dx in (-0.28, -0.09, 0.09, 0.28):
         B.box((0.17, L, 0.08), at(x, y, a, dx * 1.0, 0, G + 0.5), jit(M_WOOD, 0.06), rot=(0, 0, a), jitter=0.04)
@@ -529,7 +537,7 @@ def heliconia_pot(x, y, r, z=None):
         dv = V((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)))
         q = dv.to_track_quat("Y", "Z").to_matrix()
         L = r.uniform(0.7, 1.1)
-        B.box((0.26, L, 0.03), V((x, y, z + 0.7)) + dv * L / 2, jit((0.18, 0.45, 0.13), 0.12, r), mat=q, jitter=0.04)
+        B.box((0.26, L, 0.03), V((x, y, z + 0.7)) + dv * L / 2, jit((0.18, 0.45, 0.13), 0.12, r), mat=q, jitter=0.04, kind="leaf")
     for k in range(6):
         px, py = x + r.uniform(-0.3, 0.3), y + r.uniform(-0.3, 0.3)
         pz = z + r.uniform(1.0, 1.45)
@@ -537,7 +545,7 @@ def heliconia_pot(x, y, r, z=None):
         for j in range(3):
             B.box((0.2, 0.08, 0.1), (px + (0.05 if j % 2 else -0.05), py, pz - j * 0.13),
                   jit(r.choice([(0.88, 0.13, 0.1), (0.95, 0.35, 0.08), (0.85, 0.1, 0.18)]), 0.06, r),
-                  rot=(0, D(28 if j % 2 else -28), r.uniform(0, 3)))
+                  rot=(0, D(28 if j % 2 else -28), r.uniform(0, 3)), kind="leaf")
 
 def river(pts, w, r, bank=(0.55, 0.5, 0.36)):
     """Winding stream: sandy banks under clear water, with round joints at the bends."""
@@ -596,7 +604,7 @@ def ruin_wall(x0, y0, x1, y1, profile, thick, r, arches=(), z=None):
             zz += ch
             rows += 1
         if h > lo + 1.2 and r.random() < 0.35:  # a fern or tuft on the broken top
-            B.box((0.35, 0.35, 0.25), (cx, cy, z + h + 0.1), jit((0.24, 0.46, 0.15), 0.12, r), rot=(0, 0, r.uniform(0, 1)))
+            B.box((0.35, 0.35, 0.25), (cx, cy, z + h + 0.1), jit((0.24, 0.46, 0.15), 0.12, r), rot=(0, 0, r.uniform(0, 1)), kind="leaf")
     for (at_, aw, ah) in arches:  # dark interior seen through each opening
         cx, cy = x0 + (x1 - x0) * at_, y0 + (y1 - y0) * at_
         arch_opening(cx, cy, z, aw * 0.98, ah, a=a, depth=thick * 0.6, color=(0.22, 0.24, 0.16))
@@ -634,7 +642,7 @@ def cagsawa_tower(cx, cy, r):
     for k in range(10):
         sz = r.uniform(0.45, 0.8)
         B.box((sz, sz, sz * 0.7), (cx + r.uniform(-0.7, 0.7), cy + r.uniform(-0.7, 0.7), z + r.uniform(0.1, 0.55)),
-              jit(r.choice([(0.27, 0.42, 0.15), (0.34, 0.47, 0.18), (0.22, 0.36, 0.13)]), 0.1, r), rot=(0, 0, r.uniform(0, 1)))
+              jit(r.choice([(0.27, 0.42, 0.15), (0.34, 0.47, 0.18), (0.22, 0.36, 0.13)]), 0.1, r), rot=(0, 0, r.uniform(0, 1)), kind="leaf")
     B.cone(0.95, 0.25, 1.0, (cx, cy, z + 0.6), (0.3, 0.44, 0.17), segs=8, jitter=0.1)
     B.cone(0.3, 0.05, 0.6, (cx + 0.2, cy, z + 1.35), (0.28, 0.42, 0.16), segs=5)
     for k in range(7):  # vines down the faces
@@ -642,7 +650,10 @@ def cagsawa_tower(cx, cy, r):
         w = stages[0][0]
         ox, oy = rot2(r.uniform(-w / 2.6, w / 2.6), w / 2 + 0.03, ang)
         L = r.uniform(0.8, 2.6)
-        B.box((0.16, 0.05, L), (cx + ox, cy + oy, G + 0.35 + L / 2 + r.uniform(0, 1.2)), jit((0.22, 0.38, 0.13), 0.1, r), rot=(0, 0, ang))
+        B.box((0.16, 0.05, L), (cx + ox, cy + oy, G + 0.35 + L / 2 + r.uniform(0, 1.2)), jit((0.22, 0.38, 0.13), 0.1, r), rot=(0, 0, ang), kind="leaf")
+    for (bz, bw) in ((2.2 + 1.7 + 1.45 + 0.35 + 0.54, 0.34), (2.2 + 1.7 + 0.35 + 0.18 + 0.5, 0.3)):  # bronze bells in the upper windows
+        B.cone(bw * 0.45, bw, bw * 1.1, (cx, cy, G + bz), (0.55, 0.38, 0.16), segs=10, kind="metal")
+        B.box((0.06, 0.06, 0.25), (cx, cy, G + bz + bw * 0.6), (0.1, 0.09, 0.08), kind="metal")
 
 def smoke_plume(x, y, z, r, n=12):
     """Thin white plume rising from the crater and drifting downwind."""
@@ -702,12 +713,103 @@ def mayon_cone(MX, MY, H, R, r):
     top = ringpts[-1]
     inner = [(MX + 0.6 * math.cos(i * TAU / segs), MY + 0.6 * math.sin(i * TAU / segs), G + H - 0.4) for i in range(segs)]
     B.loft([top, inner], (0.33, 0.29, 0.27), jitter=0.04)
+    B.cone(0.55, 0.3, 0.12, (MX, MY, G + H - 0.38), (1.0, 0.45, 0.12), segs=10, kind="flame")  # faint glow in the crater
     for k in range(60):  # forest on the lower skirts
         th = r.uniform(0, TAU); d = r.uniform(R * 0.7, R * 1.05)
         x, y = MX + d * math.cos(th), MY + d * math.sin(th)
         if in_view(x, y, 10) and y > MY - R * 0.3:
             tree(x, y, r.uniform(1.4, 2.0), r=r)
     return smoke_plume(MX, MY, G + H, r)
+
+def m_bunting(p0, p1, sag, r, n=None):
+    """Banderitas: a string of small coloured fiesta pennants sagging between two points."""
+    p0, p1 = V(p0), V(p1)
+    L = (p1 - p0).length
+    n = n or max(4, int(L / 0.42))
+    a = math.atan2(p1.y - p0.y, p1.x - p0.x)
+    cols = [(0.86, 0.12, 0.12), (0.98, 0.8, 0.12), (0.1, 0.32, 0.75), (0.95, 0.95, 0.92), (0.2, 0.6, 0.25), (0.95, 0.45, 0.1)]
+    prev = None
+    for k in range(n + 1):
+        t = k / n
+        p = p0 + (p1 - p0) * t - V((0, 0, sag * 4 * t * (1 - t)))
+        if prev is not None:
+            d = p - prev
+            q = d.normalized().to_track_quat("Z", "Y").to_matrix()
+            B.box((0.025, 0.025, d.length), (p + prev) / 2, (0.85, 0.82, 0.75), mat=q, jitter=0)
+        if k < n:
+            c = cols[k % len(cols)]
+            q = p + (p1 - p0) * (0.5 / n) - V((0, 0, sag * 4 * (t + 0.5 / n) * (1 - t - 0.5 / n)))
+            B.cone(0.22, 0.0, 0.38, (q.x, q.y, q.z - 0.19), c, segs=3, rot=(D(180), 0, a), scale=(1, 0.18, 1), kind="cloth", jitter=0.03)
+        prev = p
+
+def m_capiz_lamp(x, y, z):
+    """Wrought-iron post lamp with a capiz-shell lantern and a live flame inside."""
+    iron = (0.08, 0.08, 0.08)
+    B.box((0.08, 0.08, 0.7), (x, y, z + 0.35), iron, kind="metal")
+    B.box((0.36, 0.36, 0.05), (x, y, z + 0.72), iron, kind="metal")
+    B.box((0.3, 0.3, 0.4), (x, y, z + 0.95), (1.0, 0.9, 0.72), kind="glow")
+    B.cone(0.06, 0.01, 0.16, (x, y, z + 0.95), (1.0, 0.6, 0.15), segs=5, kind="flame")
+    for dx, dy in ((-0.16, -0.16), (0.16, -0.16), (-0.16, 0.16), (0.16, 0.16)):
+        B.box((0.04, 0.04, 0.44), (x + dx, y + dy, z + 0.95), iron, kind="metal")
+    B.cone(0.3, 0.04, 0.22, (x, y, z + 1.26), iron, segs=4, rot=(0, 0, D(45)), kind="metal")
+
+def m_flag(x, y, h, r):
+    """Philippine flag on a white pole: blue over red, white triangle with a golden sun."""
+    B.cone(0.06, 0.05, h, (x, y, G + h / 2), (0.92, 0.92, 0.9), segs=6, kind="metal")
+    B.cone(0.1, 0.1, 0.1, (x, y, G + h + 0.05), (0.85, 0.7, 0.2), segs=6, kind="metal")
+    fx, fz, W, H = x + 0.06, G + h - 0.75, 1.3, 0.65
+    B.quad([(fx, y, fz + H / 2), (fx + W, y, fz + H / 2), (fx + W, y, fz + H), (fx, y, fz + H)], (0.05, 0.22, 0.62), kind="cloth")
+    B.quad([(fx, y, fz), (fx + W, y, fz), (fx + W, y, fz + H / 2), (fx, y, fz + H / 2)], (0.8, 0.1, 0.12), kind="cloth")
+    B.tri([(fx, y - 0.01, fz), (fx + 0.56, y - 0.01, fz + H / 2), (fx, y - 0.01, fz + H)], (0.97, 0.97, 0.95), kind="cloth")
+    B.tri([(fx, y + 0.01, fz), (fx, y + 0.01, fz + H), (fx + 0.56, y + 0.01, fz + H / 2)], (0.97, 0.97, 0.95), kind="cloth")
+    B.box((0.12, 0.03, 0.12), (fx + 0.2, y - 0.02, fz + H / 2), (0.98, 0.82, 0.15), kind="cloth")
+
+def m_vendor_cart(x, y, a, r):
+    """Pili-nut vendor's wooden cart with a striped umbrella, jars and baskets."""
+    wood = (0.48, 0.3, 0.16)
+    B.box((1.4, 0.8, 0.5), at(x, y, a, 0, 0, G + 0.6), wood, rot=(0, 0, a))
+    B.box((1.45, 0.85, 0.06), at(x, y, a, 0, 0, G + 0.88), (0.6, 0.4, 0.22), rot=(0, 0, a))
+    for dx in (-0.5, 0.5):
+        B.cone(0.3, 0.3, 0.08, at(x, y, a, dx, 0.45, G + 0.3), (0.2, 0.14, 0.08), segs=10, rot=(D(90), 0, a))
+    for k in range(5):
+        B.cone(0.1, 0.1, 0.22, at(x, y, a, -0.5 + k * 0.25, -0.15, G + 1.02), (0.85, 0.9, 0.9), segs=6, kind="glass")
+        B.cone(0.06, 0.06, 0.12, at(x, y, a, -0.5 + k * 0.25, -0.15, G + 1.0), (0.62, 0.42, 0.2), segs=6)
+    B.cone(0.22, 0.28, 0.16, at(x, y, a, 0.35, 0.18, G + 0.99), (0.66, 0.52, 0.28), segs=8)
+    B.box((0.06, 0.06, 1.5), at(x, y, a, 0, 0, G + 1.6), (0.75, 0.75, 0.72), kind="metal")
+    for k in range(8):  # umbrella panels, alternating colours
+        th = k * TAU / 8 + a
+        c = (0.88, 0.15, 0.12) if k % 2 else (0.96, 0.93, 0.85)
+        p0 = (x, y, G + 2.45)
+        p1 = (x + 1.05 * math.cos(th), y + 1.05 * math.sin(th), G + 2.05)
+        p2 = (x + 1.05 * math.cos(th + TAU / 8), y + 1.05 * math.sin(th + TAU / 8), G + 2.05)
+        B.tri([p0, p1, p2], c, kind="cloth")
+        B.tri([p0, p2, p1], c, kind="cloth")
+
+def m_egret(x, y, a, r):
+    """White cattle egret standing in a paddy."""
+    w = (0.96, 0.95, 0.9)
+    B.box((0.16, 0.34, 0.18), at(x, y, a, 0, 0, G + 0.42), w, rot=(D(-15), 0, a))
+    B.box((0.06, 0.06, 0.22), at(x, y, a, 0, -0.18, G + 0.6), w, rot=(D(25), 0, a))
+    B.box((0.09, 0.12, 0.08), at(x, y, a, 0, -0.24, G + 0.72), w, rot=(0, 0, a))
+    B.box((0.03, 0.14, 0.03), at(x, y, a, 0, -0.34, G + 0.71), (0.95, 0.75, 0.15), rot=(0, 0, a))
+    for dx in (-0.04, 0.04):
+        B.box((0.025, 0.025, 0.34), at(x, y, a, dx, 0.02, G + 0.17), (0.2, 0.2, 0.18), rot=(0, 0, a))
+
+def m_footbridge(x, y, a, L=3.2):
+    """Bamboo footbridge across a stream."""
+    for k in range(7):
+        B.box((L, 0.1, 0.08), at(x, y, a, 0, -0.3 + k * 0.1, G + 0.32), jit(BAMBOO, 0.06), rot=(0, 0, a), jitter=0.03)
+    for dx in (-L / 2 + 0.2, L / 2 - 0.2):
+        for dy in (-0.35, 0.35):
+            B.box((0.08, 0.08, 1.2), at(x, y, a, dx, dy, G + 0.6), BAMBOO_DK, rot=(0, 0, a))
+    for dy in (-0.35, 0.35):
+        B.box((L, 0.07, 0.07), at(x, y, a, 0, dy, G + 1.1), BAMBOO, rot=(0, 0, a))
+
+def m_weeds(x, y, r, n=4, z=None):
+    z = G if z is None else z
+    for k in range(n):
+        B.box((0.05, 0.05, r.uniform(0.15, 0.35)), (x + r.uniform(-0.15, 0.15), y + r.uniform(-0.15, 0.15), z + 0.1),
+              jit((0.3, 0.5, 0.16), 0.15, r), rot=(r.uniform(-0.35, 0.35), r.uniform(-0.35, 0.35), 0), kind="leaf")
 
 def theme_mayon():
     """Golden-hour Albay: the board set into a stone terrace with bamboo railings, fieldstone
@@ -737,16 +839,16 @@ def theme_mayon():
         posts = [9.0, 4.4, -0.2, -4.8, -9.4]
         fieldstone_wall(x, posts[0], x, posts[-1], 0.55, 0.62, r)
         for py in posts:
-            stone_pillar(x, py, 1.55, 0.86, r)
+            m_pillar(x, py, 1.55, 0.86, r)
         for p0, p1 in zip(posts, posts[1:]):
             bamboo_railing(x, p0 - 0.48, x, p1 + 0.48, G + 0.55, r)
-        bench(sx * 7.3, 1.4, 0, L=2.8)
+        m_bench(sx * 7.3, 1.4, 0, L=2.8)
         heliconia_pot(sx * 7.9, -8.3, r)
         heliconia_pot(sx * 8.1, 6.6, r)
     # ---- far wall with a gap where the path leads down to the ruins
     for sx in (-1, 1):
         fieldstone_wall(sx * 1.9, TY0 - 0.1, sx * (TX + 0.25), TY0 - 0.1, 0.95, 0.75, r)
-        stone_pillar(sx * 1.9, TY0 - 0.1, 1.45, 0.95, r)
+        m_pillar(sx * 1.9, TY0 - 0.1, 1.45, 0.95, r)
     for k in range(3):  # steps down off the terrace
         B.box((3.0, 0.55, 0.12), (0, TY0 - 0.35 - k * 0.55, G + 0.06 - k * 0.0), jit(M_STONE_LT, 0.04, r))
     # ---- stone path from the terrace to the ruins, then fanning into the park
@@ -772,7 +874,7 @@ def theme_mayon():
     fieldstone_wall(-15, -18.5, -4.5, -18.5, 0.75, 0.6, r)  # low walls of the park
     fieldstone_wall(3.5, -18.5, 17, -18.5, 0.75, 0.6, r)
     for x in (-4.5, 3.5):
-        stone_pillar(x, -18.5, 1.1, 0.7, r)
+        m_pillar(x, -18.5, 1.1, 0.7, r)
     for (x, y, a, sh, hat) in ((-1.6, -21.5, 0.3, (0.9, 0.88, 0.82), None), (-1.0, -21.9, 2.8, (0.82, 0.3, 0.28), None),
                                (2.0, -23.0, 1.2, (0.3, 0.45, 0.75), None), (-5.2, -22.0, -0.5, (0.95, 0.8, 0.3), None),
                                (9.8, -25.0, 0.2, (0.88, 0.88, 0.85), (0.9, 0.9, 0.88)), (10.6, -25.4, 3.0, (0.45, 0.65, 0.4), None),
@@ -829,6 +931,38 @@ def theme_mayon():
             bush(x, y, r.uniform(1.0, 1.6), palette=((0.12, 0.36, 0.1), (0.2, 0.46, 0.13), (0.16, 0.42, 0.12)), r=r)
     scatter(lambda x, y, rr: tree(x, y, rr.uniform(1.3, 2.0), r=rr), 14, 16, 40, 41, arc=(0, math.pi))  # behind the camera
     scatter(lambda x, y, rr: palm(x, y, r=rr, s=1.2), 6, 16, 40, 42, arc=(0, math.pi))
+    # ---- fiesta touches, lamps, a flag, a vendor, egrets, footbridges and weeds
+    for sx in (-1, 1):
+        x = sx * (TX + 0.25)
+        for py in (4.4, -4.8):
+            m_capiz_lamp(x, py, G + 1.81)
+        for p0, p1 in ((9.0, 4.4), (4.4, -0.2), (-0.2, -4.8), (-4.8, -9.4)):
+            m_bunting((x, p0, G + 2.0), (x, p1, G + 2.0), 0.35, r)
+        m_bunting((x, TY0 - 0.1, G + 2.0), (sx * 1.9, TY0 - 0.1, G + 1.9), 0.45, r)
+    m_bunting((-1.9, TY0 - 0.1, G + 1.9), (1.9, TY0 - 0.1, G + 1.9), 0.3, r)
+    m_flag(4.8, -18.0, 5.2, r)
+    m_vendor_cart(-3.4, -13.4, D(15), r)
+    person(-2.4, -12.4, D(200), shirt=(0.95, 0.9, 0.78), hat="salakot", s=0.7)
+    m_footbridge(-17.6, -12.8, D(8))
+    m_footbridge(19.0, -9.2, D(-12))
+    for k in range(16):
+        x = r.choice([-1, 1]) * r.uniform(13, 42); y = r.uniform(-42, -9)
+        if near_poly(x, y, left, 1.5) or near_poly(x, y, right, 1.5) or not in_view(x, y, 4):
+            continue
+        m_egret(x, y, r.uniform(0, TAU), r)
+    for k in range(70):  # weeds in the joints along the walls and the kerb
+        side = r.random()
+        if side < 0.4:
+            x, y = r.choice([-1, 1]) * r.uniform(TX - 0.3, TX - 0.05), r.uniform(TY0, TY1)
+        elif side < 0.7:
+            x, y = r.uniform(-TX, TX), TY0 + r.uniform(0.05, 0.3)
+        else:
+            x, y = r.choice([-1, 1]) * r.uniform(4.95, 5.2), r.uniform(-4.4, 4.4)
+        m_weeds(x, y, r, n=3)
+    for k in range(40):  # lawn tufts around the ruins
+        m_weeds(r.uniform(-14, 17), r.uniform(-33, -19), r, n=3)
+    for (x, y, s_) in ((-12.8, -16.5, 1.0), (14.0, -20.5, 1.3), (-4.6, -33.5, 1.1), (21.5, -26.0, 0.9)):  # lahar boulders
+        B.cone(0.9 * s_, 0.5 * s_, 0.9 * s_, (x, y, G + 0.4 * s_), (0.26, 0.25, 0.24), segs=6, rot=(0, 0, r.uniform(0, 1)), jitter=0.08)
     # ---- the volcano and the hills
     mayon_cone(24.0, -62.0, 11.5, 28.0, r)
     for (hx, hy, hr, hh) in ((-40, -66, 16, 5.5), (-24, -62, 9, 3.4), (-58, -70, 14, 4.2), (50, -66, 12, 4.0)):
@@ -844,20 +978,20 @@ def theme_mayon():
 # ------------------------------------------------------------------ CHOCOLATE HILLS (Bohol)
 # The board is set into the plank floor of a hilltop viewing deck (bamboo railings, a nipa
 # pavilion, a coin binocular, a tarsier on a post). Below, a green valley full of hills.
-WOOD = (0.34, 0.2, 0.1)
-WOOD_LT = (0.4, 0.25, 0.13)
-WOOD_DK = (0.27, 0.16, 0.08)
-BAMBOO = (0.62, 0.5, 0.25)
-BAMBOO_DK = (0.42, 0.33, 0.15)
-THATCH = (0.72, 0.46, 0.16)
-THATCH_DK = (0.48, 0.32, 0.13)
-DECK_X, DECK_Y0, DECK_Y1 = 11.6, -11.4, 15.0
-VALLEY = GROUND - 6.5          # valley floor, below the hilltop deck
-MOUND_C = (DECK_Y0 + DECK_Y1) / 2
-MOUND_TOP = (DECK_X + 0.6, (DECK_Y1 - DECK_Y0) / 2 + 0.6)
-MOUND_BOT = (DECK_X + 12.0, (DECK_Y1 - DECK_Y0) / 2 + 10.0)
+BH_WOOD = (0.34, 0.2, 0.1)
+BH_WOOD_LT = (0.4, 0.25, 0.13)
+BH_WOOD_DK = (0.27, 0.16, 0.08)
+BH_BAMBOO = (0.62, 0.5, 0.25)
+BH_BAMBOO_DK = (0.42, 0.33, 0.15)
+BH_THATCH = (0.72, 0.46, 0.16)
+BH_THATCH_DK = (0.48, 0.32, 0.13)
+BH_DECK_X, BH_DECK_Y0, BH_DECK_Y1 = 11.6, -11.4, 15.0
+BH_VALLEY = GROUND - 6.5          # valley floor, below the hilltop deck
+BH_MOUND_C = (BH_DECK_Y0 + BH_DECK_Y1) / 2
+BH_MOUND_TOP = (BH_DECK_X + 0.6, (BH_DECK_Y1 - BH_DECK_Y0) / 2 + 0.6)
+BH_MOUND_BOT = (BH_DECK_X + 12.0, (BH_DECK_Y1 - BH_DECK_Y0) / 2 + 10.0)
 
-def dome(x, y, R, H, r, palette, base_green=(0.2, 0.36, 0.1), segs=12, rings=6):
+def bh_dome(x, y, R, H, r, palette, base_green=(0.2, 0.36, 0.1), segs=12, rings=6):
     """A Chocolate Hill: a faceted haystack dome, grass-green at the foot, sun-baked brown above."""
     pts = []
     wob = [r.uniform(0.92, 1.08) for _ in range(segs)]
@@ -877,7 +1011,7 @@ def dome(x, y, R, H, r, palette, base_green=(0.2, 0.36, 0.1), segs=12, rings=6):
         return jit(mix(tone, (tone[0] * 1.2, tone[1] * 1.14, tone[2] * 1.05), t), 0.06, r)
     B.loft(pts, col, jitter=0.04)
 
-def tarsier(x, y, z, S, a=0.0):
+def bh_tarsier(x, y, z, S, a=0.0):
     """Bohol's big-eyed tarsier, hugging a post at height z, facing direction a (0 = toward the camera)."""
     def P(dx, dy, dz):
         return at(x, y, a, dx * S, dy * S, z + dz * S)
@@ -898,42 +1032,42 @@ def tarsier(x, y, z, S, a=0.0):
     bx((0.1, 0.06, 0.06), (0, 0.74, 0.5), (0.26, 0.15, 0.1))           # nose
     bx((0.06, 0.06, 1.2), (0.05, 0.42, -1.0), (0.36, 0.28, 0.2), rot=(D(10), 0, 0))     # tail
 
-def bamboo_post(x, y, h, w=0.2, z=None):
+def bh_bamboo_post(x, y, h, w=0.2, z=None):
     z = G if z is None else z
-    B.box((w, w, h), (x, y, z + h / 2), BAMBOO, jitter=0.06)
+    B.box((w, w, h), (x, y, z + h / 2), BH_BAMBOO, jitter=0.06)
     for k in range(1, int(h / 0.55)):
-        B.box((w + 0.04, w + 0.04, 0.05), (x, y, z + k * 0.55), BAMBOO_DK, jitter=0.02)
-    B.box((w + 0.05, w + 0.05, 0.06), (x, y, z + h), BAMBOO_DK)
+        B.box((w + 0.04, w + 0.04, 0.05), (x, y, z + k * 0.55), BH_BAMBOO_DK, jitter=0.02)
+    B.box((w + 0.05, w + 0.05, 0.06), (x, y, z + h), BH_BAMBOO_DK)
 
-def bamboo_rail(x0, y0, x1, y1, r, h=1.15, step=2.4):
+def bh_bamboo_rail(x0, y0, x1, y1, r, h=1.15, step=2.4):
     L = math.hypot(x1 - x0, y1 - y0); a = math.atan2(y1 - y0, x1 - x0)
     n = max(1, round(L / step))
     for k in range(n + 1):
         t = k / n
-        bamboo_post(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, h + 0.12)
+        bh_bamboo_post(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, h + 0.12)
     for hz, w in ((h, 0.16), (h * 0.55, 0.12)):
-        B.box((L, w, w), ((x0 + x1) / 2, (y0 + y1) / 2, G + hz), jit(BAMBOO, 0.05, r), rot=(0, 0, a), jitter=0.05)
+        B.box((L, w, w), ((x0 + x1) / 2, (y0 + y1) / 2, G + hz), jit(BH_BAMBOO, 0.05, r), rot=(0, 0, a), jitter=0.05)
         for k in range(int(L / 1.4)):  # nodes along the poles
             t = (k + 0.5) / int(L / 1.4)
-            B.box((0.05, w + 0.04, w + 0.04), (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, G + hz), BAMBOO_DK, rot=(0, 0, a), jitter=0)
+            B.box((0.05, w + 0.04, w + 0.04), (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, G + hz), BH_BAMBOO_DK, rot=(0, 0, a), jitter=0)
 
-def stone_pillar(x, y, h=1.6):
+def bh_stone_pillar(x, y, h=1.6):
     for k in range(4):
         B.box((0.86, 0.86, h / 4 - 0.02), (x, y, G + h / 8 + k * h / 4), jit((0.42, 0.4, 0.36), 0.08), rot=(0, 0, (k % 2) * 0.06))
     B.box((1.0, 1.0, 0.14), (x, y, G + h + 0.07), (0.5, 0.48, 0.44))
 
-def plank_deck(r):
+def bh_plank_deck(r):
     """Plank floor running toward the view, staggered butt joints, dark gaps, a fascia beam round it."""
-    B.box((2 * DECK_X, DECK_Y1 - DECK_Y0, 0.3), (0, MOUND_C, G - 0.15), (0.12, 0.07, 0.04), jitter=0)
+    B.box((2 * BH_DECK_X, BH_DECK_Y1 - BH_DECK_Y0, 0.3), (0, BH_MOUND_C, G - 0.15), (0.12, 0.07, 0.04), jitter=0)
     w = 0.44
-    x = -DECK_X
+    x = -BH_DECK_X
     col = 0
-    while x < DECK_X - 0.01:
-        y = DECK_Y0 + (col % 3) * 1.3 - 1.3 * (col % 3 > 0)
-        tone = jit(r.choice([WOOD, WOOD_LT, (0.37, 0.22, 0.11), (0.3, 0.18, 0.09)]), 0.05, r)
-        while y < DECK_Y1 - 0.01:
+    while x < BH_DECK_X - 0.01:
+        y = BH_DECK_Y0 + (col % 3) * 1.3 - 1.3 * (col % 3 > 0)
+        tone = jit(r.choice([BH_WOOD, BH_WOOD_LT, (0.37, 0.22, 0.11), (0.3, 0.18, 0.09)]), 0.05, r)
+        while y < BH_DECK_Y1 - 0.01:
             L = r.uniform(3.2, 4.6)
-            ya, yb = max(DECK_Y0, y + 0.03), min(DECK_Y1, y + L - 0.03)
+            ya, yb = max(BH_DECK_Y0, y + 0.03), min(BH_DECK_Y1, y + L - 0.03)
             c = jit(tone, 0.06, r)
             B.quad([(x + 0.025, ya, G + 0.004), (x + w - 0.025, ya, G + 0.004), (x + w - 0.025, yb, G + 0.004), (x + 0.025, yb, G + 0.004)], c)
             for yy in (ya + 0.12, yb - 0.12):  # nail heads
@@ -941,108 +1075,200 @@ def plank_deck(r):
             y += L
         x += w
         col += 1
-    for (sx, sy, cx, cy) in ((2 * DECK_X + 0.5, 0.35, 0, DECK_Y0 - 0.1), (0.35, DECK_Y1 - DECK_Y0, -DECK_X - 0.1, MOUND_C),
-                             (0.35, DECK_Y1 - DECK_Y0, DECK_X + 0.1, MOUND_C)):
-        B.box((sx, sy, 0.55), (cx, cy, G - 0.22), WOOD_DK, jitter=0.03)
+    for (sx, sy, cx, cy) in ((2 * BH_DECK_X + 0.5, 0.35, 0, BH_DECK_Y0 - 0.1), (0.35, BH_DECK_Y1 - BH_DECK_Y0, -BH_DECK_X - 0.1, BH_MOUND_C),
+                             (0.35, BH_DECK_Y1 - BH_DECK_Y0, BH_DECK_X + 0.1, BH_MOUND_C)):
+        B.box((sx, sy, 0.55), (cx, cy, G - 0.22), BH_WOOD_DK, jitter=0.03)
     for k in range(9):  # posts under the far edge, down the slope
-        x = -DECK_X + k * DECK_X * 2 / 8
-        B.box((0.3, 0.3, 3.4), (x, DECK_Y0 + 0.2, G - 1.9), WOOD_DK)
+        x = -BH_DECK_X + k * BH_DECK_X * 2 / 8
+        B.box((0.3, 0.3, 3.4), (x, BH_DECK_Y0 + 0.2, G - 1.9), BH_WOOD_DK)
 
-def bench(x, y, a, r):
+def bh_bench(x, y, a, r):
     for d in (-1.0, 1.0):
-        B.box((0.12, 0.42, 0.42), at(x, y, a, d, 0, G + 0.21), WOOD_DK, rot=(0, 0, a))
-    B.box((2.6, 0.5, 0.1), at(x, y, a, 0, 0, G + 0.46), jit(WOOD_LT, 0.05, r), rot=(0, 0, a))
-    B.box((2.6, 0.08, 0.36), at(x, y, a, 0, -0.26, G + 0.75), jit(WOOD, 0.05, r), rot=(D(-12), 0, a))
+        B.box((0.12, 0.42, 0.42), at(x, y, a, d, 0, G + 0.21), BH_WOOD_DK, rot=(0, 0, a))
+    B.box((2.6, 0.5, 0.1), at(x, y, a, 0, 0, G + 0.46), jit(BH_WOOD_LT, 0.05, r), rot=(0, 0, a))
+    B.box((2.6, 0.08, 0.36), at(x, y, a, 0, -0.26, G + 0.75), jit(BH_WOOD, 0.05, r), rot=(D(-12), 0, a))
 
-def plant_pot(x, y, r, s=1.0):
+def bh_plant_pot(x, y, r, s=1.0):
     B.cone(0.34 * s, 0.46 * s, 0.62 * s, (x, y, G + 0.31 * s), (0.62, 0.3, 0.17), segs=10)
     B.cone(0.5 * s, 0.5 * s, 0.09 * s, (x, y, G + 0.62 * s), (0.52, 0.25, 0.14), segs=10)
     for k in range(9):
         ang = k * TAU / 9 + r.uniform(-0.2, 0.2)
         dv = V((math.cos(ang) * 0.7, math.sin(ang) * 0.7, r.uniform(0.6, 1.1))).normalized()
         q = dv.to_track_quat("Y", "Z").to_matrix()
-        B.box((0.2 * s, 0.85 * s, 0.03), V((x, y, G + 0.7 * s)) + dv * 0.4 * s, jit((0.2, 0.46, 0.13), 0.12, r), mat=q)
+        B.box((0.2 * s, 0.85 * s, 0.03), V((x, y, G + 0.7 * s)) + dv * 0.4 * s, jit((0.2, 0.46, 0.13), 0.12, r), mat=q, kind=bh_kind("leaf"))
 
-def binocular(x, y):
+def bh_binocular(x, y):
     """Coin-operated viewer on a post, lenses toward the hills."""
     steel, dark = (0.5, 0.53, 0.56), (0.08, 0.08, 0.09)
     B.cone(0.4, 0.45, 0.14, (x, y, G + 0.07), steel, segs=10)
     B.cone(0.12, 0.12, 1.3, (x, y, G + 0.75), steel, segs=8)
-    B.box((0.75, 0.46, 0.42), (x, y, G + 1.55), steel, kind="gloss")
+    B.box((0.75, 0.46, 0.42), (x, y, G + 1.55), steel, kind=bh_kind("metal"))
     B.box((0.3, 0.3, 0.32), (x, y + 0.05, G + 1.25), (0.42, 0.45, 0.48))
     for dx in (-0.18, 0.18):
-        B.cone(0.15, 0.15, 0.35, (x + dx, y - 0.38, G + 1.58), steel, segs=10, rot=(D(90), 0, 0), kind="gloss")
-        B.cone(0.11, 0.11, 0.04, (x + dx, y - 0.56, G + 1.58), (0.25, 0.38, 0.5), segs=10, rot=(D(90), 0, 0), kind="water")
+        B.cone(0.15, 0.15, 0.35, (x + dx, y - 0.38, G + 1.58), steel, segs=10, rot=(D(90), 0, 0), kind=bh_kind("metal"))
+        B.cone(0.11, 0.11, 0.04, (x + dx, y - 0.56, G + 1.58), (0.25, 0.38, 0.5), segs=10, rot=(D(90), 0, 0), kind=bh_kind("glass"))
         B.cone(0.08, 0.08, 0.14, (x + dx, y + 0.28, G + 1.6), dark, segs=8, rot=(D(90), 0, 0))
     B.box((0.8, 0.5, 0.08), (x, y, G + 1.8), steel)
 
-def pavilion(x, y, r):
+def bh_pavilion(x, y, r):
     """Nipa-roofed viewing pavilion with a bench and table."""
     W, Dp, H = 4.4, 4.0, 2.6
-    B.box((W + 0.4, Dp + 0.4, 0.22), (x, y, G + 0.11), jit(WOOD_LT, 0.04, r))
+    B.box((W + 0.4, Dp + 0.4, 0.22), (x, y, G + 0.11), jit(BH_WOOD_LT, 0.04, r))
     for dx in (-1, 1):
         for dy in (-1, 1):
-            B.box((0.26, 0.26, H), (x + dx * W / 2, y + dy * Dp / 2, G + 0.22 + H / 2), WOOD_DK)
+            B.box((0.26, 0.26, H), (x + dx * W / 2, y + dy * Dp / 2, G + 0.22 + H / 2), BH_WOOD_DK)
     for (x0, y0, x1, y1) in ((x - W / 2, y - Dp / 2, x + W / 2, y - Dp / 2), (x + W / 2, y - Dp / 2, x + W / 2, y + Dp / 2),
                              (x - W / 2, y - Dp / 2, x - W / 2, y + Dp / 2 - 1.4)):
         L = math.hypot(x1 - x0, y1 - y0); a = math.atan2(y1 - y0, x1 - x0)
         for hz in (0.65, 1.1):
-            B.box((L, 0.1, 0.1), ((x0 + x1) / 2, (y0 + y1) / 2, G + 0.22 + hz), WOOD, rot=(0, 0, a))
+            B.box((L, 0.1, 0.1), ((x0 + x1) / 2, (y0 + y1) / 2, G + 0.22 + hz), BH_WOOD, rot=(0, 0, a))
         for k in range(1, int(L / 0.32)):
             t = k / int(L / 0.32)
-            B.box((0.06, 0.06, 0.45), (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, G + 0.22 + 0.87), WOOD, rot=(0, 0, a))
-    B.box((W - 0.5, 0.5, 0.1), (x, y - Dp / 2 + 0.45, G + 0.7), WOOD_LT)          # bench along the back
-    B.box((W - 0.5, 0.08, 0.5), (x, y - Dp / 2 + 0.2, G + 0.98), WOOD)
-    B.box((1.6, 1.0, 0.1), (x, y + 0.2, G + 0.95), WOOD_LT)                       # table
-    B.box((0.16, 0.16, 0.72), (x, y + 0.2, G + 0.58), WOOD_DK)
+            B.box((0.06, 0.06, 0.45), (x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, G + 0.22 + 0.87), BH_WOOD, rot=(0, 0, a))
+    B.box((W - 0.5, 0.5, 0.1), (x, y - Dp / 2 + 0.45, G + 0.7), BH_WOOD_LT)          # bench along the back
+    B.box((W - 0.5, 0.08, 0.5), (x, y - Dp / 2 + 0.2, G + 0.98), BH_WOOD)
+    B.box((1.6, 1.0, 0.1), (x, y + 0.2, G + 0.95), BH_WOOD_LT)                       # table
+    B.box((0.16, 0.16, 0.72), (x, y + 0.2, G + 0.58), BH_WOOD_DK)
     top = G + 0.22 + H
     for dx in (-1, 1):
-        B.box((W + 0.3, 0.18, 0.18), (x, y + dx * Dp / 2, top), WOOD_DK)
-        B.box((0.18, Dp + 0.3, 0.18), (x + dx * W / 2, y, top), WOOD_DK)
-    B.cone(4.3, 0.5, 2.0, (x, y, top + 0.97), THATCH, segs=4, rot=(0, 0, D(45)), scale=(1.06, 0.96, 1), jitter=0.05)
-    B.cone(4.45, 4.3, 0.18, (x, y, top - 0.1), THATCH_DK, segs=4, rot=(0, 0, D(45)), scale=(1.06, 0.96, 1))
-    B.cone(0.9, 0.05, 0.9, (x, y, top + 2.3), jit(THATCH, 0.05, r), segs=4, rot=(0, 0, D(45)))
+        B.box((W + 0.3, 0.18, 0.18), (x, y + dx * Dp / 2, top), BH_WOOD_DK)
+        B.box((0.18, Dp + 0.3, 0.18), (x + dx * W / 2, y, top), BH_WOOD_DK)
+    B.cone(4.3, 0.5, 2.0, (x, y, top + 0.97), BH_THATCH, segs=4, rot=(0, 0, D(45)), scale=(1.06, 0.96, 1), jitter=0.05)
+    B.cone(4.45, 4.3, 0.18, (x, y, top - 0.1), BH_THATCH_DK, segs=4, rot=(0, 0, D(45)), scale=(1.06, 0.96, 1))
+    B.cone(0.9, 0.05, 0.9, (x, y, top + 2.3), jit(BH_THATCH, 0.05, r), segs=4, rot=(0, 0, D(45)))
     for k in range(40):  # ragged thatch fringe
         ang = k * TAU / 40
         R = min(3.05 / max(abs(math.cos(ang)), abs(math.sin(ang))), 3.6)
         B.box((0.5, 0.08, r.uniform(0.25, 0.42)), (x + R * math.cos(ang) * 1.02, y + R * math.sin(ang) * 0.92, top - 0.3),
-              jit(THATCH, 0.1, r), rot=(0, 0, ang + D(90)))
+              jit(BH_THATCH, 0.1, r), rot=(0, 0, ang + D(90)))
 
-def mound_s(x, y):
+def bh_mound_s(x, y):
     """Where (x, y) sits on the hilltop slope: 0 at the deck edge, 1 at the valley floor (superellipse)."""
     lo, hi = 0.0, 1.0
-    if ((abs(x) / MOUND_TOP[0]) ** 4 + (abs(y - MOUND_C) / MOUND_TOP[1]) ** 4) < 1:
+    if ((abs(x) / BH_MOUND_TOP[0]) ** 4 + (abs(y - BH_MOUND_C) / BH_MOUND_TOP[1]) ** 4) < 1:
         return -1.0
     for _ in range(30):
         s = (lo + hi) / 2
-        hx = MOUND_TOP[0] + (MOUND_BOT[0] - MOUND_TOP[0]) * s
-        hy = MOUND_TOP[1] + (MOUND_BOT[1] - MOUND_TOP[1]) * s
-        if (abs(x) / hx) ** 4 + (abs(y - MOUND_C) / hy) ** 4 > 1:
+        hx = BH_MOUND_TOP[0] + (BH_MOUND_BOT[0] - BH_MOUND_TOP[0]) * s
+        hy = BH_MOUND_TOP[1] + (BH_MOUND_BOT[1] - BH_MOUND_TOP[1]) * s
+        if (abs(x) / hx) ** 4 + (abs(y - BH_MOUND_C) / hy) ** 4 > 1:
             lo = s
         else:
             hi = s
     return min(1.0, hi) if hi < 1.0 else 2.0
 
-def mound_z(s):
+def bh_mound_z(s):
     s = max(0.0, min(1.0, s))
-    return GROUND - 0.3 - (GROUND - 0.3 - VALLEY) * (1 - (1 - s) ** 2.2) ** 0.8 if s < 1 else VALLEY
+    return GROUND - 0.3 - (GROUND - 0.3 - BH_VALLEY) * (1 - (1 - s) ** 2.2) ** 0.8 if s < 1 else BH_VALLEY
 
-def hilltop_mound(r):
+def bh_hilltop_mound(r):
     rings = []
     segs = 48
     for k in range(9):
         s = k / 8
-        hx = MOUND_TOP[0] + (MOUND_BOT[0] - MOUND_TOP[0]) * s
-        hy = MOUND_TOP[1] + (MOUND_BOT[1] - MOUND_TOP[1]) * s
+        hx = BH_MOUND_TOP[0] + (BH_MOUND_BOT[0] - BH_MOUND_TOP[0]) * s
+        hy = BH_MOUND_TOP[1] + (BH_MOUND_BOT[1] - BH_MOUND_TOP[1]) * s
         ring = []
         for i in range(segs):
             t = i * TAU / segs
             c, sn = math.cos(t), math.sin(t)
             ex = math.copysign(abs(c) ** 0.5, c); ey = math.copysign(abs(sn) ** 0.5, sn)
             wob = 1 + (0.04 * math.sin(i * 1.7 + k) if 0 < k < 8 else 0)
-            ring.append((ex * hx * wob, MOUND_C + ey * hy * wob, mound_z(s) - (0.02 if k == 8 else 0)))
+            ring.append((ex * hx * wob, BH_MOUND_C + ey * hy * wob, bh_mound_z(s) - (0.02 if k == 8 else 0)))
         rings.append(ring)
     B.loft(rings, lambda f: jit(mix((0.2, 0.38, 0.1), (0.26, 0.42, 0.12), r.random()), 0.08, r), jitter=0.04)
+
+def bh_kind(kind):
+    """Material kind if this build of the shared builder has it, else plain matte."""
+    return kind if kind in KINDS else "matte"
+
+BH_RIVER = [(-80, -52), (-50, -46), (-30, -50), (-12, -47), (4, -52), (20, -50), (34, -58), (60, -64), (90, -70)]
+
+def bh_river_dist(x, y):
+    best = 1e9
+    for (x0, y0), (x1, y1) in zip(BH_RIVER, BH_RIVER[1:]):
+        dx, dy = x1 - x0, y1 - y0
+        u = max(0.0, min(1.0, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)))
+        best = min(best, math.hypot(x - x0 - dx * u, y - y0 - dy * u))
+    return best
+
+def bh_river(r):
+    """Slow green river winding across the valley, sandy banks, a few reeds."""
+    for (x0, y0), (x1, y1) in zip(BH_RIVER, BH_RIVER[1:]):
+        L = math.hypot(x1 - x0, y1 - y0); a = math.atan2(y1 - y0, x1 - x0)
+        c = ((x0 + x1) / 2, (y0 + y1) / 2)
+        B.box((L + 0.6, 4.2, 0.03), (c[0], c[1], G + 0.015), (0.5, 0.44, 0.3), rot=(0, 0, a), jitter=0.03)
+        B.box((L + 0.6, 2.8, 0.03), (c[0], c[1], G + 0.05), (0.16, 0.34, 0.32), rot=(0, 0, a), kind="water", jitter=0.02)
+    for (x, y) in BH_RIVER[1:-1]:
+        B.cone(2.1, 2.1, 0.03, (x, y, G + 0.015), (0.5, 0.44, 0.3), segs=10)
+        B.cone(1.4, 1.4, 0.03, (x, y, G + 0.051), (0.16, 0.34, 0.32), segs=10, kind="water")
+    for k in range(60):
+        seg = r.randrange(len(BH_RIVER) - 1)
+        (x0, y0), (x1, y1) = BH_RIVER[seg], BH_RIVER[seg + 1]
+        u = r.random(); a = math.atan2(y1 - y0, x1 - x0) + math.pi / 2
+        side = r.choice([-1, 1]) * r.uniform(1.5, 2.0)
+        x, y = x0 + (x1 - x0) * u + math.cos(a) * side, y0 + (y1 - y0) * u + math.sin(a) * side
+        for j in range(3):
+            B.box((0.06, 0.06, r.uniform(0.5, 0.9)), (x + r.uniform(-0.2, 0.2), y + r.uniform(-0.2, 0.2), G + 0.35),
+                  jit((0.36, 0.5, 0.18), 0.12, r), rot=(r.uniform(-0.25, 0.25), r.uniform(-0.25, 0.25), 0), kind=bh_kind("leaf"))
+
+def bh_bamboo_bridge(x, y, a):
+    for k in range(-5, 6):
+        B.box((0.36, 3.2, 0.08), at(x, y, a, k * 0.38, 0, G + 0.42), jit(BH_BAMBOO, 0.06), rot=(0, 0, a))
+    for sy in (-1.5, 1.5):
+        B.box((4.4, 0.1, 0.1), at(x, y, a, 0, sy, G + 1.0), BH_BAMBOO, rot=(0, 0, a))
+        for k in (-2, 0, 2):
+            B.box((0.12, 0.12, 0.9), at(x, y, a, k, sy, G + 0.5), BH_BAMBOO_DK, rot=(0, 0, a))
+
+def bh_capiz_lantern(x, y, z, s=1.0):
+    """Hanging capiz-shell lantern: warm pearly glow in a dark frame."""
+    B.box((0.03, 0.03, 0.35 * s), (x, y, z + 0.32 * s), (0.08, 0.06, 0.04))
+    B.cone(0.24 * s, 0.24 * s, 0.34 * s, (x, y, z), (1.0, 0.86, 0.62), segs=6, kind="glow")
+    B.cone(0.28 * s, 0.05 * s, 0.14 * s, (x, y, z + 0.24 * s), (0.25, 0.16, 0.08), segs=6)
+    B.cone(0.05 * s, 0.26 * s, 0.1 * s, (x, y, z - 0.22 * s), (0.25, 0.16, 0.08), segs=6)
+
+def bh_banderitas(p0, p1, r, sag=0.5, n=None):
+    """Fiesta bunting: a string of little triangle flags hung between two points."""
+    p0, p1 = V(p0), V(p1)
+    L = (p1 - p0).length
+    n = n or int(L / 0.55)
+    d = (p1 - p0).normalized()
+    side = V((-d.y, d.x, 0)).normalized() if abs(d.z) < 0.99 else V((1, 0, 0))
+    cols = [(0.85, 0.12, 0.12), (0.98, 0.8, 0.12), (0.1, 0.3, 0.75), (0.95, 0.95, 0.92), (0.2, 0.6, 0.25)]
+    prev = p0
+    for k in range(1, n + 1):
+        u = k / n
+        p = p0 + (p1 - p0) * u - V((0, 0, sag * 4 * u * (1 - u)))
+        seg = p - prev
+        q = seg.normalized().to_track_quat("X", "Z").to_matrix()
+        B.box((seg.length, 0.02, 0.02), (prev + p) / 2, (0.85, 0.82, 0.72), mat=q, jitter=0)
+        if k < n:
+            c = cols[k % len(cols)]
+            w = 0.22
+            B.tri([tuple(p - seg.normalized() * w), tuple(p + seg.normalized() * w), tuple(p - V((0, 0, 0.38)) + side * 0.01)],
+                  jit(c, 0.06, r), kind=bh_kind("cloth"))
+            B.tri([tuple(p + seg.normalized() * w), tuple(p - seg.normalized() * w), tuple(p - V((0, 0, 0.38)) - side * 0.01)],
+                  jit(c, 0.06, r), kind=bh_kind("cloth"))
+        prev = p
+
+def bh_ph_flag(x, y, h=5.2):
+    """Philippine flag on a white pole: blue over red, white hoist triangle with the golden sun."""
+    B.box((0.12, 0.12, h), (x, y, G + h / 2), (0.92, 0.92, 0.9), kind=bh_kind("metal"))
+    B.cone(0.1, 0.1, 0.1, (x, y, G + h + 0.05), (0.85, 0.7, 0.2), segs=8, kind=bh_kind("metal"))
+    W, H = 1.9, 0.95
+    z0 = G + h - 0.1 - H
+    for z1, z2, c in ((z0 + H / 2, z0 + H, (0.05, 0.2, 0.6)), (z0, z0 + H / 2, (0.78, 0.08, 0.12))):
+        for sgn in (1, -1):
+            B.quad([(x - 0.06, y + 0.012 * sgn, z1), (x - 0.06 - W, y + 0.012 * sgn, z1), (x - 0.06 - W, y + 0.012 * sgn, z2),
+                    (x - 0.06, y + 0.012 * sgn, z2)][::sgn], c, kind=bh_kind("cloth"))
+    for sgn in (1, -1):
+        B.tri([(x - 0.06, y + 0.02 * sgn, z0), (x - 0.06, y + 0.02 * sgn, z0 + H), (x - 0.06 - H * 0.87, y + 0.02 * sgn, z0 + H / 2)][::sgn],
+              (0.96, 0.96, 0.94), kind=bh_kind("cloth"))
+        B.cone(0.11, 0.11, 0.02, (x - 0.06 - H * 0.3, y + 0.03 * sgn, z0 + H / 2), (0.98, 0.8, 0.15), segs=8, rot=(D(90), 0, 0), kind=bh_kind("cloth"))
+
+def bh_bird(x, y, z, s, a):
+    for sx in (-1, 1):
+        B.box((0.7 * s, 0.12 * s, 0.05 * s), at(x, y, a, sx * 0.3 * s, 0, z), (0.12, 0.1, 0.1), rot=(0, sx * D(20), a), jitter=0)
 
 def theme_chocolate():
     """Golden-morning Chocolate Hills from a hilltop viewing deck: the board set into the planks, bamboo
@@ -1052,33 +1278,45 @@ def theme_chocolate():
     r = random.Random(12)
     G0 = GROUND
     # ---- the deck (ground level = board level)
-    plank_deck(r)
-    bamboo_rail(-DECK_X, DECK_Y0 + 0.25, DECK_X, DECK_Y0 + 0.25, r)
+    bh_plank_deck(r)
+    bh_bamboo_rail(-BH_DECK_X, BH_DECK_Y0 + 0.25, BH_DECK_X, BH_DECK_Y0 + 0.25, r)
     for sx in (-1, 1):
-        bamboo_rail(sx * DECK_X, DECK_Y0 + 0.25, sx * DECK_X, 6.0, r)
-        stone_pillar(sx * DECK_X, DECK_Y0 + 0.25)
-        stone_pillar(sx * DECK_X, 2.0)
-        stone_pillar(sx * DECK_X, 6.0)
-        bench(sx * (DECK_X - 1.1), 1.2, D(90) * -sx, r)
-    pavilion(7.9, -8.6, r)
-    binocular(-1.8, DECK_Y0 + 1.0)
-    for (x, y, s_) in ((-9.8, DECK_Y0 + 0.9, 1.1), (2.6, DECK_Y0 + 0.9, 1.0), (-DECK_X + 0.8, -4.2, 1.0),
-                       (DECK_X - 0.8, -4.6, 1.0), (DECK_X - 0.8, 5.0, 0.9), (-DECK_X + 0.8, 4.8, 0.9)):
-        plant_pot(x, y, r, s_)
-    bamboo_post(-6.6, DECK_Y0 + 0.25, 3.4, w=0.3)
-    tarsier(-6.6, DECK_Y0 + 0.5, G0 + 2.25, 0.62, D(10))
+        bh_bamboo_rail(sx * BH_DECK_X, BH_DECK_Y0 + 0.25, sx * BH_DECK_X, 6.0, r)
+        bh_stone_pillar(sx * BH_DECK_X, BH_DECK_Y0 + 0.25)
+        bh_stone_pillar(sx * BH_DECK_X, 2.0)
+        bh_stone_pillar(sx * BH_DECK_X, 6.0)
+        bh_bench(sx * (BH_DECK_X - 1.1), 1.2, D(90) * -sx, r)
+    bh_pavilion(7.9, -8.6, r)
+    bh_binocular(-1.8, BH_DECK_Y0 + 1.0)
+    for (x, y, s_) in ((-9.8, BH_DECK_Y0 + 0.9, 1.1), (2.6, BH_DECK_Y0 + 0.9, 1.0), (-BH_DECK_X + 0.8, -4.2, 1.0),
+                       (BH_DECK_X - 0.8, -4.6, 1.0), (BH_DECK_X - 0.8, 5.0, 0.9), (-BH_DECK_X + 0.8, 4.8, 0.9)):
+        bh_plant_pot(x, y, r, s_)
+    bh_bamboo_post(-6.6, BH_DECK_Y0 + 0.25, 3.4, w=0.3)
+    bh_tarsier(-6.6, BH_DECK_Y0 + 0.5, G0 + 2.25, 0.62, D(10))
+    bh_bamboo_post(-BH_DECK_X, BH_DECK_Y0 + 0.25, 3.4, w=0.3)
+    top = G0 + 0.22 + 2.6
+    bh_banderitas((-BH_DECK_X, BH_DECK_Y0 + 0.25, G0 + 3.3), (-6.6, BH_DECK_Y0 + 0.25, G0 + 3.3), r, sag=0.45)
+    bh_banderitas((-6.6, BH_DECK_Y0 + 0.25, G0 + 3.3), (7.9 - 2.2, -8.6 + 2.0, top), r, sag=0.7)
+    for dx in (-1, 1):
+        for dy in (-1, 1):
+            bh_capiz_lantern(7.9 + dx * 1.4, -8.6 + dy * 1.2, top - 0.45)
+    for (x, y) in ((-BH_DECK_X, 2.0), (BH_DECK_X, 2.0), (-BH_DECK_X, BH_DECK_Y0 + 0.25)):
+        bh_capiz_lantern(x, y, G0 + 1.95, 1.1)
+    bh_ph_flag(BH_DECK_X - 0.2, BH_DECK_Y0 + 0.4)
+    for (x, a, sh) in ((-3.6, 0.0, (0.85, 0.25, 0.25)), (-4.4, 0.3, (0.95, 0.85, 0.3)), (3.8, -0.2, (0.3, 0.5, 0.8))):
+        person(x, BH_DECK_Y0 + 1.1, a, shirt=sh, s=0.75)
     # ---- the hill under the deck, with trees and bushes on its slopes
-    hilltop_mound(r)
+    bh_hilltop_mound(r)
     placed = 0
     for _ in range(900):
         if placed >= 70:
             break
-        x = r.uniform(-MOUND_BOT[0], MOUND_BOT[0]); y = r.uniform(MOUND_C - MOUND_BOT[1], MOUND_C + MOUND_BOT[1])
-        s = mound_s(x, y)
+        x = r.uniform(-BH_MOUND_BOT[0], BH_MOUND_BOT[0]); y = r.uniform(BH_MOUND_C - BH_MOUND_BOT[1], BH_MOUND_C + BH_MOUND_BOT[1])
+        s = bh_mound_s(x, y)
         if not (0.08 < s < 0.95) or (y > 6 and abs(x) < 15):
             continue
-        G = mound_z(s)
-        if y < DECK_Y0 and abs(x) < DECK_X + 2:
+        G = bh_mound_z(s)
+        if y < BH_DECK_Y0 and abs(x) < BH_DECK_X + 2:
             tree(x, y, r.uniform(0.9, 1.3), r=r, trunk_h=0.9)
         elif r.random() < 0.15:
             palm(x, y, s=r.uniform(0.9, 1.2), r=r)
@@ -1086,13 +1324,13 @@ def theme_chocolate():
             tree(x, y, r.uniform(1.1, 1.7), r=r, trunk_h=1.0)
         placed += 1
     for (x, y) in ((-14.0, 4.0), (14.2, 3.0), (-13.4, -8.5), (13.8, -6.0)):
-        G = mound_z(mound_s(x, y))
+        G = bh_mound_z(bh_mound_s(x, y))
         palm(x, y, h=r.uniform(6.5, 7.5), lean=0.25, ang=D(180) if x < 0 else 0.0, r=r, s=1.3)
     for (x, y) in ((-13.0, 9.0), (13.0, 8.5), (-12.6, -2.0), (12.8, -10.5), (-12.8, -11.6)):
-        G = mound_z(mound_s(x, y))
+        G = bh_mound_z(bh_mound_s(x, y))
         bush(x, y, 2.2, r=r)
     # ---- the valley
-    G = VALLEY
+    G = BH_VALLEY
     ground(lambda x, y: mix((0.22, 0.4, 0.11), (0.28, 0.45, 0.13), 0.5 + 0.5 * math.sin(x * 0.07 + y * 0.05)), extent=125, cell=6.0, var=0.07)
     browns = [(0.36, 0.19, 0.06), (0.42, 0.23, 0.08), (0.34, 0.2, 0.07), (0.46, 0.27, 0.1), (0.39, 0.22, 0.08)]
     hills = []
@@ -1102,17 +1340,19 @@ def theme_chocolate():
         y = -r.uniform(14, 118)
         x = r.uniform(-1, 1) * (0.72 * (14.4 - y) + 18)
         R = r.uniform(2.4, 3.8) * (1 + (-y) / 90)
-        if (x / (MOUND_BOT[0] + R)) ** 2 + ((y - MOUND_C) / (MOUND_BOT[1] + R)) ** 2 < 1:
+        if (x / (BH_MOUND_BOT[0] + R)) ** 2 + ((y - BH_MOUND_C) / (BH_MOUND_BOT[1] + R)) ** 2 < 1:
+            continue
+        if bh_river_dist(x, y) < R + 2.2:
             continue
         if any((x - hx) ** 2 + (y - hy) ** 2 < (R + hr) ** 2 * 1.5 for hx, hy, hr in hills):
             continue
         hills.append((x, y, R))
     for x, y, R in hills:
-        dome(x, y, R, R * r.uniform(0.85, 1.05), r, browns)
+        bh_dome(x, y, R, R * r.uniform(0.85, 1.05), r, browns)
     def near_hill(x, y, pad=0.4):
         return any((x - hx) ** 2 + (y - hy) ** 2 < (hr + pad) ** 2 for hx, hy, hr in hills)
     def off_mound(x, y):
-        return (x / (MOUND_BOT[0] + 0.5)) ** 2 + ((y - MOUND_C) / (MOUND_BOT[1] + 0.5)) ** 2 > 1
+        return (x / (BH_MOUND_BOT[0] + 0.5)) ** 2 + ((y - BH_MOUND_C) / (BH_MOUND_BOT[1] + 0.5)) ** 2 > 1
     # winding dirt road and farm plots
     road_pts = [(-60, -30), (-34, -27), (-20, -33), (-8, -30), (2, -38), (14, -36), (22, -46), (12, -58), (18, -72), (8, -95)]
     road(road_pts, w=1.6, color=(0.6, 0.46, 0.3), dash=(0.6, 0.46, 0.3))
@@ -1122,6 +1362,12 @@ def theme_chocolate():
         if not near_hill(x, y, 1.6):
             nipa_hut(x, y, a, 1.0, r=r)
     carabao(-22, -30, 1.2, 0.9)
+    carabao(9.0, -44.0, -0.6, 0.85)
+    bh_river(r)
+    bh_bamboo_bridge(18.3, -50.3, math.atan2(-12, -10) + D(90))
+    tricycle(-12.0, -31.6, D(10))
+    for (x, y) in ((-26.0, -28.6), (-7.5, -32.0), (5.0, -35.0)):
+        person(x, y, r.uniform(0, TAU), shirt=jit(r.choice([(0.9, 0.9, 0.85), (0.8, 0.3, 0.25), (0.3, 0.45, 0.75)]), 0.1, r), hat="salakot", s=0.8)
     # forest between the hills
     placed = 0
     for _ in range(4000):
@@ -1129,7 +1375,7 @@ def theme_chocolate():
             break
         y = -r.uniform(12, 70)
         x = r.uniform(-1, 1) * (0.72 * (14.4 - y) + 10)
-        if not off_mound(x, y) or near_hill(x, y, 0.3) or abs(y + 33) < 5 and abs(x) < 28:
+        if not off_mound(x, y) or near_hill(x, y, 0.3) or bh_river_dist(x, y) < 2.4 or abs(y + 33) < 5 and abs(x) < 28:
             continue
         if r.random() < 0.08:
             palm(x, y, s=r.uniform(0.8, 1.1), r=r)
@@ -1146,6 +1392,8 @@ def theme_chocolate():
     G = G0
     for (x, y, z, s_) in ((-34, -88, 16, 1.9), (-6, -100, 20, 1.5), (22, -92, 15, 2.0), (46, -80, 18, 1.6), (-56, -76, 14, 1.4)):
         lowpoly_cloud(x, y, z, s_, r)
+    for k in range(9):
+        bh_bird(r.uniform(-30, 30), r.uniform(-60, -28), r.uniform(7, 12), r.uniform(0.6, 0.9), r.uniform(-0.5, 0.5))
     # Laid out as seen from the player's seat (screen right = +x); the build mirrors it for the game.
     return dict(sky="#8fbfe0", fog="#ece8d0", sun="#ffe0b4", fill=0.6, skyLight="#fff0d8", hideTable=True, mirror=True,
                 board=dict(light="#ecc994", dark="#b27c4a", line="#fbefd2", corner="#e0b23a"))
@@ -1382,7 +1630,7 @@ def acacia(x, y, s=1.0, r=None):
         sz = r.uniform(0.9, 1.5) * s
         B.box((sz * 1.3, sz * 1.3, sz * 0.4), (x + r.uniform(-1.5, 1.5) * s, y + r.uniform(-1.5, 1.5) * s,
                                                 G + 2.9 * s + r.uniform(0, 0.55) * s + k * 0.013),
-              jit(r.choice([(0.16, 0.38, 0.12), (0.21, 0.45, 0.14), (0.13, 0.32, 0.1)]), 0.08, r), rot=(0, 0, r.uniform(0, 1)))
+              jit(r.choice([(0.16, 0.38, 0.12), (0.21, 0.45, 0.14), (0.13, 0.32, 0.1)]), 0.08, r), rot=(0, 0, r.uniform(0, 1)), kind="leaf")
 
 def city_wall(x0, y0, x1, y1, h=3.6, thick=2.2, r=None):
     r = r or rnd
@@ -1444,20 +1692,21 @@ def parapet(x0, y0, x1, y1, h=1.05, thick=0.85, r=None, piers=3.4):
 
 def lantern(x, y, z):
     """Black iron lantern with a warm glow, on a short post."""
-    B.box((0.12, 0.12, 0.55), (x, y, z + 0.27), (0.07, 0.07, 0.07))
-    B.box((0.42, 0.42, 0.08), (x, y, z + 0.58), (0.07, 0.07, 0.07))
-    B.box((0.32, 0.32, 0.46), (x, y, z + 0.85), (1.0, 0.82, 0.5), kind="glow")
+    B.box((0.12, 0.12, 0.55), (x, y, z + 0.27), (0.07, 0.07, 0.07), kind="metal")
+    B.box((0.42, 0.42, 0.08), (x, y, z + 0.58), (0.07, 0.07, 0.07), kind="metal")
+    B.box((0.18, 0.18, 0.26), (x, y, z + 0.78), (1.0, 0.72, 0.32), kind="flame")
+    B.box((0.32, 0.32, 0.46), (x, y, z + 0.85), (0.95, 0.85, 0.65), kind="glass", jitter=0)
     for dx, dy in ((-0.17, -0.17), (0.17, -0.17), (-0.17, 0.17), (0.17, 0.17)):
-        B.box((0.05, 0.05, 0.5), (x + dx, y + dy, z + 0.85), (0.07, 0.07, 0.07))
-    B.cone(0.33, 0.06, 0.26, (x, y, z + 1.21), (0.07, 0.07, 0.07), segs=4, rot=(0, 0, D(45)))
-    B.box((0.08, 0.08, 0.14), (x, y, z + 1.4), (0.07, 0.07, 0.07))
+        B.box((0.05, 0.05, 0.5), (x + dx, y + dy, z + 0.85), (0.07, 0.07, 0.07), kind="metal")
+    B.cone(0.33, 0.06, 0.26, (x, y, z + 1.21), (0.07, 0.07, 0.07), segs=4, rot=(0, 0, D(45)), kind="metal")
+    B.box((0.08, 0.08, 0.14), (x, y, z + 1.4), (0.07, 0.07, 0.07), kind="metal")
 
 def street_lamp(x, y, z=None):
     z = G if z is None else z
     B.box((0.3, 0.3, 0.25), (x, y, z + 0.12), (0.08, 0.08, 0.08))
-    B.box((0.1, 0.1, 2.8), (x, y, z + 1.6), (0.08, 0.08, 0.08))
+    B.box((0.1, 0.1, 2.8), (x, y, z + 1.6), (0.08, 0.08, 0.08), kind="metal")
     B.box((0.3, 0.3, 0.4), (x, y, z + 3.2), (1.0, 0.85, 0.55), kind="glow")
-    B.cone(0.28, 0.05, 0.22, (x, y, z + 3.52), (0.08, 0.08, 0.08), segs=4, rot=(0, 0, D(45)))
+    B.cone(0.28, 0.05, 0.22, (x, y, z + 3.52), (0.08, 0.08, 0.08), segs=4, rot=(0, 0, D(45)), kind="metal")
 
 def flower_pot(x, y, z, r):
     """Terracotta pot with a bougainvillea bush in magenta bloom."""
@@ -1466,10 +1715,10 @@ def flower_pot(x, y, z, r):
     for k in range(9):
         sz = r.uniform(0.3, 0.5)
         B.box((sz, sz, sz * 0.8), (x + r.uniform(-0.45, 0.45), y + r.uniform(-0.45, 0.45), z + 0.85 + r.uniform(0, 0.55)),
-              jit((0.18, 0.4, 0.13), 0.1, r), rot=(0, 0, r.uniform(0, 1)))
+              jit((0.18, 0.4, 0.13), 0.1, r), rot=(0, 0, r.uniform(0, 1)), kind="leaf")
     for k in range(26):
         B.box((0.16, 0.16, 0.14), (x + r.uniform(-0.6, 0.6), y + r.uniform(-0.6, 0.6), z + 0.95 + r.uniform(0, 0.7)),
-              jit(r.choice([(0.88, 0.2, 0.55), (0.95, 0.35, 0.65), (0.78, 0.15, 0.45)]), 0.06, r))
+              jit(r.choice([(0.88, 0.2, 0.55), (0.95, 0.35, 0.65), (0.78, 0.15, 0.45)]), 0.06, r), kind="leaf")
 
 def cannon(x, y, a):
     """Spanish bronze-and-iron cannon on a wooden carriage with spoked wheels; barrel points along +x (rotated by a)."""
@@ -1493,8 +1742,8 @@ def cannon(x, y, a):
             t = i * TAU / 12
             ring.append(at(x, y, a, px, pr * math.cos(t), G + 0.95 + pr * math.sin(t) + px * 0.08))
         rings.append(ring)
-    B.loft(rings, iron, kind="gloss", jitter=0.02)
-    B.cone(0.12, 0.12, 0.16, at(x, y, a, -1.05, 0, G + 0.87), iron, segs=8, rot=(0, D(90), a), kind="gloss")
+    B.loft(rings, (0.42, 0.3, 0.16), kind="metal", jitter=0.02)  # bronze
+    B.cone(0.12, 0.12, 0.16, at(x, y, a, -1.05, 0, G + 0.87), (0.42, 0.3, 0.16), segs=8, rot=(0, D(90), a), kind="metal")
     for k in range(4):  # stacked shot
         B.cone(0.12, 0.12, 0.2, at(x, y, a, -0.6 + (k % 2) * 0.26, 0.9, G + 0.12 + (k // 2) * 0.2), iron, segs=8)
 
@@ -1579,6 +1828,77 @@ def far_town(r):
             for i in range(int(h / 1.2)):
                 B.box((w + 0.02, d * 0.3, 0.25), (x, y + d / 2 - d * 0.14, G + 0.8 + i * 1.2), (0.45, 0.5, 0.56))
 
+def banderitas(p0, p1, sag, r, n=None):
+    """String of small triangular fiesta flags (cloth, so they flutter) between two points."""
+    p0, p1 = V(p0), V(p1)
+    n = n or max(4, int((p1 - p0).length / 0.55))
+    cols = [(0.86, 0.15, 0.15), (0.98, 0.82, 0.18), (0.15, 0.35, 0.8), (0.95, 0.95, 0.92), (0.2, 0.6, 0.25)]
+    along = (p1 - p0).normalized()
+    for k in range(n):
+        t0, t1 = k / n, (k + 0.8) / n
+        a = p0.lerp(p1, t0) - V((0, 0, sag * 4 * t0 * (1 - t0)))
+        b = p0.lerp(p1, t1) - V((0, 0, sag * 4 * t1 * (1 - t1)))
+        tip = (a + b) / 2 - V((0, 0, 0.38))
+        c = jit(cols[k % len(cols)], 0.05, r)
+        B.tri([a, b, tip], c, kind="cloth")
+        B.tri([b, a, tip], c, kind="cloth")
+    seg = 10
+    for k in range(seg):
+        t0, t1 = k / seg, (k + 1) / seg
+        a = p0.lerp(p1, t0) - V((0, 0, sag * 4 * t0 * (1 - t0)))
+        b = p0.lerp(p1, t1) - V((0, 0, sag * 4 * t1 * (1 - t1)))
+        d = b - a
+        B.box((0.025, 0.025, d.length), (a + b) / 2, (0.2, 0.18, 0.15), mat=d.normalized().to_track_quat("Z", "Y").to_matrix(), jitter=0)
+
+def ph_flag(x, y, z, h=3.2, a=0.0):
+    """Philippine flag on a pole: blue over red, white hoist triangle with a golden sun (cloth)."""
+    B.box((0.08, 0.08, h), (x, y, z + h / 2), (0.75, 0.75, 0.72), kind="metal")
+    B.box((0.16, 0.16, 0.12), (x, y, z + h + 0.06), (0.85, 0.7, 0.25), kind="metal")
+    L, H = 1.7, 0.85
+    def p(u, v, du=0.0):
+        return V(at(x, y, a, 0.06 + u, du, z + h - 0.05 - v))
+    B.quad([p(0, 0), p(L, 0), p(L, H / 2), p(0, H / 2)], (0.05, 0.22, 0.62), kind="cloth")
+    B.quad([p(0, H / 2), p(L, H / 2), p(L, H), p(0, H)], (0.8, 0.1, 0.13), kind="cloth")
+    B.tri([p(0, 0, 0.004), p(0.75, H / 2, 0.004), p(0, H, 0.004)], (0.96, 0.96, 0.93), kind="cloth")
+    B.box((0.16, 0.02, 0.16), p(0.24, H / 2, 0.008), (0.98, 0.8, 0.15), rot=(0, 0, a), kind="cloth", jitter=0)
+    B.quad([p(0, H / 2), p(0, 0), p(L, 0), p(L, H / 2)], (0.05, 0.22, 0.62), kind="cloth")  # back faces
+    B.quad([p(0, H), p(0, H / 2), p(L, H / 2), p(L, H)], (0.8, 0.1, 0.13), kind="cloth")
+
+def vendor_cart(x, y, a, body, awning, goods):
+    """Street vendor cart (sorbetes, kakanin) with a striped awning that flaps in the breeze."""
+    B.box((1.4, 0.8, 0.7), at(x, y, a, 0, 0, G + 0.75), body, rot=(0, 0, a), kind="gloss")
+    for dx in (-0.55, 0.55):
+        B.cone(0.3, 0.3, 0.08, at(x, y, a, dx, 0.44, G + 0.3), (0.12, 0.1, 0.08), segs=10, rot=(D(90), 0, a))
+    for dx, dy in ((-0.62, -0.32), (0.62, -0.32), (-0.62, 0.32), (0.62, 0.32)):
+        B.box((0.05, 0.05, 1.2), at(x, y, a, dx, dy, G + 1.7), (0.75, 0.75, 0.72), rot=(0, 0, a), kind="metal")
+    for k in range(6):
+        c = awning if k % 2 == 0 else (0.96, 0.95, 0.9)
+        B.box((1.6 / 6, 1.0, 0.04), at(x, y, a, -0.8 + (k + 0.5) * 1.6 / 6, 0, G + 2.32), c, rot=(D(-6), 0, a), kind="cloth", jitter=0)
+    for k in range(5):
+        B.box((0.18, 0.18, 0.18), at(x, y, a, -0.5 + k * 0.25, -0.1, G + 1.2), jit(goods, 0.1), rot=(0, 0, a))
+
+def wall_torch(x, y, z, a=0.0):
+    B.box((0.08, 0.3, 0.08), at(x, y, a, 0, 0.12, z), (0.08, 0.08, 0.08), rot=(D(30), 0, a), kind="metal")
+    B.cone(0.12, 0.08, 0.18, at(x, y, a, 0, 0.25, z + 0.15), (0.1, 0.09, 0.08), segs=6, kind="metal")
+    B.cone(0.1, 0.0, 0.32, at(x, y, a, 0, 0.25, z + 0.38), (1.0, 0.62, 0.2), segs=5, kind="flame")
+
+def lily_pads(x0, x1, y0, y1, n, r):
+    for k in range(n):
+        x, y = r.uniform(x0, x1), r.uniform(y0, y1)
+        if abs(x) < 3:
+            continue
+        B.cone(r.uniform(0.25, 0.45), r.uniform(0.25, 0.45), 0.02, (x, y, G + 0.06), jit((0.2, 0.45, 0.15), 0.1, r), segs=7, kind="leaf", jitter=0)
+        if r.random() < 0.3:
+            B.box((0.12, 0.12, 0.1), (x + 0.1, y, G + 0.1), (0.95, 0.7, 0.85), kind="leaf")
+
+def wall_vines(x0, x1, y, top, r, n=14):
+    for k in range(n):
+        x = r.uniform(x0, x1)
+        L = r.uniform(0.8, 2.4)
+        for j in range(int(L / 0.3)):
+            B.box((r.uniform(0.25, 0.45), 0.12, 0.3), (x + r.uniform(-0.15, 0.15), y, top - 0.15 - j * 0.3),
+                  jit((0.2, 0.42, 0.13), 0.12, r), kind="leaf")
+
 def theme_intramuros():
     """Golden-hour Intramuros: the board on a stone bastion inside the walls, with parapets, lanterns,
     cannons and a garita around it; beyond, a moat with an arched bridge, the walls of Fort Santiago
@@ -1639,6 +1959,19 @@ def theme_intramuros():
     for k in range(8):
         x = r.choice([-1, 1]) * r.uniform(12, 34)
         person(x, -21.0, r.uniform(0, TAU), shirt=jit(r.choice([(0.92, 0.9, 0.85), (0.85, 0.35, 0.3), (0.3, 0.45, 0.75)]), 0.1, r), s=0.7)
+    # fiesta details: banderitas over the promenade, flag over the gate, vendor carts, torches,
+    # lily pads in the moat, vines on the walls
+    for (xa, xb) in ((-28, -20), (-20, -12), (-12, -4.5), (4.5, 12), (12, 20), (20, 28)):
+        banderitas((xa, -14.6, G + 3.1), (xb, -14.6, G + 3.1), 0.5, r)
+    banderitas((-4.5, -14.6, G + 3.1), (4.5, -14.6, G + 3.1), 0.7, r)
+    ph_flag(-6.0, -20.3, G + 8.2, h=3.0, a=D(180))
+    vendor_cart(-23.5, -17.6, 0, (0.95, 0.85, 0.3), (0.85, 0.2, 0.2), (0.95, 0.6, 0.75))
+    vendor_cart(23.0, -18.0, D(180), (0.3, 0.55, 0.8), (0.2, 0.5, 0.85), (0.6, 0.35, 0.2))
+    for x in (-9.8, -2.2):
+        wall_torch(x, -19.3, G + 2.4, a=D(180))
+    lily_pads(-30, 30, -13.4, -10.4, 46, r)
+    wall_vines(-40, -16.5, -19.75, G + 3.4, r, n=12)
+    wall_vines(4.5, 40, -19.75, G + 3.4, r, n=12)
     # inside the walls: cathedral, houses, trees
     manila_cathedral(11.0, -36.0, tower=-1)
     for (x, y, a, w, wall, roof) in ((-22, -30, 0, 5.0, (0.9, 0.84, 0.72), (0.66, 0.27, 0.16)),
@@ -1693,7 +2026,7 @@ def banca(x, y, a=0.0, trim=(0.1, 0.4, 0.8), roof=None):
     for dy in (0.0, 1.0):  # canopy posts and roof
         for dx in (-0.28, 0.28):
             B.box((0.05, 0.05, 0.7), at(x, y, a, dx, dy, G + 0.75), (0.9, 0.9, 0.88), rot=(0, 0, a))
-    B.box((0.8, 1.4, 0.06), at(x, y, a, 0, 0.5, G + 1.12), cr, rot=(0, 0, a))
+    B.box((0.8, 1.4, 0.06), at(x, y, a, 0, 0.5, G + 1.12), cr, rot=(0, 0, a), kind="cloth")
     B.box((0.5, 0.9, 0.3), at(x, y, a, 0, -0.7, G + 0.55), (0.3, 0.3, 0.32), rot=(0, 0, a))  # engine box
 
 def paraw(x, y, a, sail, stripe=None, s=1.0):
@@ -1711,12 +2044,12 @@ def paraw(x, y, a, sail, stripe=None, s=1.0):
         B.box((0.9 * s, 1.5 * s, 0.03 * s), p(dx, 0, 0.44), (0.85, 0.82, 0.72), rot=(0, 0, a))
     B.box((0.08 * s, 0.08 * s, 4.6 * s), p(0, 0.3, 2.5), bamboo_c)
     B.box((0.06 * s, 2.0 * s, 0.06 * s), p(0, 1.25, 0.95), bamboo_c, rot=(D(-6), 0, a))
-    B.tri([p(0.01, 0.35, 0.8), p(0.01, 2.25, 1.0), p(0.01, 0.32, 4.75)], sail)
-    B.tri([p(-0.01, 0.35, 0.8), p(-0.01, 0.32, 4.75), p(-0.01, 2.25, 1.0)], tuple(v * 0.85 for v in sail))
+    B.tri([p(0.01, 0.35, 0.8), p(0.01, 2.25, 1.0), p(0.01, 0.32, 4.75)], sail, kind="cloth")
+    B.tri([p(-0.01, 0.35, 0.8), p(-0.01, 0.32, 4.75), p(-0.01, 2.25, 1.0)], tuple(v * 0.85 for v in sail), kind="cloth")
     if stripe:
         for side in (0.02, -0.02):
             B.tri([p(side, 0.36, 2.2), p(side, 1.38, 1.6) if side > 0 else p(side, 0.34, 3.0),
-                   p(side, 0.34, 3.0) if side > 0 else p(side, 1.38, 1.6)], stripe)
+                   p(side, 0.34, 3.0) if side > 0 else p(side, 1.38, 1.6)], stripe, kind="cloth")
 
 def willys_rock(x, y):
     """Dark volcanic-limestone islet off White Beach: tapered, pitted rock with scrub on top,
@@ -1760,16 +2093,16 @@ def willys_rock(x, y):
 def beach_umbrella(x, y, c1, c2, r, tilt=0.0):
     """Eight-panel parasol in two alternating colours, on a white pole, with a pair of loungers and towels."""
     tx, ty = math.sin(tilt) * 0.5, 0
-    B.box((0.08, 0.08, 2.5), (x + tx / 2, y, G + 1.25), (0.95, 0.95, 0.93), rot=(0, tilt, 0))
+    B.box((0.08, 0.08, 2.5), (x + tx / 2, y, G + 1.25), (0.85, 0.86, 0.88), rot=(0, tilt, 0), kind="metal")
     top = (x + tx, y + ty, G + 2.38)
     for k in range(8):
         a0, a1 = k * TAU / 8, (k + 1) * TAU / 8
         c = c1 if k % 2 else c2
         p0 = (x + tx + 1.45 * math.cos(a0), y + 1.45 * math.sin(a0), G + 1.95)
         p1 = (x + tx + 1.45 * math.cos(a1), y + 1.45 * math.sin(a1), G + 1.95)
-        B.tri([top, p1, p0], c)
-        B.tri([top, p0, p1], tuple(v * 0.7 for v in c))
-        B.box((0.5, 0.04, 0.16), ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, G + 1.88), c, rot=(0, 0, (a0 + a1) / 2 + D(90)), jitter=0)
+        B.tri([top, p1, p0], c, kind="cloth")
+        B.tri([top, p0, p1], tuple(v * 0.7 for v in c), kind="cloth")
+        B.box((0.5, 0.04, 0.16), ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, G + 1.88), c, rot=(0, 0, (a0 + a1) / 2 + D(90)), jitter=0, kind="cloth")
     B.box((0.14, 0.14, 0.14), (top[0], top[1], top[2] + 0.06), (0.95, 0.95, 0.93))
     towels = [(0.2, 0.6, 0.9), (0.98, 0.55, 0.35), (0.98, 0.85, 0.3), (0.3, 0.75, 0.6), (0.95, 0.45, 0.6)]
     for dx in (0.95, -0.95):
@@ -1780,11 +2113,11 @@ def lounger(x, y, a, towel, r=None):
     wood = (0.95, 0.93, 0.9)
     for dy in (-0.75, 0.75):
         for dx in (-0.32, 0.32):
-            B.box((0.06, 0.06, 0.28), at(x, y, a, dx, dy, G + 0.14), (0.7, 0.7, 0.68), rot=(0, 0, a))
+            B.box((0.06, 0.06, 0.28), at(x, y, a, dx, dy, G + 0.14), (0.7, 0.7, 0.68), rot=(0, 0, a), kind="metal")
     B.box((0.72, 1.6, 0.08), at(x, y, a, 0, 0.1, G + 0.3), wood, rot=(0, 0, a))
     B.box((0.72, 0.75, 0.08), at(x, y, a, 0, -0.95, G + 0.55), wood, rot=(D(-38), 0, a))
-    B.box((0.6, 1.4, 0.04), at(x, y, a, 0, 0.15, G + 0.36), towel, rot=(0, 0, a))
-    B.box((0.6, 0.6, 0.04), at(x, y, a, 0, -0.95, G + 0.6), towel, rot=(D(-38), 0, a))
+    B.box((0.6, 1.4, 0.04), at(x, y, a, 0, 0.15, G + 0.36), towel, rot=(0, 0, a), kind="cloth")
+    B.box((0.6, 0.6, 0.04), at(x, y, a, 0, -0.95, G + 0.6), towel, rot=(D(-38), 0, a), kind="cloth")
     for k in range(3):
         B.box((0.6, 0.06, 0.045), at(x, y, a, 0, -0.3 + k * 0.4, G + 0.37), (0.98, 0.98, 0.95), rot=(0, 0, a), jitter=0)
 
@@ -1804,8 +2137,8 @@ def sandcastle(x, y, s, r, flag=(0.95, 0.25, 0.2)):
     B.cone(0.3 * s, 0.04 * s, 0.5 * s, (x, y, G + 1.25 * s), cd, segs=8)
     B.box((0.3 * s, 0.05, 0.36 * s), (x, y + 0.61 * s, G + 0.18 * s), (0.45, 0.38, 0.28), jitter=0)
     B.box((0.03, 0.03, 0.7 * s), (x, y, G + 1.7 * s), (0.9, 0.9, 0.9))
-    B.tri([(x, y, G + 2.0 * s), (x + 0.4 * s, y, G + 1.9 * s), (x, y, G + 1.78 * s)], flag)
-    B.tri([(x, y, G + 2.0 * s), (x, y, G + 1.78 * s), (x + 0.4 * s, y, G + 1.9 * s)], flag)
+    B.tri([(x, y, G + 2.0 * s), (x + 0.4 * s, y, G + 1.9 * s), (x, y, G + 1.78 * s)], flag, kind="cloth")
+    B.tri([(x, y, G + 2.0 * s), (x, y, G + 1.78 * s), (x + 0.4 * s, y, G + 1.9 * s)], flag, kind="cloth")
 
 def bucket_spade(x, y, color, r):
     B.cone(0.2, 0.26, 0.36, (x, y, G + 0.18), color, segs=8, kind="gloss")
@@ -1876,7 +2209,7 @@ def nipa_bar(x, y, a, r):
     for k in range(3):
         B.cone(0.22, 0.22, 0.7, at(x, y, a, -1 + k, -1.9, G + 0.35), (0.6, 0.4, 0.2), segs=8)
     for k in range(4):  # bottles on the counter
-        B.box((0.08, 0.08, 0.22), at(x, y, a, -1.2 + k * 0.7, -1.0, G + 1.2), r.choice([(0.3, 0.6, 0.3), (0.6, 0.35, 0.2)]), kind="gloss")
+        B.box((0.08, 0.08, 0.22), at(x, y, a, -1.2 + k * 0.7, -1.0, G + 1.2), r.choice([(0.3, 0.6, 0.3), (0.6, 0.35, 0.2)]), kind="glass")
 
 def lifeguard_tower(x, y):
     wood, red = (0.95, 0.94, 0.9), (0.9, 0.22, 0.18)
@@ -1891,13 +2224,66 @@ def lifeguard_tower(x, y):
     for k in range(6):
         B.box((0.7, 0.08, 0.06), (x, y + 0.95 + k * 0.15, G + 0.3 + k * 0.36), wood)
     B.box((0.06, 0.06, 1.4), (x + 0.7, y - 0.7, G + 3.6), wood)
-    B.tri([(x + 0.7, y - 0.7, G + 4.3), (x + 0.7, y - 0.7, G + 3.9), (x + 1.3, y - 0.7, G + 4.1)], (0.95, 0.85, 0.15))
+    for side in (1, -1):
+        B.tri([(x + 0.7, y - 0.7, G + 4.3), (x + 0.7, y - 0.7, G + 3.9), (x + 1.3, y - 0.7, G + 4.1)][::side], (0.95, 0.85, 0.15), kind="cloth")
 
 def island(x, y, w, h, r, green=(0.36, 0.42, 0.34), rock=(0.52, 0.42, 0.44)):
     """Distant faceted island: a hazy rock base, a green crown and a thin sand fringe."""
     B.cone(w, w * 0.35, h, (x, y, G + h / 2), rock, segs=7, scale=(1.5, 0.55, 1), jitter=0.06)
     B.cone(w * 0.75, w * 0.15, h * 0.5, (x + w * 0.1, y, G + h * 0.95), green, segs=7, scale=(1.5, 0.55, 1), jitter=0.06)
     B.cone(w * 1.08, w * 1.04, 0.2, (x, y, G + 0.12), (0.93, 0.8, 0.7), segs=9, scale=(1.5, 0.55, 1), jitter=0)
+
+def tiki_torch(x, y, r):
+    """Bamboo tiki torch: a lashed pole, a woven cup and a flickering flame."""
+    B.box((0.1, 0.1, 1.9), (x, y, G + 0.95), (0.62, 0.5, 0.3))
+    for z in (0.5, 1.1, 1.6):
+        B.box((0.13, 0.13, 0.05), (x, y, G + z), (0.42, 0.32, 0.18))
+    B.cone(0.1, 0.17, 0.3, (x, y, G + 2.0), (0.4, 0.28, 0.15), segs=6)
+    B.cone(0.13, 0.02, 0.5, (x, y, G + 2.4), (1.0, 0.55, 0.15), segs=6, kind="flame", jitter=0)
+    B.cone(0.07, 0.01, 0.3, (x, y, G + 2.34), (1.0, 0.85, 0.35), segs=5, kind="flame", jitter=0)
+
+def bonfire(x, y, r):
+    """Sunset beach bonfire: a ring of stones, crossed driftwood, flames and embers, with log seats."""
+    for k in range(10):
+        a = k * TAU / 10
+        B.box((0.26, 0.22, 0.18), (x + 0.75 * math.cos(a), y + 0.75 * math.sin(a), G + 0.09), jit((0.42, 0.4, 0.38), 0.1, r), rot=(0, 0, a))
+    for k in range(5):
+        a = k * TAU / 5 + 0.3
+        B.box((1.1, 0.14, 0.14), (x, y, G + 0.18), (0.4, 0.3, 0.2), rot=(0, D(18), a))
+    B.cone(0.38, 0.04, 0.75, (x, y, G + 0.5), (1.0, 0.45, 0.1), segs=6, kind="flame", jitter=0)
+    B.cone(0.22, 0.02, 0.95, (x + 0.12, y - 0.08, G + 0.6), (1.0, 0.7, 0.2), segs=5, kind="flame", jitter=0)
+    B.cone(0.18, 0.01, 0.6, (x - 0.15, y + 0.1, G + 0.5), (1.0, 0.9, 0.45), segs=5, kind="flame", jitter=0)
+    B.cone(0.6, 0.6, 0.03, (x, y, G + 0.03), (0.9, 0.3, 0.08), segs=10, kind="glow", jitter=0)
+    for a in (D(30), D(150), D(270)):
+        B.box((1.4, 0.34, 0.34), (x + 1.7 * math.cos(a), y + 1.7 * math.sin(a), G + 0.17), (0.5, 0.38, 0.26), rot=(0, 0, a + D(90)))
+
+def beach_ball(x, y, r):
+    cols = [(0.95, 0.2, 0.2), (0.98, 0.98, 0.95), (0.2, 0.5, 0.95), (0.98, 0.85, 0.2), (0.98, 0.98, 0.95), (0.3, 0.8, 0.4)]
+    for k in range(6):
+        B.cone(0.24, 0.24, 0.42, (x, y, G + 0.24), cols[k], segs=6, rot=(D(90), 0, k * TAU / 12), kind="gloss", jitter=0)
+
+def swim_ring(x, y, color):
+    for k in range(10):
+        a = k * TAU / 10
+        B.box((0.3, 0.22, 0.18), (x + 0.42 * math.cos(a), y + 0.42 * math.sin(a), G + 0.1), color if k % 2 else (0.98, 0.98, 0.98),
+              rot=(0, 0, a + D(90)), kind="gloss", jitter=0)
+
+def crab(x, y, a, r):
+    c = (0.9, 0.35, 0.2)
+    B.box((0.26, 0.2, 0.1), (x, y, G + 0.07), c, rot=(0, 0, a))
+    for sgn in (-1, 1):
+        B.box((0.1, 0.08, 0.06), at(x, y, a, sgn * 0.2, 0.12, G + 0.06), c, rot=(0, 0, a))
+        for k in range(3):
+            B.box((0.14, 0.025, 0.025), at(x, y, a, sgn * 0.17, -0.07 + k * 0.06, G + 0.03), c, rot=(0, 0, a))
+    for sgn in (-0.06, 0.06):
+        B.box((0.03, 0.03, 0.08), at(x, y, a, sgn, 0.08, G + 0.15), (0.05, 0.05, 0.05), rot=(0, 0, a))
+
+def gull(x, y, z, a, s=1.0):
+    """A gliding seagull, seen as a white body with bent grey-tipped wings."""
+    B.box((0.12 * s, 0.45 * s, 0.1 * s), (x, y, z), (0.97, 0.97, 0.96), rot=(0, 0, a))
+    for sgn in (-1, 1):
+        B.box((0.55 * s, 0.16 * s, 0.03 * s), at(x, y, a, sgn * 0.27 * s, 0, z + 0.08 * s), (0.95, 0.95, 0.95), rot=(0, sgn * D(-18), a))
+        B.box((0.4 * s, 0.13 * s, 0.03 * s), at(x, y, a, sgn * 0.7 * s, -0.03 * s, z + 0.1 * s), (0.55, 0.57, 0.6), rot=(0, sgn * D(14), a))
 
 def theme_boracay():
     r = random.Random(15)
@@ -1989,6 +2375,19 @@ def theme_boracay():
     for (x, y, c) in ((-11.6, -6.0, (0.98, 0.78, 0.12)), (-13.2, -5.9, (0.92, 0.26, 0.2)), (14.2, -6.3, (0.2, 0.6, 0.9))):
         B.box((0.7, 2.6, 0.28), (x, y, G + 0.14), c, rot=(0, 0, D(10)), kind="gloss")
         B.box((0.5, 0.8, 0.06), (x, y + 0.1, G + 0.3), (0.12, 0.12, 0.12), rot=(0, 0, D(10)))
+    for (x, y) in ((8.0, -0.8), (-8.0, -0.8), (7.6, -5.0), (-7.4, -4.0)):
+        tiki_torch(x, y, r)
+    bonfire(12.9, -3.9, r)
+    beach_ball(7.9, -2.4, r)
+    swim_ring(4.2, SHORE - 2.6, (0.95, 0.4, 0.6))
+    swim_ring(-12.5, SHORE - 3.4, (0.98, 0.75, 0.15))
+    for k in range(7):
+        x, y = r.choice([-1, 1]) * r.uniform(7.8, 14), r.uniform(SHORE + 0.4, -1.5)
+        if not in_clear(x, y, 0.5):
+            crab(x, y, r.uniform(0, TAU), r)
+    for (x, y, z, a, s_) in ((-4, -22, 7.5, 0.4, 1.0), (-2.6, -24, 8.2, 0.6, 0.9), (6, -28, 9.5, -0.3, 1.0), (12, -18, 6.8, 2.6, 0.9),
+                             (-14, -30, 10.0, 1.2, 1.1), (18, -34, 11.0, 0.2, 1.0), (1.5, -40, 12.0, 0.9, 1.2)):
+        gull(x, y, G + z, a, s_)
     people = [((0.95, 0.4, 0.3), (0.2, 0.3, 0.6)), ((0.3, 0.7, 0.9), (0.95, 0.95, 0.9)), ((0.98, 0.95, 0.9), (0.85, 0.3, 0.3)),
               ((0.98, 0.8, 0.2), (0.2, 0.25, 0.3)), ((0.4, 0.8, 0.5), (0.3, 0.45, 0.8))]
     for (x, y, a) in ((8.2, -4.6, 0.6), (-9.0, -4.4, -0.3), (11.5, -1.0, 2.4), (-12.0, -1.5, 3.4), (15.0, -5.2, 1.0),

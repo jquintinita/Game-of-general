@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { MapId } from '@gog/shared';
 import { LOW_QUALITY } from './quality.ts';
+import { upgradeThemeMaterial } from './themeMaterials.ts';
 
 /** Board themes: the classic war-room table, or a blocky Philippine landmark around the board. */
 export type ThemeId = MapId;
@@ -44,6 +45,8 @@ export interface ThemeLook {
    * stone tiles with painted lines, and the scenery is lifted so its ground is level with them.
    */
   board?: { light: string; dark: string; line: string; corner?: string };
+  /** Optional: loudness of the map's background audio (client/public/audio/<id>.mp3), 0 to 1. */
+  audioVolume?: number;
 }
 
 export interface LoadedTheme {
@@ -99,6 +102,7 @@ export function loadTheme(id: Exclude<ThemeId, 'classic'>): Promise<LoadedTheme>
         m.receiveShadow = !LOW_QUALITY;
         m.raycast = () => {};
         clearCameraCorridor(m.geometry);
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) upgradeThemeMaterial(mat);
       });
       return { look, scene: gltf.scene };
     });
