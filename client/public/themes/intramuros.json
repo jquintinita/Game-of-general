@@ -1,0 +1,13 @@
+{
+  "sky": "#8ec6ea",
+  "fog": "#c3dcec",
+  "sun": "#ffefd0",
+  "hideTable": true,
+  "id": "intramuros",
+  "ground": -0.3,
+  "clearZone": [
+    7.2,
+    6.6
+  ],
+  "tris": 18510
+}

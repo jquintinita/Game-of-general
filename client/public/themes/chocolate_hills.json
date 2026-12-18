@@ -1,0 +1,13 @@
+{
+  "sky": "#8ccdf2",
+  "fog": "#cbe6f1",
+  "sun": "#fff0d2",
+  "hideTable": true,
+  "id": "chocolate_hills",
+  "ground": -0.3,
+  "clearZone": [
+    7.2,
+    6.6
+  ],
+  "tris": 62512
+}

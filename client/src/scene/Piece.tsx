@@ -33,6 +33,11 @@ import {
   variantCount,
   waveCloth,
 } from './models.ts';
+import { makeLabelSprite } from './labels.ts';
+import { useViewMode } from './viewMode.ts';
+import { preloadGlbPieces, useGlbPiece, type ClipName } from './glbPieces.ts';
+
+preloadGlbPieces();
 
 export interface PieceItem {
   key: string;
@@ -69,16 +74,18 @@ function angleTo(a: number, b: number): number {
 
 /** Facing that looks toward the enemy side: player 0 advances toward -z, player 1 toward +z. */
 const homeYaw = (owner: Player): number => (owner === 0 ? Math.PI : 0);
-/**
- * Resting facing. Figures face the local player's camera (like posed miniatures), so you see
- * their faces and insignia instead of their backs; they still turn to face moves and fights.
- */
-const restYaw = (owner: Player, viewer: Player | undefined): number =>
-  viewer === undefined ? homeYaw(owner) : homeYaw(viewer === 0 ? 1 : 0);
+/** Resting facing: every figure faces the opponent's side of the board. */
+const restYaw = (owner: Player, _viewer: Player | undefined): number => homeYaw(owner);
 
 // Shared hit cylinder for pointer picking (cheaper and steadier than raycasting the model).
 const hitGeo = new THREE.CylinderGeometry(0.36, 0.36, MODEL.height, 10).translate(0, MODEL.height / 2, 0);
 const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+// Thin team-colored ring on the board under each blocky figure, so both sides stay readable.
+const teamRingGeo = new THREE.RingGeometry(0.27, 0.35, 32).rotateX(-Math.PI / 2);
+const teamRingMat: Record<Player, THREE.MeshBasicMaterial> = {
+  0: new THREE.MeshBasicMaterial({ color: TEAM_ACCENT[0], transparent: true, opacity: 0.85, depthWrite: false }),
+  1: new THREE.MeshBasicMaterial({ color: TEAM_ACCENT[1], transparent: true, opacity: 0.85, depthWrite: false }),
+};
 
 /** 3D toy-soldier piece on a bronze base, animated from shared `anim` state. */
 export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
@@ -107,6 +114,17 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
       yawJitter: (hash01(key + 'y') - 0.5) * 0.24,
     };
   }, [key, rank]);
+
+  const glb = useGlbPiece(rank);
+  const glbRef = useRef(glb);
+  glbRef.current = glb;
+  const teamRingRef = useRef<THREE.Mesh>(null);
+  // Floating rank label: only for pieces whose rank this player can see (never hidden enemies).
+  const labelsOn = useViewMode((s) => s.labels);
+  const label = useMemo(() => (rank === null || !labelsOn ? null : makeLabelSprite(rank, owner)), [rank, owner, labelsOn]);
+  useEffect(() => () => label?.material.dispose(), [label]);
+  const labelRef = useRef(label);
+  labelRef.current = label;
 
   const hiddenGeo = useMemo(() => pieceGeometry(null, owner), [owner]);
   const realGeo = useMemo(
@@ -202,6 +220,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     let fade = 1;
     let flash = 0;
     let yawTarget = home;
+    let clip: ClipName = 'Idle';
 
     if (ev && t >= ev.start) {
       const e = t - ev.start;
@@ -217,6 +236,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
         roll = Math.sin(u * Math.PI * 3) * 0.14 * s;
         tilt = s * 0.12;
         if (e < HOP_DUR + 0.2) yawTarget = moveYaw;
+        if (e < HOP_DUR) clip = 'Move';
       } else {
         flash = Math.max(0, 1 - Math.abs(e - T_IMPACT) / 0.16);
         if (ev.kind === 'attack') {
@@ -236,6 +256,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
               0.42 * (1 - easeOut(clamp01((e - T_IMPACT) / 0.3))) -
               Math.sin(Math.PI * clamp01((e - T_IMPACT) / 0.3)) * 0.1;
           if (e < T_END + 0.3) yawTarget = moveYaw;
+          if (e < T_END) clip = 'Attack';
         } else {
           // Defender: turns to face the attacker, braces, knocked back slightly at impact.
           const kb = e > T_IMPACT ? Math.sin(Math.PI * clamp01((e - T_IMPACT) / 0.3)) * 0.12 : 0;
@@ -284,7 +305,10 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     } else {
       r.visible = fade > 0.001;
     }
-    if (!r.visible) return;
+    if (!r.visible) {
+      if (labelRef.current) labelRef.current.visible = false;
+      return;
+    }
 
     // Selection lift and hover nudge.
     const sel = selRef.current;
@@ -319,8 +343,25 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     const body = bodyRef.current!;
     const want = showHidden ? hg : rg!;
     if (body.geometry !== want) body.geometry = want;
+    const g = glbRef.current;
+    const useGlb = !!g && !showHidden;
+    body.visible = !useGlb;
+    if (g) {
+      g.root.visible = useGlb;
+      if (useGlb) {
+        if (clip === 'Idle' && sel && !ev) clip = 'Salute';
+        g.play(clip, { once: clip === 'Attack' || clip === 'Salute' });
+        g.mixer.update(dt);
+      }
+    }
+    if (teamRingRef.current) teamRingRef.current.visible = useGlb;
+    const lab = labelRef.current;
+    if (lab) {
+      lab.visible = !showHidden && fade > 0.01;
+      lab.material.opacity = fade;
+    }
     const cl = clothRef.current;
-    if (cl) cl.visible = !showHidden;
+    if (cl) cl.visible = !showHidden && !g;
 
     // Idle: gentle breathing and sway, desynced per piece.
     const breathe = 1 + Math.sin(t * 2.2 + variant.phase) * 0.012;
@@ -346,6 +387,16 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
       mats.cloth.needsUpdate = true;
     }
     m.opacity = fade;
+    if (g) {
+      for (const gm of g.materials) {
+        gm.emissive.setRGB(flash * 0.4 + ec[0] * glow, flash * 0.36 + ec[1] * glow, flash * 0.28 + ec[2] * glow);
+        if (gm.transparent !== wantTransparent) {
+          gm.transparent = wantTransparent;
+          gm.needsUpdate = true;
+        }
+        gm.opacity = fade;
+      }
+    }
     mats.cloth.opacity = fade;
     mats.cloth.emissive.setRGB(flash * 0.6, flash * 0.6, flash * 0.5);
     if (blobRef.current) mats.blob.opacity = fade * (1 - Math.min(0.6, (y + st.lift) * 0.5));
@@ -397,6 +448,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
           raycast={noRay}
         />
       )}
+      {label && <primitive object={label} position={[0, MODEL.height + 0.16, 0]} />}
       <mesh ref={ringRef} geometry={geo.flat()} material={mats.ring} visible={false} renderOrder={3} raycast={noRay} />
       <group ref={face}>
         <group ref={topple}>
@@ -410,6 +462,17 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
                 receiveShadow={!LOW_QUALITY}
                 raycast={noRay}
               />
+              {glb && <primitive object={glb.root} />}
+              {glb && (
+                <mesh
+                  ref={teamRingRef}
+                  geometry={teamRingGeo}
+                  material={teamRingMat[owner]}
+                  position-y={0.012}
+                  renderOrder={2}
+                  raycast={noRay}
+                />
+              )}
               {cloth && (
                 <mesh
                   ref={clothRef}

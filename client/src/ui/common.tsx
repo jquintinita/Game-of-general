@@ -1,6 +1,8 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useGame } from '../store.ts';
 import { useMuted } from './hooks.ts';
+import { useViewMode } from '../scene/viewMode.ts';
+import { THEMES } from '../scene/themes.ts';
 
 export const TEAM = ['gold', 'crimson'] as const;
 
@@ -73,20 +75,123 @@ export function ConfirmDialog({
 
 export function UtilityButtons({ onRules }: { onRules: () => void }) {
   const [muted, setMuted] = useMuted();
+  const inGame = useGame((s) => !!s.view && s.view.phase !== 'waiting');
+  const { freeCam, labels, toggleFreeCam, toggleLabels } = useViewMode();
+  const [picker, setPicker] = useState(false);
   return (
-    <div className="utility">
-      <button
-        className="icon-btn panel-btn"
-        onClick={() => setMuted(!muted)}
-        aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-        title={muted ? 'Unmute sound' : 'Mute sound'}
-      >
-        {muted ? <SpeakerOff /> : <SpeakerOn />}
-      </button>
-      <button className="icon-btn panel-btn" onClick={onRules} aria-label="How to play" title="How to play">
-        ?
-      </button>
-    </div>
+    <>
+      {picker && <ThemePicker onClose={() => setPicker(false)} />}
+      <div className="utility">
+        <button
+          className="icon-btn panel-btn"
+          onClick={() => setMuted(!muted)}
+          aria-label={muted ? 'Unmute sound' : 'Mute sound'}
+          title={muted ? 'Unmute sound' : 'Mute sound'}
+        >
+          {muted ? <SpeakerOff /> : <SpeakerOn />}
+        </button>
+        <button className="icon-btn panel-btn" onClick={onRules} aria-label="How to play" title="How to play">
+          ?
+        </button>
+        <button
+          className="icon-btn panel-btn"
+          onClick={() => setPicker(true)}
+          aria-label="Board theme"
+          title="Board theme"
+        >
+          <MountainIcon />
+        </button>
+        {inGame && (
+          <>
+            <button
+              className={`icon-btn panel-btn ${freeCam ? 'is-on' : ''}`}
+              onClick={toggleFreeCam}
+              aria-pressed={freeCam}
+              aria-label={freeCam ? 'Back to fixed view' : 'Move the camera'}
+              title={freeCam ? 'Back to fixed view' : 'Move the camera (drag to turn, pinch or scroll to zoom)'}
+            >
+              {freeCam ? <LockIcon /> : <CameraIcon />}
+            </button>
+            <button
+              className={`icon-btn panel-btn ${labels ? 'is-on' : ''}`}
+              onClick={toggleLabels}
+              aria-pressed={labels}
+              aria-label={labels ? 'Hide rank labels' : 'Show rank labels'}
+              title={labels ? 'Hide rank labels' : 'Show rank labels'}
+            >
+              <TagIcon />
+            </button>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+/** Grid of board themes: the classic table or a Philippine landmark. */
+export function ThemePicker({ onClose }: { onClose: () => void }) {
+  const theme = useViewMode((s) => s.theme);
+  const setTheme = useViewMode((s) => s.setTheme);
+  return (
+    <Modal title="Board theme" onClose={onClose} wide>
+      <div className="theme-grid">
+        {THEMES.map((t) => (
+          <button
+            key={t.id}
+            className={`theme-card ${theme === t.id ? 'is-on' : ''}`}
+            aria-pressed={theme === t.id}
+            onClick={() => {
+              setTheme(t.id);
+              onClose();
+            }}
+          >
+            {t.id === 'classic' ? (
+              <span className="theme-thumb theme-thumb-classic" aria-hidden="true" />
+            ) : (
+              <img className="theme-thumb" src={`${import.meta.env.BASE_URL}themes/thumbs/${t.id}.webp`} alt="" />
+            )}
+            <span className="theme-name">{t.name}</span>
+            <span className="theme-place">{t.place}</span>
+          </button>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+function MountainIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M2 20l7-12 4 6 3-4 6 10z" fill="currentColor" />
+      <circle cx="17" cy="6" r="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function CameraIcon() {
+  // Four-way arrows: drag to look around.
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M12 2l3 3h-2v5h5V8l3 3-3 3v-2h-5v5h2l-3 3-3-3h2v-5H6v2l-3-3 3-3v2h5V5H9z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" strokeWidth="2" />
+      <rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function TagIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M3 12V4h8l10 10-8 8z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      <circle cx="7.5" cy="8.5" r="1.6" fill="currentColor" />
+    </svg>
   );
 }
 

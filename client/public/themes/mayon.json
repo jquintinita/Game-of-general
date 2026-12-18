@@ -1,0 +1,13 @@
+{
+  "sky": "#8fcbf0",
+  "fog": "#bfe0f0",
+  "sun": "#fff1d8",
+  "hideTable": true,
+  "id": "mayon",
+  "ground": -0.3,
+  "clearZone": [
+    7.2,
+    6.6
+  ],
+  "tris": 59324
+}
