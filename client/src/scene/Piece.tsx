@@ -57,6 +57,8 @@ export interface PieceItem {
   /** Stagger index for the setup drop-in, or undefined for none. */
   drop?: number;
   interactive: boolean;
+  /** Size multiplier (captured pieces stand smaller beside the board). */
+  size?: number;
 }
 
 interface Props {
@@ -475,7 +477,8 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     const breathe = 1 + Math.sin(t * 2.2 + variant.phase) * 0.012;
     sg.rotation.set(0, spinAngle, Math.sin(t * 1.3 + variant.phase) * 0.015);
     sg.position.y = flipLift;
-    sg.scale.set(variant.scale, variant.scale * breathe, variant.scale);
+    const k = variant.scale * (item.size ?? 1);
+    sg.scale.set(k, k * breathe, k);
 
     // Flag cloth flutters (only when visible).
     if (cloth && cl?.visible) waveCloth(cloth.g, cloth.rest, t, variant.phase, 1);

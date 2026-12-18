@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -7,11 +7,14 @@ import { cleanAvatar, type AvatarId, type Player } from '@gog/shared';
 import { useGame } from '../store.ts';
 import { LOW_QUALITY } from './quality.ts';
 import { T_DEATH } from './anim.ts';
+import { fx } from './Particles.tsx';
+import { sfx } from '../ui/sound.ts';
+import { TEAM_COLOR } from './assets.ts';
 
 /**
- * Each player's commander in chief (the avatar they picked) on a pedestal at a far corner of
- * the board, overseeing the battle. Salutes when its side wins a challenge,
- * cheers or slumps at the end.
+ * Each player's commander in chief (the avatar they picked) on a pedestal beside the board,
+ * overseeing the battle. Fidgets now and then, shoots the other commander when its side
+ * eliminates a piece (and staggers when shot), cheers or slumps at the end.
  */
 const loader = new GLTFLoader();
 const cache = new Map<AvatarId, Promise<GLTF>>();
@@ -27,19 +30,48 @@ function load(a: AvatarId): Promise<GLTF> {
 /** Model units (about 2.1 tall with the pedestal) to board units. */
 const SCALE = 0.72;
 /**
- * Both commanders stand at the far corners of the board as the viewer sees it, facing the
- * battle: yours on the left, the opponent's on the right. Spots are in the viewer's frame
- * (player 0's world); player 1's camera looks from the other side, so theirs are mirrored.
+ * Spots in the viewer's frame (player 0's world): yours just outside the near-left corner of the
+ * board, the opponent's outside the far-right corner, facing each other across the battle.
+ * Player 1's camera looks from the other side, so their frame is turned half a circle.
  */
-const OWN_SPOT: [number, number] = [-5.75, -4.35];
-const spotFor = (player: Player, viewer: Player): [number, number] => {
-  const [x, z] = OWN_SPOT;
-  const mine = player === viewer;
-  const vx = mine ? x : -x;
-  return viewer === 0 ? [vx, z] : [-vx, -z];
+const SPOTS = {
+  wide: { own: [-5.6, 3.7], opp: [5.75, -4.35] },
+  // Tall screens have no room beside the board: below its near-left and above its far-right.
+  tall: { own: [-3.3, 5.6], opp: [3.3, -5.6] },
+} as const;
+export const spotFor = (player: Player, viewer: Player, tall = false): [number, number] => {
+  const set = tall ? SPOTS.tall : SPOTS.wide;
+  const [x, z] = player === viewer ? set.own : set.opp;
+  return viewer === 0 ? [x, z] : [-x, -z];
 };
 
-type Clip = 'Idle' | 'Salute' | 'Victory' | 'Defeat';
+type Clip = 'Idle' | 'Salute' | 'Victory' | 'Defeat' | 'Shoot' | 'Hit' | 'Look' | 'Point' | 'Nod' | 'Shift';
+const LOOPING: Clip[] = ['Idle', 'Victory'];
+const FIDGETS: Clip[] = ['Look', 'Point', 'Nod', 'Shift', 'Salute'];
+
+/** Shoot clip timing (24 fps): shots on frames 10 and 19, back to rest by frame 40. */
+const SHOOT_DUR = 40 / 24;
+const SHOT_TIMES = [9 / 24, 18 / 24];
+/** The commander draws once the losing piece has fallen. */
+const SHOOT_DELAY = T_DEATH + 0.15;
+const HIT_DUR = 30 / 24;
+const BULLET_SPEED = 16; // same as fx.shot's tracer
+/** Height of the command platform the commander stands on. */
+const PLAT_H = 0.36;
+/** Chest height of a commander, board units. */
+const CHEST = PLAT_H + 0.95 * SCALE;
+
+const nowS = () => performance.now() / 1000;
+
+/** Which players lost a piece in this challenge (their commander is shot at by the other one). */
+function losers(lm: NonNullable<ReturnType<typeof useGame.getState>['view']>['lastMove']): Player[] {
+  const o = lm?.challenge?.outcome;
+  if (!lm || !o) return [];
+  const other = (1 - lm.player) as Player;
+  if (o === 'attacker') return [other];
+  if (o === 'defender') return [lm.player];
+  return [lm.player, other];
+}
 
 function Commander({ player, avatar, viewer }: { player: Player; avatar: AvatarId; viewer: Player }) {
   const [gltf, setGltf] = useState<GLTF | null>(null);
@@ -66,7 +98,18 @@ function Commander({ player, avatar, viewer }: { player: Player; avatar: AvatarI
     });
     const mixer = new THREE.AnimationMixer(model);
     const actions = new Map(gltf.animations.map((c) => [c.name, mixer.clipAction(c)]));
-    return { model, mixer, actions, current: null as Clip | null };
+    return {
+      model,
+      mixer,
+      actions,
+      propR: model.getObjectByName('PropR') ?? null,
+      pistol: model.getObjectByName('Pistol') ?? null,
+      muzzle: model.getObjectByName('Muzzle') ?? null,
+      current: null as Clip | null,
+      /** A one-shot clip running until this time (seconds), then back to idle. */
+      busyUntil: 0,
+      nextFidget: nowS() + 3 + Math.random() * 6,
+    };
   }, [gltf]);
   useEffect(
     () => () => {
@@ -76,45 +119,150 @@ function Commander({ player, avatar, viewer }: { player: Player; avatar: AvatarI
   );
 
   const play = (name: Clip) => {
-    if (!inst || inst.current === name) return;
+    if (!inst) return;
     const next = inst.actions.get(name);
     if (!next) return;
+    const restart = !LOOPING.includes(name);
+    if (inst.current === name && !restart) return;
     const prev = inst.current ? inst.actions.get(inst.current) : undefined;
-    const once = name === 'Salute' || name === 'Defeat';
     next.reset();
-    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
-    next.clampWhenFinished = once;
+    next.setLoop(restart ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
+    next.clampWhenFinished = restart;
     next.play();
-    if (prev && prev !== next) prev.crossFadeTo(next, 0.25, false);
+    if (prev && prev !== next) prev.crossFadeTo(next, 0.2, false);
     inst.current = name;
+    if (restart) inst.busyUntil = nowS() + next.getClip().duration;
+    if (inst.propR) inst.propR.visible = name !== 'Shoot';
+    if (inst.pistol) inst.pistol.visible = name === 'Shoot';
   };
+  useEffect(() => {
+    if (inst?.pistol) inst.pistol.visible = false;
+  }, [inst]);
 
-  // Salute when this side wins a challenge (after the fight plays out), back to idle after.
+  // When a piece is eliminated, the commander whose side won the challenge shoots the other
+  // commander once the loser has fallen; on a split both fire. Times are fixed per move.
   const view = useGame((s) => s.view);
-  const salute = useRef({ seq: -1, until: 0 });
+  const tall = useThree((s) => s.size.width < s.size.height);
+  // seq starts as the move already on the board when this commander appeared (not replayed).
+  const fight = useRef({ seq: view?.lastMove?.seq ?? -1, shootAt: -1, shots: 0, hitAt: -1 });
   const lm = view?.lastMove;
-  if (lm && lm.seq !== salute.current.seq) {
-    salute.current.seq = lm.seq;
-    const o = lm.challenge?.outcome;
-    const winner = o === 'attacker' ? lm.player : o === 'defender' ? ((1 - lm.player) as Player) : null;
-    if (winner === player) salute.current.until = performance.now() / 1000 + T_DEATH + 1.9;
+  if (lm && lm.seq !== fight.current.seq) {
+    fight.current.seq = lm.seq;
+    const lost = losers(lm);
+    const other = (1 - player) as Player;
+    const t = nowS() + SHOOT_DELAY;
+    fight.current.shootAt = lost.includes(other) ? t : -1;
+    fight.current.shots = 0;
+    if (lost.includes(player)) {
+      const [x, z] = spotFor(player, viewer, tall);
+      const [ox, oz] = spotFor(other, viewer, tall);
+      fight.current.hitAt = t + SHOT_TIMES[0] + Math.hypot(ox - x, oz - z) / BULLET_SPEED;
+    } else fight.current.hitAt = -1;
   }
+
+  const [x, z] = spotFor(player, viewer, tall);
+  const [ox, oz] = spotFor((1 - player) as Player, viewer, tall);
+  const muzzlePos = useMemo(() => new THREE.Vector3(), []);
 
   useFrame((_, dt) => {
     if (!inst) return;
     const v = useGame.getState().view;
-    let clip: Clip = 'Idle';
-    if (v?.phase === 'finished' && v.winner !== null) clip = v.winner === player ? 'Victory' : 'Defeat';
-    else if (performance.now() / 1000 < salute.current.until && performance.now() / 1000 > salute.current.until - 1.9)
-      clip = 'Salute';
-    play(clip);
+    const t = nowS();
+    const f = fight.current;
+    const shooting = f.shootAt > 0 && t >= f.shootAt && t < f.shootAt + SHOOT_DUR;
+    const hit = f.hitAt > 0 && t >= f.hitAt && t < f.hitAt + HIT_DUR;
+    if (shooting) {
+      if (inst.current !== 'Shoot') play('Shoot');
+      while (f.shots < SHOT_TIMES.length && t >= f.shootAt + SHOT_TIMES[f.shots]) {
+        f.shots++;
+        inst.model.updateMatrixWorld(true);
+        if (inst.muzzle) inst.muzzle.getWorldPosition(muzzlePos);
+        else muzzlePos.set(x, CHEST, z);
+        fx.shot(muzzlePos.x, muzzlePos.y, muzzlePos.z, ox, oz);
+        sfx.shot(player !== v?.you);
+      }
+    } else if (hit) {
+      if (inst.current !== 'Hit') play('Hit');
+    } else if (v?.phase === 'finished' && v.winner !== null) {
+      play(v.winner === player ? 'Victory' : 'Defeat');
+    } else if (t >= inst.busyUntil) {
+      // Idle, now and then a random fidget.
+      if (t >= inst.nextFidget && inst.current === 'Idle') {
+        play(FIDGETS[Math.floor(Math.random() * FIDGETS.length)]);
+        inst.nextFidget = inst.busyUntil + 4 + Math.random() * 7;
+      } else if (t >= inst.busyUntil) play('Idle');
+    }
     inst.mixer.update(Math.min(dt, 0.05));
   });
 
-  if (!inst) return null;
-  const [x, z] = spotFor(player, viewer);
-  const yaw = Math.atan2(-x, -z); // face the board centre
-  return <primitive object={inst.model} position={[x, 0, z]} rotation-y={yaw} scale={SCALE} />;
+  const yaw = Math.atan2(ox - x, oz - z); // face the other commander, across the board
+  return (
+    <group position={[x, 0, z]} rotation-y={yaw}>
+      <Platform player={player} />
+      {inst && <primitive object={inst.model} position-y={PLAT_H} scale={SCALE} />}
+    </group>
+  );
+}
+
+/** Shared materials for the platforms. */
+const PLAT_MAT = {
+  stone: new THREE.MeshStandardMaterial({ color: '#6f675c', roughness: 0.9 }),
+  stoneDk: new THREE.MeshStandardMaterial({ color: '#4d4740', roughness: 0.95 }),
+  wood: new THREE.MeshStandardMaterial({ color: '#6b4325', roughness: 0.7 }),
+  gold: new THREE.MeshStandardMaterial({ color: '#e0b04a', metalness: 0.8, roughness: 0.3 }),
+};
+const carpetMats = new Map<string, THREE.MeshStandardMaterial>();
+const carpet = (c: string) => {
+  let m = carpetMats.get(c);
+  if (!m) carpetMats.set(c, (m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 })));
+  return m;
+};
+
+/**
+ * A raised command platform: a stone plinth with a plank deck, a carpet in the team colour,
+ * gold-capped corner posts and a front step toward the board.
+ */
+function Platform({ player }: { player: Player }) {
+  const shadow = !LOW_QUALITY;
+  const posts: [number, number][] = [
+    [-0.66, -0.66],
+    [0.66, -0.66],
+    [-0.66, 0.66],
+    [0.66, 0.66],
+  ];
+  return (
+    <group>
+      <mesh material={PLAT_MAT.stoneDk} position-y={0.06} receiveShadow={shadow} castShadow={shadow}>
+        <boxGeometry args={[1.7, 0.12, 1.7]} />
+      </mesh>
+      <mesh material={PLAT_MAT.stone} position-y={0.2} receiveShadow={shadow} castShadow={shadow}>
+        <boxGeometry args={[1.54, 0.2, 1.54]} />
+      </mesh>
+      <mesh material={PLAT_MAT.wood} position-y={PLAT_H - 0.03} receiveShadow={shadow} castShadow={shadow}>
+        <boxGeometry args={[1.46, 0.06, 1.46]} />
+      </mesh>
+      <mesh material={PLAT_MAT.gold} position-y={PLAT_H - 0.035}>
+        <boxGeometry args={[1.5, 0.03, 1.5]} />
+      </mesh>
+      <mesh material={carpet(TEAM_COLOR[player])} position-y={PLAT_H + 0.004} receiveShadow={shadow}>
+        <boxGeometry args={[1.12, 0.008, 1.12]} />
+      </mesh>
+      {/* front step, toward the board */}
+      <mesh material={PLAT_MAT.stone} position={[0, 0.09, 0.96]} receiveShadow={shadow} castShadow={shadow}>
+        <boxGeometry args={[0.7, 0.18, 0.3]} />
+      </mesh>
+      {posts.map(([px, pz]) => (
+        <group key={`${px},${pz}`} position={[px, PLAT_H, pz]}>
+          <mesh material={PLAT_MAT.wood} position-y={0.16} castShadow={shadow}>
+            <boxGeometry args={[0.09, 0.32, 0.09]} />
+          </mesh>
+          <mesh material={PLAT_MAT.gold} position-y={0.35}>
+            <sphereGeometry args={[0.06, 10, 8]} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
 }
 
 export function Commanders() {

@@ -1,4 +1,5 @@
 import { useMemo, useReducer, useRef } from 'react';
+import { useThree } from '@react-three/fiber';
 import { Rank, type LastMove, type RoomView } from '@gog/shared';
 import { squareToWorld, useGame } from '../store.ts';
 import {
@@ -148,19 +149,27 @@ function startMoveEvents(lm: LastMove, prev: RoomView): PieceItem[] {
 }
 
 /**
- * Pieces each player has taken stand in rows beside the board, on the taker's left: player 0's
- * on the -x side (left as player 0 sees it), player 1's on the +x side. Nearest the taker first.
+ * Captured pieces stand in a small grid just outside the bottom-right corner of the board as
+ * the viewer sees it: first the opponent pieces you took (nearest you), then your own lost
+ * pieces behind them. Positions are in the viewer's frame; player 1 looks from the other side.
  */
-const TROPHY_ROWS = 11;
-function trophies(log: RoomView['log']): PieceItem[] {
+const TROPHY_COLS = 3;
+const TROPHY_GAP = 0.56;
+const TROPHY_SIZE = 0.7;
+function trophies(log: RoomView['log'], viewer: 0 | 1, tall: boolean): PieceItem[] {
   const items: PieceItem[] = [];
-  capturedBy(log).forEach((ranks, taker) => {
-    const side = taker === 0 ? -1 : 1;
+  const taken = capturedBy(log);
+  let row0 = 0;
+  for (const taker of [viewer, (1 - viewer) as 0 | 1]) {
+    const ranks = taken[taker];
     ranks.forEach((rank, i) => {
-      const col = Math.floor(i / TROPHY_ROWS);
-      const row = i % TROPHY_ROWS;
-      const wx = side * (5.3 + col * 0.72);
-      const wz = (taker === 0 ? 1 : -1) * (3.1 - row * 0.7);
+      const col = i % TROPHY_COLS;
+      const row = row0 + Math.floor(i / TROPHY_COLS);
+      // Tall screens: rows below the board's near-right instead, growing toward the viewer.
+      const vx = tall ? 1.6 + (i % 5) * TROPHY_GAP : 5.2 + col * TROPHY_GAP;
+      const vz = tall ? 4.9 + (row0 + Math.floor(i / 5)) * TROPHY_GAP : 4.1 - row * TROPHY_GAP;
+      const wx = viewer === 0 ? vx : -vx;
+      const wz = viewer === 0 ? vz : -vz;
       items.push({
         key: `trophy-${taker}-${i}`,
         owner: (1 - taker) as 0 | 1,
@@ -169,9 +178,11 @@ function trophies(log: RoomView['log']): PieceItem[] {
         x: wx + 4,
         y: 3.5 - wz,
         interactive: false,
+        size: TROPHY_SIZE,
       });
     });
-  });
+    if (ranks.length) row0 += Math.ceil(ranks.length / (tall ? 5 : TROPHY_COLS)) + 0.6;
+  }
   return items;
 }
 
@@ -181,6 +192,7 @@ export function Pieces() {
   const setupSubmitted = useGame((s) => s.setupSubmitted);
   const selectedId = useGame((s) => s.selectedId);
   const selectedSquare = useGame((s) => s.selectedSquare);
+  const tall = useThree((s) => s.size.width < s.size.height);
   const [, rerender] = useReducer((n: number) => n + 1, 0);
 
   // Own bookkeeping of the last view seen, so animations work regardless of store timing.
@@ -251,10 +263,10 @@ export function Pieces() {
     const ids = new Set(live.map((p) => p.key));
     // While the last fight is still playing, its casualties aren't in the trophy rows yet.
     const log = seen.current.ghosts.length ? view.log.slice(0, -1) : view.log;
-    return [...live, ...seen.current.ghosts.filter((g) => !ids.has(g.key)), ...trophies(log)];
+    return [...live, ...seen.current.ghosts.filter((g) => !ids.has(g.key)), ...trophies(log, view.you, tall)];
     // seen.current.ghosts changes are signalled via `rerender`, which the deps can't see.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, setup, setupSubmitted, seen.current.ghosts]);
+  }, [view, setup, setupSubmitted, seen.current.ghosts, tall]);
 
   return (
     <group>

@@ -134,6 +134,10 @@ def build(key, out_dir, do_render):
     )
 
     PARTS, LOOSE = [], []
+    # Hand props go into their own skinned meshes ("PropR", "PropL") so the game can hide the
+    # right-hand prop while the commander draws the pistol (another mesh, "Pistol").
+    GROUP = {"name": None}
+    GROUPS = {}
     # Hand props are modelled where they sit in the held pose (arms raised HOLD_DEG forward). While
     # this is set, objects on an arm bone are turned back into the rest pose about the shoulder.
     HOLD_DEG = 28.0
@@ -160,7 +164,10 @@ def build(key, out_dir, do_render):
             LOOSE.append(o)
         else:
             o["bone"] = bone
-            PARTS.append(o)
+            if GROUP["name"]:
+                GROUPS.setdefault(GROUP["name"], []).append(o)
+            else:
+                PARTS.append(o)
         return o
 
     def box(bone, m, size, loc, rot=(0, 0, 0), bevel=0.0):
@@ -447,6 +454,7 @@ def build(key, out_dir, do_render):
 
     for side, prop in (("arm.R", cfg.get("right")), ("arm.L", cfg.get("left"))):
         hand = rh if side == "arm.R" else lh
+        GROUP["name"] = "PropR" if side == "arm.R" else "PropL"
         if prop == "baton":
             baton(side, hand)
         elif prop == "map":
@@ -476,7 +484,21 @@ def build(key, out_dir, do_render):
             ball(side, "gold", topp + V((0, 0, 0.04)), 0.045)
             p = box(side, "map", (0.4, 0.014, 0.3), (topp.x - 0.21, topp.y, topp.z - 0.19), rot=(0, D(-6), 0))
             uv_project_front(p, -1)
+    GROUP["name"] = None
     POSED["on"] = False
+
+    # Service pistol in the right hand, modelled in the rest pose (arm hanging): barrel along the
+    # arm (-Z), grip toward the back (+Y). Raised straight forward in the Shoot clip, the barrel
+    # points ahead and the grip down. Hidden in game except while shooting.
+    GROUP["name"] = "Pistol"
+    ph = V((-ARM_X, 0.0, hand_z - 0.02))
+    box("arm.R", "black", (0.05, 0.12, 0.06), ph + V((0, 0.03, 0.0)), bevel=0.006)
+    box("arm.R", "black", (0.056, 0.07, 0.27), ph + V((0, -0.06, -0.09)), bevel=0.006)
+    box("arm.R", "silver", (0.058, 0.03, 0.2), ph + V((0, -0.08, -0.1)))
+    rod("arm.R", "black", ph + V((0, -0.06, -0.22)), ph + V((0, -0.06, -0.25)), 0.016)
+    box("arm.R", "black", (0.012, 0.05, 0.06), ph + V((0, -0.005, -0.06)))
+    GROUP["name"] = None
+    MUZZLE = ph + V((0, -0.06, -0.26))
     if cfg.get("sword"):
         # saber on the left hip: black scabbard with gold fittings, gold hilt with a knuckle guard
         hip = V((0.34, -0.2, LEG_TOP + 0.1))
@@ -522,18 +544,32 @@ def build(key, out_dir, do_render):
             eb.parent = ad.edit_bones[p]; eb.use_connect = False
     bpy.ops.object.mode_set(mode="OBJECT")
 
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in PARTS:
-        o.vertex_groups.new(name=o["bone"]).add(list(range(len(o.data.vertices))), 1.0, "REPLACE")
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = PARTS[0]
-    bpy.ops.object.join()
-    body = bpy.context.object
-    body.name = body.data.name = cfg["title"]
-    for k in list(body.keys()):
-        del body[k]
-    body.parent = rig
-    body.modifiers.new("Armature", "ARMATURE").object = rig
+    def skin_join(objs, name):
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in objs:
+            o.vertex_groups.new(name=o["bone"]).add(list(range(len(o.data.vertices))), 1.0, "REPLACE")
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = objs[0]
+        bpy.ops.object.join()
+        j = bpy.context.object
+        j.name = j.data.name = name
+        for k in list(j.keys()):
+            del j[k]
+        j.parent = rig
+        j.modifiers.new("Armature", "ARMATURE").object = rig
+        return j
+
+    body = skin_join(PARTS, cfg["title"])
+    for gname, objs in GROUPS.items():
+        skin_join(objs, gname)
+    # Where the pistol's shots leave the barrel, riding the right arm.
+    muz = bpy.data.objects.new("Muzzle", None); bpy.context.collection.objects.link(muz)
+    muz.location = MUZZLE
+    bpy.context.view_layer.update()
+    mw = muz.matrix_world.copy()
+    muz.parent = rig; muz.parent_type = "BONE"; muz.parent_bone = "arm.R"
+    bpy.context.view_layer.update()
+    muz.matrix_world = mw
 
     bpy.ops.object.select_all(action="DESELECT")
     for o in LOOSE:
@@ -607,6 +643,31 @@ def build(key, out_dir, do_render):
                             (30, cheer(0.06)), (40, hold)])
     slump = merge(hold, {"head": (28, 0, 0), "torso": (10, 0, 0), "arm.R": (0, 0, -4), "arm.L": (0, 0, 4)})
     make_action("Defeat", [(1, hold), (12, slump), (40, merge(slump, {"head": (32, 0, 8)})), (60, slump)])
+
+    # Shoot: draw, aim straight ahead, two shots (frames 10 and 19, recoil), lower.
+    aim = merge(hold, {"arm.R": (-90, 0, 0), "torso": (0, 0, -6), "head": (-4, 0, 4)})
+    kick = merge(aim, {"arm.R": (-104, 0, 0), "torso": {"rot": (-3, 0, -6), "loc": (0, 0, 0.02)}})
+    make_action("Shoot", [(1, hold), (7, aim), (9, aim), (10, kick), (13, aim), (18, aim), (19, kick), (22, aim),
+                          (32, aim), (40, hold)])
+    # Hit: knocked back by a shot, staggers, recovers.
+    hurt = merge(hold, {"torso": {"rot": (-16, 0, 5), "loc": (0, 0, 0.03)}, "head": (-22, 0, -6),
+                        "arm.R": (-50, 0, -22), "arm.L": (-50, 0, 22)})
+    make_action("Hit", [(1, hold), (4, hurt), (9, merge(hurt, {"torso": (-10, 0, -4)})),
+                        (18, merge(hold, {"torso": (6, 0, 0), "head": (10, 0, 0)})), (30, hold)])
+    # Idle fidgets the game picks at random.
+    make_action("Look", [(1, hold), (10, merge(hold, {"head": (0, 0, 38), "torso": (0, 0, 8)})),
+                         (30, merge(hold, {"head": (0, 0, 38), "torso": (0, 0, 8)})),
+                         (42, merge(hold, {"head": (0, 0, -36), "torso": (0, 0, -8)})),
+                         (62, merge(hold, {"head": (0, 0, -36), "torso": (0, 0, -8)})), (74, hold)])
+    POINT = aim_euler("arm.R", (-0.9, -1.6, SH + 0.15))
+    make_action("Point", [(1, hold), (8, merge(hold, {"arm.R": POINT, "head": (-6, 0, -10), "torso": (0, 0, -6)})),
+                          (14, merge(hold, {"arm.R": POINT, "head": (-6, 0, -10), "torso": (-2, 0, -6)})),
+                          (30, merge(hold, {"arm.R": POINT, "head": (-6, 0, -10), "torso": (0, 0, -6)})), (40, hold)])
+    make_action("Nod", [(1, hold), (6, merge(hold, {"head": (16, 0, 0)})), (11, merge(hold, {"head": (-4, 0, 0)})),
+                        (16, merge(hold, {"head": (14, 0, 0)})), (22, hold)])
+    sway = lambda z: merge(hold, {"torso": {"rot": (0, -5 * z, 0), "loc": (0.04 * z, 0, 0)}, "leg.L": (0, 4 * z, 0),
+                                  "leg.R": (0, 4 * z, 0), "head": (0, 4 * z, 0)})
+    make_action("Shift", [(1, hold), (12, sway(1)), (26, sway(1)), (40, sway(-1)), (54, sway(-1)), (66, hold)])
 
     # ------------------------------------------------------------ export
     os.makedirs(out_dir, exist_ok=True)

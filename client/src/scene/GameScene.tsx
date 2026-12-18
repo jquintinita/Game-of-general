@@ -141,7 +141,9 @@ function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
   // Landmark themes pull the camera back and lower, aimed past the board, so the landmark
   // on the far side shows above it. Portrait screens stay steeper so the board stays large.
   const portrait = aspect < 1;
-  const dist = themed && !portrait ? fit * 1.38 : fit;
+  // In a game the classic board backs off a little so the commanders and captured pieces
+  // beside the board stay in view.
+  const dist = portrait ? fit : themed ? fit * 1.38 : side !== null ? fit * 1.2 : fit;
   const elev = ((portrait ? (themed ? 54 : 62) : themed ? 25 : 47) * Math.PI) / 180;
   const sign = side === 1 ? -1 : 1;
   if (themed && side !== null) aim.current.set(0, portrait ? 0.2 : 1.6, -sign * (portrait ? 0.8 : 3.2));
