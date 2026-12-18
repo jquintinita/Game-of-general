@@ -1,5 +1,4 @@
-import type { ApiRequest, ApiResponse, Player } from '@gog/shared';
-import * as R from './roomLogic.ts';
+import { Room as R, type ApiRequest, type ApiResponse, type Player } from '@gog/shared';
 import type { Store } from './store.ts';
 
 /** Rooms expire two hours after their last change. */

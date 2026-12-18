@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import {
   MOVE_SECONDS,
   ONLINE_SECONDS,
@@ -20,7 +19,7 @@ import {
   type RoomPhase,
   type RoomView,
   type Square,
-} from '@gog/shared';
+} from './index.ts';
 
 /**
  * A room is plain JSON so it can live in Redis between requests. Every function here
@@ -54,12 +53,17 @@ export type Seen = [number, number];
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+/** Cryptographic random bytes in Node and browsers. */
+function randomBytes(n: number): Uint8Array {
+  return globalThis.crypto.getRandomValues(new Uint8Array(n));
+}
+
 export function newCode(): string {
   return Array.from(randomBytes(6), (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('');
 }
 
 export function newToken(): string {
-  return randomBytes(16).toString('hex');
+  return Array.from(randomBytes(16), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 export function cleanName(name: unknown): string {

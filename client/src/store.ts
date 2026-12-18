@@ -1,7 +1,15 @@
 import { create } from 'zustand';
 import {
   randomPlacement,
+  Room,
+  aiPlacement,
+  chooseMove,
+  newMemory,
+  observe,
+  viewFor,
+  type AiMemory,
   type ApiRequest,
+  type RoomData,
   type ApiResponse,
   type Placement,
   type RoomView,
@@ -37,6 +45,8 @@ export interface GameStore {
 
   setName(name: string): void;
   quickMatch(): void;
+  /** Starts a game against the computer, played entirely in this browser. */
+  playComputer(): void;
   cancelQueue(): void;
   createRoom(): void;
   joinRoom(code: string): void;
@@ -64,6 +74,10 @@ type Session = { code: string; token: string };
 type SessionAction = Extract<ApiRequest, { token: string }>['action'];
 
 let noticeId = 0;
+/** A game against the computer. It never touches the server. */
+let local: { room: RoomData; memory: AiMemory } | null = null;
+const HUMAN = 0;
+const CPU = 1;
 let session: Session | null = loadSession();
 
 function saveSession(s: Session) {
@@ -141,15 +155,94 @@ export const useGame = create<GameStore>((set, get) => {
     }
   };
 
+  const showLocal = () => {
+    if (!local) return;
+    const now = Date.now();
+    local.room.deadline = null; // no clocks against the computer
+    local.room.version += 1;
+    applyView(Room.roomView(local.room, HUMAN, now, [now, now]));
+  };
+
+  const cpuRanks = (room: RoomData) =>
+    new Map(room.game?.pieces.filter((p) => p.owner === CPU).map((p) => [p.id, p.rank]) ?? []);
+
+  /** Lets the computer move after a short pause, so the human sees each move land. */
+  const scheduleCpu = () => {
+    const game = local?.room.game;
+    if (!local || local.room.phase !== 'playing' || game?.turn !== CPU) return;
+    const current = local;
+    setTimeout(
+      () => {
+        if (local !== current || current.room.phase !== 'playing' || current.room.game?.turn !== CPU) return;
+        const room = current.room;
+        const before = cpuRanks(room);
+        const choice = chooseMove(viewFor(room.game!, CPU), CPU, current.memory);
+        if (!choice || Room.move(room, CPU, choice.pieceId, choice.to, Date.now())) {
+          Room.resignGame(room, CPU); // no legal move left
+        } else if (room.lastMove) observe(current.memory, CPU, room.lastMove, before);
+        showLocal();
+      },
+      900 + Math.random() * 700,
+    );
+  };
+
+  const cpuSetup = () => {
+    if (local && local.room.phase === 'setup') Room.submitSetup(local.room, CPU, aiPlacement(CPU), Date.now());
+  };
+
+  const localAct = (action: SessionAction, extra: Record<string, any>): boolean => {
+    if (!local) return false;
+    const room = local.room;
+    const now = Date.now();
+    let error: string | null = null;
+    switch (action) {
+      case 'submitSetup':
+        error = Room.submitSetup(room, HUMAN, extra.placement, now);
+        break;
+      case 'move': {
+        const before = cpuRanks(room);
+        error = Room.move(room, HUMAN, extra.pieceId, extra.to, now);
+        if (!error && room.lastMove) observe(local.memory, CPU, room.lastMove, before);
+        break;
+      }
+      case 'resign':
+        error = Room.resignGame(room, HUMAN);
+        break;
+      case 'offerDraw':
+        get().notify('The computer declines the draw');
+        return true;
+      case 'rematch':
+        Room.requestRematch(room, HUMAN, now);
+        error = Room.requestRematch(room, CPU, now);
+        local.memory = newMemory();
+        cpuSetup();
+        break;
+      case 'leave':
+        local = null;
+        set({ view: null, prevView: null });
+        return true;
+      default:
+        return true;
+    }
+    if (error) {
+      fail(error);
+      return false;
+    }
+    showLocal();
+    scheduleCpu();
+    return true;
+  };
+
   /** Runs an action for the current seat. */
   const act = (action: SessionAction, extra: object = {}) => {
+    if (local) return Promise.resolve(localAct(action, extra as Record<string, any>));
     if (!session) return Promise.resolve(false);
     return request({ action, ...session, ...extra } as ApiRequest);
   };
 
   // Polling loop: the server pushes nothing, so each client asks about once a second.
   const pollOnce = async () => {
-    if (!session) return;
+    if (!session || local) return;
     const since = get().view?.code === session.code ? get().view?.version : undefined;
     try {
       const res = await post({ action: 'poll', ...session, since });
@@ -195,6 +288,18 @@ export const useGame = create<GameStore>((set, get) => {
       set({ name });
     },
 
+    playComputer() {
+      if (session) void act('leave');
+      clearSession();
+      const now = Date.now();
+      const room = Room.newRoom('VS-CPU', false);
+      Room.join(room, get().name, now);
+      Room.join(room, 'Computer', now);
+      local = { room, memory: newMemory() };
+      set({ view: null, prevView: null, queued: false });
+      cpuSetup();
+      showLocal();
+    },
     quickMatch() {
       void request({ action: 'quickMatch', name: get().name });
     },
@@ -211,6 +316,7 @@ export const useGame = create<GameStore>((set, get) => {
     },
     leave() {
       void act('leave');
+      local = null;
       clearSession();
       set({ view: null, prevView: null, queued: false, selectedId: null, selectedSquare: null });
     },

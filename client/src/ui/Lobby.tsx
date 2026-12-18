@@ -34,6 +34,7 @@ export function Lobby({ onRules }: { onRules: () => void }) {
   const quickMatch = useGame((s) => s.quickMatch);
   const cancelQueue = useGame((s) => s.cancelQueue);
   const createRoom = useGame((s) => s.createRoom);
+  const playComputer = useGame((s) => s.playComputer);
   const joinRoom = useGame((s) => s.joinRoom);
 
   const [invite] = useState(readInviteCode);
@@ -111,6 +112,9 @@ export function Lobby({ onRules }: { onRules: () => void }) {
             </button>
             <button className="btn" onClick={createRoom} disabled={!connected}>
               Create private room
+            </button>
+            <button className="btn" onClick={playComputer}>
+              Play vs computer
             </button>
             {joinOpen ? (
               <form className="join-form" onSubmit={submitJoin}>
