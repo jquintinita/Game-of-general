@@ -220,7 +220,7 @@ function Pennant({ position, color }: { position: [number, number, number]; colo
 }
 
 /** Static diorama: frame, base slab, divider, table, a few props. */
-function Diorama() {
+function Diorama({ themed }: { themed: boolean }) {
   const wood = woodTexture();
   const halfW = COLS / 2;
   const halfD = ROWS / 2;
@@ -262,7 +262,9 @@ function Diorama() {
         <boxGeometry args={[COLS, 0.006, 0.05]} />
         <meshStandardMaterial color="#e8d9a0" emissive="#6a5520" emissiveIntensity={0.6} roughness={0.5} />
       </mesh>
-      {/* Tabletop. */}
+      {/* Tabletop and props: only on the classic table; landmark themes bring their own ground. */}
+      {!themed && (
+        <>
       <mesh rotation-x={-Math.PI / 2} position={[0, -FRAME_H + 0.06, 0]} receiveShadow raycast={() => null}>
         <circleGeometry args={[40, 48]} />
         <meshStandardMaterial color="#3a2a1e" roughness={0.92} />
@@ -281,16 +283,18 @@ function Diorama() {
       ))}
       <Pennant position={[-halfW - FRAME_W - 0.5, -FRAME_H + 0.06, halfD - 0.2]} color={TEAM_COLOR[0]} />
       <Pennant position={[halfW + FRAME_W + 0.5, -FRAME_H + 0.06, -halfD + 0.2]} color={TEAM_COLOR[1]} />
+        </>
+      )}
     </group>
   );
 }
 
-export function Board() {
+export function Board({ themed = false }: { themed?: boolean }) {
   return (
     <group>
       <Squares />
       <Markers />
-      <Diorama />
+      <Diorama themed={themed} />
     </group>
   );
 }

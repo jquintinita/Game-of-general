@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
@@ -10,14 +10,14 @@ import { Pieces } from './Pieces.tsx';
 import { Particles } from './Particles.tsx';
 import { LOW_QUALITY } from './quality.ts';
 import { useViewMode } from './viewMode.ts';
+import { loadTheme, type LoadedTheme, type ThemeId } from './themes.ts';
 
 const SKY_TOP = '#141a26';
 const SKY_HORIZON = '#7a5a3e';
 const FOG = '#2a2522';
-const ORIGIN = new THREE.Vector3();
 
 /** Procedural gradient dome (no network assets). */
-function Sky() {
+function Sky({ top, horizon, bottom }: { top: string; horizon: string; bottom: string }) {
   const material = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -50,6 +50,11 @@ function Sky() {
       }),
     [],
   );
+  useEffect(() => {
+    material.uniforms.top.value.set(top);
+    material.uniforms.horizon.value.set(horizon);
+    material.uniforms.bottom.value.set(bottom);
+  }, [material, top, horizon, bottom]);
   useFrame(() => {
     material.uniforms.dim.value = 0.6 + 0.4 * anim.light;
   });
@@ -61,21 +66,21 @@ function Sky() {
 }
 
 /** Warm key light with soft shadows, cool rim, hemisphere fill. Intensities follow the mood. */
-function Lights() {
+function Lights({ sun, daylight }: { sun: string; daylight: boolean }) {
   const key = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
   useFrame((_, dt) => {
     anim.light += (anim.mood - anim.light) * Math.min(1, dt * 2);
     if (key.current) key.current.intensity = 2.4 * anim.light;
-    if (hemi.current) hemi.current.intensity = 0.75 * anim.light;
+    if (hemi.current) hemi.current.intensity = (daylight ? 1.05 : 0.75) * anim.light;
   });
   return (
     <>
-      <hemisphereLight ref={hemi} args={['#d6dcff', '#4a3826', 0.75]} />
+      <hemisphereLight ref={hemi} args={[daylight ? '#e4f2ff' : '#d6dcff', daylight ? '#5a5a3a' : '#4a3826', 0.75]} />
       <ambientLight intensity={0.12} />
       <directionalLight
         ref={key}
-        color="#ffd9a8"
+        color={sun}
         position={[8, 11, 2]}
         intensity={2.4}
         castShadow={!LOW_QUALITY}
@@ -100,7 +105,7 @@ function Lights() {
  * In a game the view is fixed unless the player turns on free view, and it glides back when they
  * turn it off.
  */
-function CameraRig({ side }: { side: Player | null }) {
+function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update(): void } | null;
   const size = useThree((s) => s.size);
@@ -108,15 +113,22 @@ function CameraRig({ side }: { side: Player | null }) {
   const freeCam = useViewMode((s) => s.freeCam);
   const fixed = side !== null && !freeCam;
   const home = useRef(new THREE.Vector3());
+  const aim = useRef(new THREE.Vector3());
   const returning = useRef(false);
 
   // Fit the 9-wide board (about 10.6 units with frame) into the horizontal field of view.
   // Portrait screens get a steeper, more top-down view so the board fills the tall screen.
   const vfov = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 180;
   const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
-  const dist = Math.max(11.5, 5.6 / Math.tan(hfov / 2));
-  const elev = ((aspect < 1 ? 62 : 47) * Math.PI) / 180;
+  const fit = Math.max(11.5, 5.6 / Math.tan(hfov / 2));
+  // Landmark themes pull the camera back and lower, aimed past the board, so the landmark
+  // on the far side shows above it. Portrait screens stay steeper so the board stays large.
+  const portrait = aspect < 1;
+  const dist = themed && !portrait ? fit * 1.38 : fit;
+  const elev = ((portrait ? (themed ? 54 : 62) : themed ? 25 : 47) * Math.PI) / 180;
   const sign = side === 1 ? -1 : 1;
+  if (themed && side !== null) aim.current.set(0, portrait ? 0.2 : 1.6, -sign * (portrait ? 0.8 : 3.2));
+  else aim.current.set(0, 0, 0);
   if (side === null) home.current.set(dist * 0.55, dist * 0.62, dist * 0.55);
   else home.current.set(0, Math.sin(elev) * dist, sign * Math.cos(elev) * dist);
 
@@ -124,9 +136,9 @@ function CameraRig({ side }: { side: Player | null }) {
     // Snap on side change (new game) and when the controls are ready; each game starts fixed.
     useViewMode.setState({ freeCam: false });
     camera.position.copy(home.current);
-    camera.lookAt(0, 0, 0);
+    camera.lookAt(aim.current);
     if (controls) {
-      controls.target.set(0, 0, 0);
+      controls.target.copy(aim.current);
       controls.update();
     }
     returning.current = false;
@@ -135,20 +147,20 @@ function CameraRig({ side }: { side: Player | null }) {
   useEffect(() => {
     // Leaving free view, or resizing while fixed: glide back to the fixed view.
     if (fixed) returning.current = true;
-  }, [fixed, dist, elev]);
+  }, [fixed, dist, elev, themed]);
 
   useFrame((_, dt) => {
     if (!returning.current) return;
     const k = 1 - Math.exp(-dt * 6);
     camera.position.lerp(home.current, k);
     if (controls) {
-      controls.target.lerp(ORIGIN, k);
+      controls.target.lerp(aim.current, k);
       camera.lookAt(controls.target);
-    } else camera.lookAt(0, 0, 0);
+    } else camera.lookAt(aim.current);
     if (camera.position.distanceToSquared(home.current) < 1e-4) {
       camera.position.copy(home.current);
-      if (controls) controls.target.set(0, 0, 0);
-      camera.lookAt(0, 0, 0);
+      if (controls) controls.target.copy(aim.current);
+      camera.lookAt(aim.current);
       returning.current = false;
     }
   });
@@ -191,11 +203,34 @@ function Shaker({ children }: { children: ReactNode }) {
   return <group ref={ref}>{children}</group>;
 }
 
+/** Landmark scenery loader. The landmark is modelled at +Z, so it is turned to sit on the far side. */
+function useThemeScenery(): LoadedTheme | null {
+  const theme = useViewMode((s) => s.theme);
+  const [loaded, setLoaded] = useState<{ id: ThemeId; theme: LoadedTheme } | null>(null);
+  useEffect(() => {
+    if (theme === 'classic') return;
+    let alive = true;
+    loadTheme(theme)
+      .then((t) => alive && setLoaded({ id: theme, theme: t }))
+      .catch((err) => {
+        console.warn('board theme failed to load', err);
+        useGame.getState().notify('Could not load that board theme.', 'error');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [theme]);
+  return theme !== 'classic' && loaded?.id === theme ? loaded.theme : null;
+}
+
 function World() {
   const side = useGame((s) => s.view?.you ?? null);
   const phase = useGame((s) => s.view?.phase ?? null);
   const won = useGame((s) => !!s.view && s.view.phase === 'finished' && s.view.winner === s.view.you);
   const finished = phase === 'finished';
+  const scenery = useThemeScenery();
+  const look = scenery?.look;
+  const fog = look?.fog ?? FOG;
 
   useEffect(() => {
     anim.mood = finished ? (won ? 1.12 : 0.55) : 1;
@@ -203,10 +238,10 @@ function World() {
 
   return (
     <>
-      <color attach="background" args={[FOG]} />
-      <fog attach="fog" args={[FOG, 24, 60]} />
-      <Sky />
-      <Lights />
+      <color attach="background" args={[fog]} key={`bg${fog}`} />
+      <fog attach="fog" args={look ? [fog, 34, 140] : [FOG, 24, 60]} key={`fog${fog}`} />
+      <Sky top={look?.sky ?? SKY_TOP} horizon={look?.fog ?? SKY_HORIZON} bottom={fog} />
+      <Lights sun={look?.sun ?? '#ffd9a8'} daylight={!!look} />
       {!LOW_QUALITY && (
         // Procedural studio reflections; Lightformers render locally, nothing is fetched.
         <Environment resolution={64} frames={1} environmentIntensity={0.35}>
@@ -215,9 +250,10 @@ function World() {
           <Lightformer form="ring" intensity={1.5} color="#ffb070" position={[6, 4, -2]} scale={3} />
         </Environment>
       )}
-      <CameraRig side={side} />
+      <CameraRig side={side} themed={!!look} />
+      {scenery && <primitive object={scenery.scene} rotation-y={side === 1 ? 0 : Math.PI} />}
       <Shaker>
-        <Board />
+        <Board themed={!!look?.hideTable} />
         <Pieces />
         <Particles celebrate={won} />
       </Shaker>
