@@ -28,6 +28,10 @@ export interface ThemeLook {
   fog: string;
   sun: string;
   hideTable: boolean;
+  /** Optional: scales the sky fill light (1 = default); lower gives more contrast from the sun. */
+  fill?: number;
+  /** Optional: colour of the sky fill light. */
+  skyLight?: string;
 }
 
 export interface LoadedTheme {

@@ -790,7 +790,7 @@ def arch_opening(x, y, z, w, h, a=0.0, depth=0.06, color=(0.07, 0.06, 0.05)):
     B.box((w, depth, h - w / 2), at(x, y, a, 0, 0, z + (h - w / 2) / 2), color, rot=(0, 0, a), jitter=0)
     B.cone(w / 2, w / 2, depth, at(x, y, a, 0, 0, z + h - w / 2), color, segs=10, rot=(D(90), 0, a), jitter=0)
 
-def manila_cathedral(cx, cy):
+def manila_cathedral(cx, cy, tower=1):
     """Romanesque-revival facade with three portals, statues in niches, rose window, pediment and
     cross; copper-green dome on an octagonal drum; separate four-stage bell tower on the right."""
     cream, cream_dk, trim, copper = CREAM, (0.68, 0.62, 0.5), (0.88, 0.84, 0.72), (0.34, 0.52, 0.44)
@@ -846,7 +846,7 @@ def manila_cathedral(cx, cy):
     B.cone(0.42, 0.42, 0.8, (dx_, dy_, G + 9.4), cream, segs=8)
     B.cone(0.48, 0.05, 0.5, (dx_, dy_, G + 10.05), copper, segs=8)
     B.box((0.08, 0.08, 0.6), (dx_, dy_, G + 10.55), (0.85, 0.72, 0.3), kind="gloss")
-    tx, ty = cx + 7.6, cy + 4.0
+    tx, ty = cx + 7.6 * tower, cy + 4.0
     for (z, w, h) in ((0, 2.6, 3.0), (3.0, 2.3, 2.0), (5.0, 2.0, 1.8), (6.8, 1.7, 1.4)):
         B.box((w, w, h), (tx, ty, G + z + h / 2), cream if z in (0, 5.0) else cream_dk, jitter=0.02)
         B.box((w + 0.25, w + 0.25, 0.18), (tx, ty, G + z + h), trim)
@@ -932,93 +932,268 @@ def garita(x, y):
     B.cone(0.75, 0.1, 0.7, (x, y, G + 5.35), (0.45, 0.38, 0.3), segs=8)
     B.box((0.25, 0.05, 0.5), (x, y + 0.6, G + 4.4), (0.05, 0.05, 0.05))
 
-def theme_intramuros():
-    r = random.Random(14)
-    def gcol(x, y):
-        if abs(x) < 15 and -14 < y < 9:
-            return (0.55, 0.53, 0.5)
-        return (0.45, 0.43, 0.4)
-    ground(gcol, var=0.05, extent=90)
-    for i in range(int(44 / 1.5)):  # plaza paving stones
-        for j in range(int(30 / 1.5)):
-            x0, y0 = -22 + i * 1.5, -18 + j * 1.5
-            B.quad([(x0, y0, G + 0.004), (x0 + 1.5, y0, G + 0.004), (x0 + 1.5, y0 + 1.5, G + 0.004), (x0, y0 + 1.5, G + 0.004)],
-                   jit((0.62, 0.57, 0.5), 0.07, r))
-    for sx in (-1, 1):  # Plaza de Roma garden beds
-        for sy in (-1, 1):
-            gx, gy = sx * 10.2, -3 + sy * 5.0
-            B.box((5.4, 7.0, 0.22), (gx, gy, G + 0.11), (0.62, 0.6, 0.55))
-            B.box((5.0, 6.6, 0.26), (gx, gy, G + 0.13), (0.26, 0.48, 0.16))
-            bush(gx - sx * 1.6, gy, 0.9, flowers=(0.9, 0.25, 0.5), r=r)
-            bush(gx + sx * 1.2, gy + 2, 0.8, flowers=(0.95, 0.6, 0.15), r=r)
-    MX, MY = -6.0, -11.5  # Carlos IV monument
-    B.box((2.4, 2.4, 0.6), (MX, MY, G + 0.3), (0.7, 0.68, 0.64))
-    B.box((1.4, 1.4, 1.8), (MX, MY, G + 1.5), (0.75, 0.72, 0.66))
-    B.box((1.7, 1.7, 0.2), (MX, MY, G + 2.5), (0.7, 0.68, 0.64))
-    B.box((0.5, 0.4, 1.1), (MX, MY, G + 3.15), (0.32, 0.36, 0.33), kind="gloss")
-    B.box((0.3, 0.3, 0.3), (MX, MY, G + 3.85), (0.32, 0.36, 0.33), kind="gloss")
-    B.box((0.12, 0.12, 0.7), (MX + 0.3, MY + 0.1, G + 3.4), (0.32, 0.36, 0.33), rot=(0, D(-30), 0), kind="gloss")
-    for (x, y) in ((-8, -8), (8, -8), (-8, 4), (8, 4), (-13, -13), (13, -13), (0, -14.5)):
-        gas_lamp(x, y)
-    for x in (-12.6, 12.6):
-        B.box((0.6, 2.0, 0.08), (x, -1, G + 0.5), (0.35, 0.22, 0.12))
-        B.box((0.1, 2.0, 0.5), (x + 0.3 * (1 if x < 0 else -1), -1, G + 0.8), (0.35, 0.22, 0.12))
-    manila_cathedral(0.0, -24.0)
-    B.box((12, 3, 0.25), (0, -16.6, G + 0.12), (0.66, 0.64, 0.6))
-    B.box((10, 1, 0.25), (0, -17.5, G + 0.37), (0.66, 0.64, 0.6))
-    ax, ay = -17.5, -20  # Ayuntamiento
-    B.box((10, 6, 4.2), (ax, ay, G + 2.1), (0.86, 0.84, 0.78))
-    B.box((10.3, 6.3, 0.25), (ax, ay, G + 4.3), (0.75, 0.72, 0.65))
-    for k in range(-4, 5):
-        arch_opening(ax + k * 1.05, ay + 3.02, G + 0.3, 0.55, 1.4, color=(0.2, 0.18, 0.15))
-        B.box((0.55, 0.06, 0.9), (ax + k * 1.05, ay + 3.02, G + 2.9), (0.25, 0.3, 0.4))
-    B.box((2.4, 2.4, 1.6), (ax, ay + 1.5, G + 5.2), (0.86, 0.84, 0.78))
-    B.cone(1.5, 0.15, 1.0, (ax, ay + 1.5, G + 6.5), (0.45, 0.47, 0.5), segs=4, rot=(0, 0, D(45)))
-    B.cone(0.5, 0.5, 0.08, (ax, ay + 2.72, G + 5.3), (0.95, 0.95, 0.9), segs=12, rot=(D(90), 0, 0))
-    px, py = 17.5, -20  # Palacio del Gobernador
-    B.box((10, 6, 4.6), (px, py, G + 2.3), (0.92, 0.92, 0.9))
-    for k in range(-4, 5):
-        for z in (1.0, 2.6, 4.0):
-            B.box((0.6, 0.06, 0.8), (px + k * 1.05, py + 3.02, G + z), (0.3, 0.38, 0.48), kind="gloss")
-    for (x, y, a, w, wall, roof) in ((-21, -7, D(90), 4.2, (0.88, 0.82, 0.68), (0.6, 0.22, 0.14)),
-                                    (-21, -2.0, D(90), 3.6, (0.82, 0.86, 0.8), (0.55, 0.25, 0.18)),
-                                    (21, -7, D(-90), 4.0, (0.9, 0.84, 0.74), (0.62, 0.26, 0.15)),
-                                    (21, -2.4, D(-90), 3.8, (0.8, 0.85, 0.9), (0.58, 0.22, 0.16)),
-                                    (-15, -32, 0, 4.4, (0.88, 0.8, 0.66), (0.6, 0.24, 0.15)),
-                                    (15, -32, 0, 4.4, (0.85, 0.84, 0.76), (0.56, 0.23, 0.17))):
-        bahay_na_bato(x, y, a, w=w, wall=wall, roof=roof)
-        ox, oy = rot2(0, 2.4, a)
-        bush(x + ox, y + oy, 0.9, flowers=(0.92, 0.2, 0.55), r=r)
-    city_wall(-45, -40, -8, -40, r=r)
-    city_wall(8, -40, 45, -40, r=r)
-    for gx in (-24, 24):
-        garita(gx, -40)
-    fx, fy = -24.0, -36.5  # Fort Santiago gate
-    B.box((7.2, 2.4, 6.4), (fx, fy, G + 3.2), (0.56, 0.5, 0.4))
-    B.box((4.8, 2.5, 1.6), (fx, fy, G + 7.2), (0.56, 0.5, 0.4))
-    B.box((2.0, 2.5, 0.8), (fx, fy, G + 8.4), (0.56, 0.5, 0.4))
-    arch_opening(fx, fy + 1.22, G, 2.2, 3.6, color=(0.08, 0.06, 0.05))
-    B.box((2.6, 0.2, 1.6), (fx, fy + 1.25, G + 4.8), (0.62, 0.55, 0.42))
-    B.box((1.0, 0.25, 0.8), (fx, fy + 1.32, G + 4.8), (0.45, 0.38, 0.28))
-    B.box((0.25, 0.25, 0.7), (fx - 0.1, fy + 1.4, G + 5.35), (0.45, 0.38, 0.28))
-    for dx in (-3.0, -1.6, 1.6, 3.0):
-        B.box((0.4, 2.5, 6.4), (fx + dx, fy + 0.05, G + 3.2), (0.6, 0.55, 0.45))
-    B.cone(0.35, 0.35, 0.3, (fx, fy + 1.3, G + 8.6), (0.8, 0.68, 0.3), segs=10, rot=(D(90), 0, 0), kind="gloss")
-    B.box((14, 3.2, 0.06), (fx, fy + 3.2, G + 0.02), (0.3, 0.42, 0.35), kind="water")
-    B.box((2.6, 3.4, 0.3), (fx, fy + 3.2, G + 0.25), (0.5, 0.45, 0.38))
-    kalesa(11.5, -9.5, D(200))
-    kalesa(-11.0, -15.5, D(80))
-    for k in range(10):
-        x = r.uniform(-12, 12); y = r.uniform(-16, -8)
-        if in_clear(x, y, 0.5):
+STONE = (0.44, 0.37, 0.28)
+STONE_LT = (0.54, 0.46, 0.35)
+STONE_DK = (0.33, 0.28, 0.21)
+
+def cobbles(x0, y0, x1, y1, r, size=0.62, base=(0.4, 0.35, 0.28), z=0.006):
+    """Irregular cobblestone paving: rows of slightly varied stones with dark joints showing between."""
+    y = y0
+    row = 0
+    while y < y1:
+        h = size * r.uniform(0.75, 1.0)
+        x = x0 - (size * 0.5 if row % 2 else 0)
+        while x < x1:
+            w = size * r.uniform(0.8, 1.35)
+            xa, xb = max(x0, x + 0.04), min(x1, x + w - 0.04)
+            if xb > xa:
+                c = jit(mix(base, (0.54, 0.47, 0.37), r.random() * 0.7), 0.1, r)
+                B.quad([(xa, y + 0.04, G + z), (xb, y + 0.04, G + z), (xb, y + h - 0.04, G + z), (xa, y + h - 0.04, G + z)], c)
+            x += w
+        y += h
+        row += 1
+
+def parapet(x0, y0, x1, y1, h=1.05, thick=0.85, r=None, piers=3.4):
+    """Low bastion parapet of dressed stone blocks with a capstone course and square piers."""
+    r = r or rnd
+    L = math.hypot(x1 - x0, y1 - y0); a = math.atan2(y1 - y0, x1 - x0)
+    n = max(1, int(L / 0.9))
+    for k in range(n):  # coursed blocks, two rows, staggered
+        t = (k + 0.5) / n
+        x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+        for row in range(2):
+            off = (0.22 if row else -0.22) * (L / n)
+            c = jit(mix(STONE, STONE_DK, r.random() * 0.5), 0.06, r)
+            B.box((L / n * 0.98, thick, h / 2 - 0.02), at(x, y, a, off * 0.2, 0, G + h / 4 + row * h / 2), c, rot=(0, 0, a), jitter=0.03)
+    B.box((L + 0.1, thick + 0.16, 0.16), ((x0 + x1) / 2, (y0 + y1) / 2, G + h + 0.08), STONE_LT, rot=(0, 0, a))
+    m = max(1, int(L / piers))
+    for k in range(m + 1):
+        t = k / m
+        x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+        B.box((thick + 0.3, thick + 0.3, h + 0.45), (x, y, G + (h + 0.45) / 2), jit(STONE_LT, 0.04, r), rot=(0, 0, a))
+        B.box((thick + 0.45, thick + 0.45, 0.14), (x, y, G + h + 0.52), STONE_DK, rot=(0, 0, a))
+
+def lantern(x, y, z):
+    """Black iron lantern with a warm glow, on a short post."""
+    B.box((0.12, 0.12, 0.55), (x, y, z + 0.27), (0.07, 0.07, 0.07))
+    B.box((0.42, 0.42, 0.08), (x, y, z + 0.58), (0.07, 0.07, 0.07))
+    B.box((0.32, 0.32, 0.46), (x, y, z + 0.85), (1.0, 0.82, 0.5), kind="glow")
+    for dx, dy in ((-0.17, -0.17), (0.17, -0.17), (-0.17, 0.17), (0.17, 0.17)):
+        B.box((0.05, 0.05, 0.5), (x + dx, y + dy, z + 0.85), (0.07, 0.07, 0.07))
+    B.cone(0.33, 0.06, 0.26, (x, y, z + 1.21), (0.07, 0.07, 0.07), segs=4, rot=(0, 0, D(45)))
+    B.box((0.08, 0.08, 0.14), (x, y, z + 1.4), (0.07, 0.07, 0.07))
+
+def street_lamp(x, y, z=None):
+    z = G if z is None else z
+    B.box((0.3, 0.3, 0.25), (x, y, z + 0.12), (0.08, 0.08, 0.08))
+    B.box((0.1, 0.1, 2.8), (x, y, z + 1.6), (0.08, 0.08, 0.08))
+    B.box((0.3, 0.3, 0.4), (x, y, z + 3.2), (1.0, 0.85, 0.55), kind="glow")
+    B.cone(0.28, 0.05, 0.22, (x, y, z + 3.52), (0.08, 0.08, 0.08), segs=4, rot=(0, 0, D(45)))
+
+def flower_pot(x, y, z, r):
+    """Terracotta pot with a bougainvillea bush in magenta bloom."""
+    B.cone(0.42, 0.55, 0.7, (x, y, z + 0.35), (0.66, 0.33, 0.2), segs=10)
+    B.cone(0.6, 0.6, 0.1, (x, y, z + 0.7), (0.58, 0.28, 0.17), segs=10)
+    for k in range(9):
+        sz = r.uniform(0.3, 0.5)
+        B.box((sz, sz, sz * 0.8), (x + r.uniform(-0.45, 0.45), y + r.uniform(-0.45, 0.45), z + 0.85 + r.uniform(0, 0.55)),
+              jit((0.18, 0.4, 0.13), 0.1, r), rot=(0, 0, r.uniform(0, 1)))
+    for k in range(26):
+        B.box((0.16, 0.16, 0.14), (x + r.uniform(-0.6, 0.6), y + r.uniform(-0.6, 0.6), z + 0.95 + r.uniform(0, 0.7)),
+              jit(r.choice([(0.88, 0.2, 0.55), (0.95, 0.35, 0.65), (0.78, 0.15, 0.45)]), 0.06, r))
+
+def cannon(x, y, a):
+    """Spanish bronze-and-iron cannon on a wooden carriage with spoked wheels; barrel points along +x (rotated by a)."""
+    wood, iron = (0.36, 0.22, 0.12), (0.12, 0.12, 0.12)
+    for dy in (-0.32, 0.32):  # carriage cheeks
+        B.box((1.6, 0.14, 0.5), at(x, y, a, -0.1, dy, G + 0.55), wood, rot=(0, D(-8), a))
+    B.box((1.4, 0.5, 0.12), at(x, y, a, -0.35, 0, G + 0.3), wood, rot=(0, 0, a))
+    B.box((1.2, 0.16, 0.16), at(x, y, a, -1.2, 0, G + 0.12), wood, rot=(0, D(12), a))  # trail
+    for dy in (-0.48, 0.48):  # wheels with hub and spokes
+        cx, cy, cz = at(x, y, a, 0.35, dy, G + 0.45)
+        B.cone(0.45, 0.45, 0.1, (cx, cy, cz), wood, segs=14, rot=(D(90), 0, a))
+        B.cone(0.36, 0.36, 0.12, (cx, cy, cz), (0.26, 0.16, 0.09), segs=14, rot=(D(90), 0, a))
+        for k in range(4):
+            B.box((0.06, 0.13, 0.8), (cx, cy, cz), wood, rot=(0, k * D(45), a), jitter=0)
+        B.cone(0.12, 0.12, 0.2, (cx, cy, cz), iron, segs=8, rot=(D(90), 0, a))
+    rings = []  # barrel: tapered, with a muzzle swell and a cascabel knob
+    prof = [(-0.95, 0.27), (-0.6, 0.27), (-0.55, 0.3), (-0.5, 0.25), (0.6, 0.2), (0.7, 0.22), (1.15, 0.17), (1.2, 0.22), (1.32, 0.22), (1.34, 0.15)]
+    for (px, pr) in prof:
+        ring = []
+        for i in range(12):
+            t = i * TAU / 12
+            ring.append(at(x, y, a, px, pr * math.cos(t), G + 0.95 + pr * math.sin(t) + px * 0.08))
+        rings.append(ring)
+    B.loft(rings, iron, kind="gloss", jitter=0.02)
+    B.cone(0.12, 0.12, 0.16, at(x, y, a, -1.05, 0, G + 0.87), iron, segs=8, rot=(0, D(90), a), kind="gloss")
+    for k in range(4):  # stacked shot
+        B.cone(0.12, 0.12, 0.2, at(x, y, a, -0.6 + (k % 2) * 0.26, 0.9, G + 0.12 + (k // 2) * 0.2), iron, segs=8)
+
+def garita_corner(x, y, z):
+    """Domed stone sentry box (garita) on a bastion corner, with an arched doorway and slit windows."""
+    B.cone(0.95, 1.1, 0.5, (x, y, z + 0.25), STONE_DK, segs=10)
+    B.cone(0.85, 0.85, 2.0, (x, y, z + 1.5), STONE_LT, segs=10)
+    B.cone(1.0, 1.0, 0.18, (x, y, z + 2.55), STONE, segs=10)
+    rings = []
+    for k in range(6):
+        t = k / 5
+        rr = 0.92 * math.cos(t * math.pi / 2) + 0.06
+        rings.append([(x + rr * math.cos(i * TAU / 10), y + rr * math.sin(i * TAU / 10), z + 2.64 + 0.85 * math.sin(t * math.pi / 2)) for i in range(10)])
+    B.loft(rings, STONE_LT, jitter=0.03)
+    B.cone(0.12, 0.02, 0.5, (x, y, z + 3.7), STONE_DK, segs=6)
+    arch_opening(x, y + 0.84, z + 0.5, 0.6, 1.4, color=(0.1, 0.08, 0.07))
+    for ang in (D(60), D(120), D(-60)):
+        B.box((0.12, 0.08, 0.5), (x + 0.86 * math.cos(ang), y + 0.86 * math.sin(ang), z + 1.8), (0.1, 0.08, 0.07), rot=(0, 0, ang + D(90)))
+
+def fort_santiago_gate(cx, fy):
+    """Baroque gate of Fort Santiago: rusticated stone front with a deep arch, paired pilasters,
+    the carved relief panel of Santiago Matamoros above, a scrolled pediment with finials and the
+    royal arms; massive flanking walls with embrasures."""
+    st, st_lt, st_dk, relief = (0.62, 0.56, 0.46), (0.72, 0.66, 0.55), (0.48, 0.43, 0.35), (0.55, 0.5, 0.4)
+    B.box((7.0, 2.6, 5.2), (cx, fy - 1.3, G + 2.6), st)
+    for k in range(9):  # rusticated courses
+        B.box((7.05, 2.62, 0.06), (cx, fy - 1.3, G + 0.55 * (k + 1)), st_dk, jitter=0)
+    arch_opening(cx, fy + 0.02, G, 2.2, 3.6, color=(0.07, 0.06, 0.05))
+    for k in range(9):  # voussoirs round the arch
+        t = math.pi * k / 8
+        B.box((0.35, 0.12, 0.42), (cx + 1.3 * math.cos(t), fy + 0.04, G + 2.5 + 1.3 * math.sin(t)), st_lt, rot=(0, -t + D(90), 0))
+    for dx in (-2.75, -1.75, 1.75, 2.75):  # pilasters with capitals and bases
+        B.box((0.5, 0.35, 5.2), (cx + dx, fy + 0.12, G + 2.6), st_lt)
+        B.box((0.7, 0.45, 0.3), (cx + dx, fy + 0.15, G + 0.15), st_dk)
+        B.box((0.75, 0.5, 0.3), (cx + dx, fy + 0.16, G + 5.05), st_dk)
+    B.box((7.4, 0.7, 0.35), (cx, fy + 0.1, G + 5.35), st_lt)  # entablature
+    B.box((4.4, 2.2, 2.6), (cx, fy - 1.1, G + 6.8), st)  # attic with relief
+    B.box((2.8, 0.2, 2.0), (cx, fy + 0.05, G + 6.8), relief)
+    B.box((1.0, 0.3, 0.55), (cx - 0.1, fy + 0.2, G + 6.5), (0.42, 0.37, 0.29))  # horse
+    for dx in (-0.4, 0.25):
+        B.box((0.12, 0.2, 0.5), (cx + dx, fy + 0.2, G + 6.05), (0.42, 0.37, 0.29))
+    B.box((0.25, 0.25, 0.6), (cx - 0.15, fy + 0.25, G + 7.05), (0.42, 0.37, 0.29))  # rider
+    B.box((0.08, 0.08, 0.9), (cx + 0.2, fy + 0.3, G + 7.25), (0.42, 0.37, 0.29), rot=(0, D(-35), 0))  # sword
+    for side in (-1, 1):  # scrolls and finials
+        B.cone(0.5, 0.5, 0.35, (cx + side * 2.55, fy - 0.2, G + 6.0), st_lt, segs=10, rot=(D(90), 0, 0))
+        B.box((0.9, 2.0, 0.5), (cx + side * 2.6, fy - 1.1, G + 5.75), st)
+        B.cone(0.28, 0.04, 0.9, (cx + side * 3.4, fy - 0.1, G + 5.95), st_lt, segs=6)
+        B.cone(0.22, 0.22, 0.22, (cx + side * 3.4, fy - 0.1, G + 5.6), st_lt, segs=6)
+    B.tri([(cx - 2.4, fy + 0.02, G + 8.1), (cx + 2.4, fy + 0.02, G + 8.1), (cx, fy + 0.02, G + 9.4)], st_lt)
+    B.box((4.8, 0.5, 0.25), (cx, fy - 0.1, G + 8.1), st_dk)
+    B.box((0.7, 0.3, 0.8), (cx, fy + 0.08, G + 8.65), relief)  # arms
+    B.cone(0.22, 0.03, 0.9, (cx, fy - 0.2, G + 9.75), st_lt, segs=6)
+    B.box((0.32, 0.32, 0.32), (cx, fy - 0.2, G + 9.25), st_lt)
+    for side in (-1, 1):  # flanking walls with embrasures
+        B.box((6.0, 3.0, 4.2), (cx + side * 6.4, fy - 1.6, G + 2.1), st_dk)
+        for k in range(3):
+            B.box((0.9, 3.0, 0.7), (cx + side * (4.2 + k * 2.0), fy - 1.6, G + 4.55), st_dk)
+        B.box((0.4, 0.1, 0.6), (cx + side * 6.4, fy - 0.08, G + 2.2), (0.07, 0.06, 0.05))
+
+def lowpoly_cloud(x, y, z, s, r):
+    """Faceted cloud: a few overlapping low-segment lumps, warm-lit underside."""
+    for k in range(r.randint(4, 6)):
+        rr = r.uniform(1.4, 2.6) * s
+        cx, cz = x + r.uniform(-3.2, 3.2) * s, z + r.uniform(-0.3, 0.8) * s
+        B.cone(rr, rr * 0.45, rr * 0.9, (cx, y + r.uniform(-1, 1) * s, cz), jit((0.99, 0.97, 0.93), 0.02, r), segs=6,
+               rot=(0, 0, r.uniform(0, 1)), scale=(1.5, 0.9, 1.0), jitter=0.03)
+        B.cone(rr * 1.05, rr * 1.05, 0.4 * s, (cx, y, cz - rr * 0.45), (0.96, 0.86, 0.74), segs=6, scale=(1.5, 0.9, 1.0), jitter=0.02)
+
+def far_town(r):
+    """Low skyline of colonial and modern blocks beyond the walls, fading into the haze."""
+    for k in range(34):
+        x = r.uniform(-75, 75); y = r.uniform(-52, -78)
+        if abs(x) < 16 and y > -60:
             continue
-        person(x, y, r.uniform(0, TAU), shirt=jit(r.choice([(0.9, 0.9, 0.85), (0.8, 0.3, 0.3), (0.3, 0.45, 0.75), (0.95, 0.8, 0.3)]), 0.1, r), s=0.7)
-    for (x, y) in ((-12.5, -12), (12.5, -12), (-9, -16.5), (9, -16.5), (-26, -12), (26, -12), (-27, -27), (27, -27)):
-        acacia(x, y, r.uniform(1.0, 1.25), r=r)
-    scatter(lambda x, y, rr: acacia(x, y, rr.uniform(1.0, 1.4), r=rr), 14, 30, 50, 61, view=6)
-    for (x, y, z, s) in ((-30, -80, 20, 1.8), (20, -90, 24, 1.6), (40, -70, 18, 1.8)):
-        cloud(x, y, z, s=s, r=r)
-    return dict(sky="#8ec6ea", fog="#c3dcec", sun="#ffefd0", hideTable=True)
+        w, d, h = r.uniform(3, 7), r.uniform(3, 6), r.uniform(2.5, 9 if abs(x) > 30 else 6)
+        c = jit(r.choice([(0.86, 0.82, 0.74), (0.8, 0.78, 0.74), (0.74, 0.72, 0.7), (0.9, 0.86, 0.78)]), 0.04, r)
+        B.box((w, d, h), (x, y, G + h / 2), c)
+        if h < 6 and r.random() < 0.7:
+            B.cone(max(w, d) * 0.75, 0.1, 1.2, (x, y, G + h + 0.6), (0.62, 0.27, 0.17), segs=4, rot=(0, 0, D(45)),
+                   scale=(w / max(w, d), d / max(w, d), 1))
+        else:
+            for i in range(int(h / 1.2)):
+                B.box((w + 0.02, d * 0.3, 0.25), (x, y + d / 2 - d * 0.14, G + 0.8 + i * 1.2), (0.45, 0.5, 0.56))
+
+def theme_intramuros():
+    """Golden-hour Intramuros: the board on a stone bastion inside the walls, with parapets, lanterns,
+    cannons and a garita around it; beyond, a moat with an arched bridge, the walls of Fort Santiago
+    with its baroque gate, Manila Cathedral, bahay na bato houses, acacias and palms."""
+    r = random.Random(14)
+    ground((0.33, 0.29, 0.23), var=0.05, extent=95)
+    cobbles(-16, -10.2, 16, 12, r)  # bastion floor
+    for x in (-8.6, 8.6):  # side parapets
+        parapet(x, 8.0, x, -9.3, r=r)
+    for (x, y) in ((-8.6, -2.5), (-8.6, 4.3), (8.6, -2.5), (8.6, 4.3)):
+        lantern(x, y, G + 1.59)
+    parapet(-8.6, -9.3, -2.4, -9.3, r=r)  # far parapet, opening onto the bridge
+    parapet(2.4, -9.3, 8.6, -9.3, r=r)
+    parapet(-8.6, -9.3, -15.5, -9.3, r=r)
+    parapet(8.6, -9.3, 15.5, -9.3, r=r)
+    parapet(-15.5, -9.3, -15.5, 9.0, r=r, h=0.8)
+    parapet(15.5, -9.3, 15.5, 9.0, r=r, h=0.8)
+    flower_pot(-8.6, -5.9, G + 1.59, r)
+    flower_pot(-2.4, -9.3, G + 1.59, r)
+    flower_pot(8.6, 0.9, G + 1.59, r)
+    garita_corner(8.6, -9.3, G + 1.59)
+    garita_corner(-15.5, -9.3, G + 1.2)
+    cannon(-12.3, -2.0, D(160))
+    cannon(-12.3, 3.6, D(185))
+    cannon(12.2, -3.0, D(20))
+    cannon(12.2, 3.0, D(-5))
+    for (x, y) in ((-11.0, 6.5), (11.5, 6.8)):
+        flower_pot(x, y, G, r)
+    # moat with an arched stone bridge
+    B.box((110, 3.6, 0.05), (0, -11.9, G + 0.02), (0.27, 0.4, 0.33), kind="water", jitter=0)
+    for k in range(40):
+        B.box((r.uniform(0.6, 2.2), 0.08, 0.02), (r.uniform(-50, 50), r.uniform(-13.4, -10.4), G + 0.05), (0.45, 0.58, 0.5), kind="water", jitter=0)
+    for (y0, y1) in ((-10.1, -9.8), (-14.0, -13.7)):
+        for xs in ((-55, -2.4), (2.4, 55)):
+            B.box((xs[1] - xs[0], y0 - y1 if y0 > y1 else y1 - y0, 0.4), ((xs[0] + xs[1]) / 2, (y0 + y1) / 2, G + 0.2), STONE_DK)
+    B.box((4.8, 4.6, 0.5), (0, -11.9, G + 0.25), STONE)  # bridge deck
+    for sx in (-2.25, 2.25):
+        B.box((0.35, 4.6, 0.7), (sx, -11.9, G + 0.85), STONE_LT)
+    arch_opening(0, -9.58, G - 0.2, 2.4, 1.1, color=(0.12, 0.16, 0.14))
+    for k in range(7):
+        t = math.pi * k / 6
+        B.box((0.3, 0.12, 0.3), (1.35 * math.cos(t), -9.56, G + 0.7 + 0.5 * math.sin(t)), STONE_LT, rot=(0, -t + D(90), 0))
+    # promenade outside the walls
+    cobbles(-40, -19.0, 40, -14.0, r, size=0.9, base=(0.38, 0.33, 0.27), z=0.008)
+    for x in (-20, -12, -4.5, 4.5, 12, 20, 28, -28):
+        street_lamp(x, -14.6)
+    kalesa(-14.5, -16.6, D(-90))
+    kalesa(16.0, -17.2, D(90))
+    for k in range(14):
+        x = r.uniform(-30, 30); y = r.uniform(-18.5, -14.6)
+        person(x, y, r.uniform(0, TAU), shirt=jit(r.choice([(0.92, 0.9, 0.85), (0.85, 0.35, 0.3), (0.3, 0.45, 0.75), (0.95, 0.8, 0.3)]), 0.1, r), s=0.7)
+    # city walls with Fort Santiago's gate
+    city_wall(-60, -21.0, -16.0, -21.0, h=3.4, r=r)
+    city_wall(4.0, -21.0, 60, -21.0, h=3.4, r=r)
+    fort_santiago_gate(-6.0, -19.6)
+    for x in (-30, -22, -14, 14, 22, 30):
+        street_lamp(x, -20.4, G + 3.4)
+    for k in range(8):
+        x = r.choice([-1, 1]) * r.uniform(12, 34)
+        person(x, -21.0, r.uniform(0, TAU), shirt=jit(r.choice([(0.92, 0.9, 0.85), (0.85, 0.35, 0.3), (0.3, 0.45, 0.75)]), 0.1, r), s=0.7)
+    # inside the walls: cathedral, houses, trees
+    manila_cathedral(11.0, -36.0, tower=-1)
+    for (x, y, a, w, wall, roof) in ((-22, -30, 0, 5.0, (0.9, 0.84, 0.72), (0.66, 0.27, 0.16)),
+                                    (-30, -36, 0, 4.4, (0.86, 0.86, 0.8), (0.6, 0.25, 0.17)),
+                                    (-14, -36, 0, 4.0, (0.92, 0.86, 0.74), (0.64, 0.26, 0.15)),
+                                    (24, -30, 0, 4.8, (0.88, 0.82, 0.7), (0.62, 0.25, 0.15)),
+                                    (32, -36, 0, 4.4, (0.86, 0.84, 0.78), (0.6, 0.24, 0.16)),
+                                    (21.5, -6.0, D(90), 6.0, (0.93, 0.88, 0.76), (0.66, 0.27, 0.15)),
+                                    (21.5, 2.5, D(90), 5.0, (0.9, 0.86, 0.78), (0.62, 0.26, 0.16)),
+                                    (-22.0, -3.0, D(-90), 5.0, (0.9, 0.85, 0.74), (0.64, 0.26, 0.15))):
+        bahay_na_bato(x, y, a, w=w, wall=wall, roof=roof)
+    for (x, y, s_) in ((-18.5, -24.5, 1.35), (-27, -25.5, 1.2), (-11.5, -26, 1.1), (-34, -28, 1.3), (-19, -12.5, 1.3)):
+        acacia(x, y, s_, r=r)
+    for (x, y) in ((17.0, -24.5), (19.0, -26.5), (27.5, -23.5), (14.5, -13.0), (18.0, -15.5)):
+        palm(x, y, lean=r.uniform(0.15, 0.35), ang=D(90) + r.uniform(-0.6, 0.6), r=r, s=1.15)
+    for (x, y) in ((-12.5, -24), (-24, -24), (3.0, -25), (-3.0, -25)):
+        bush(x, y, 1.2, flowers=(0.9, 0.25, 0.55), r=r)
+    scatter(lambda x, y, rr: acacia(x, y, rr.uniform(1.0, 1.4), r=rr), 12, 28, 48, 61, view=6)
+    far_town(r)
+    for (x, y, z, s_) in ((-30, -80, 15, 2.0), (-4, -92, 19, 1.6), (24, -84, 14, 2.2), (46, -76, 17, 1.6), (-52, -72, 13, 1.5)):
+        lowpoly_cloud(x, y, z, s_, r)
+    # Laid out as seen from the player's seat (screen right = +x); the game turns the scenery
+    # half a turn, which would swap left and right, so the build mirrors it back.
+    return dict(sky="#8fb8d6", fog="#f0c89a", sun="#ffc678", fill=0.55, skyLight="#ffe6c8", hideTable=True, mirror=True)
 
 # ------------------------------------------------------------------ BORACAY (Aklan)
 def banca(x, y, a=0.0, trim=(0.1, 0.4, 0.8)):
@@ -1240,6 +1415,10 @@ def build(name):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     B = Builder()
     meta = THEMES[name]()
+    if meta.pop("mirror", False):
+        bm = B.bm
+        bmesh.ops.scale(bm, vec=(-1, 1, 1), verts=bm.verts)
+        bmesh.ops.reverse_faces(bm, faces=bm.faces)
     ob = B.finish(name)
     tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
     os.makedirs(OUT, exist_ok=True)
