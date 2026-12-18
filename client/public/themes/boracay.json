@@ -1,13 +1,21 @@
 {
-  "sky": "#ff9f72",
-  "fog": "#ffc49f",
-  "sun": "#ffc690",
+  "sky": "#f39a78",
+  "fog": "#ffcfa6",
+  "sun": "#ffc284",
+  "fill": 0.7,
+  "skyLight": "#ffe3c6",
   "hideTable": true,
+  "board": {
+    "light": "#f2e3c4",
+    "dark": "#dcc69c",
+    "line": "#fffaf0",
+    "corner": "#f07a55"
+  },
   "id": "boracay",
   "ground": -0.3,
   "clearZone": [
     7.2,
     6.6
   ],
-  "tris": 31032
+  "tris": 41139
 }

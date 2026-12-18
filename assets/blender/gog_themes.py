@@ -1197,160 +1197,345 @@ def theme_intramuros():
                 board=dict(light="#cdbb9c", dark="#a8977b", line="#f2ece0", corner="#e0b23a"))
 
 # ------------------------------------------------------------------ BORACAY (Aklan)
-def banca(x, y, a=0.0, trim=(0.1, 0.4, 0.8)):
-    white = (0.95, 0.95, 0.93)
-    B.box((0.7, 3.6, 0.45), (x, y, G + 0.25), white, rot=(0, 0, a), kind="gloss")
-    B.box((0.72, 3.62, 0.12), (x, y, G + 0.4), trim, rot=(0, 0, a), kind="gloss")
-    for sgn in (-1, 1):
-        B.box((0.12, 3.2, 0.12), at(x, y, a, sgn * 1.7, 0, G + 0.12), (0.7, 0.58, 0.35), rot=(0, 0, a))
-        for dy in (-0.9, 0.9):
-            B.box((1.7, 0.08, 0.08), at(x, y, a, sgn * 0.85, dy, G + 0.5), (0.7, 0.58, 0.35), rot=(0, sgn * D(10), a))
-    B.box((0.6, 1.2, 0.5), at(x, y, a, 0, 0.6, G + 0.7), trim, rot=(0, 0, a))
-    B.box((0.7, 1.4, 0.06), at(x, y, a, 0, 0.6, G + 1.0), (0.9, 0.9, 0.88), rot=(0, 0, a))
+# Golden-hour White Beach: the board set into the sand, with sand ripples, shells, starfish,
+# sandcastles, striped umbrellas and loungers on both sides; a foamy shoreline, turquoise shallows
+# deepening to blue, paraw sailboats and bancas, Willy's Rock with its grotto, the low sun and its
+# glittering path, and hazy islands on the horizon. In the game, screen right is Blender -X.
+SAND = (0.97, 0.9, 0.76)
+SAND_DK = (0.9, 0.8, 0.63)
+WET = (0.8, 0.7, 0.55)
+SHORE = -7.2
 
-def paraw(x, y, a, sail, stripe=None):
-    hull = (0.9, 0.9, 0.86)
-    B.box((0.55, 3.4, 0.35), (x, y, G + 0.2), hull, rot=(0, 0, a))
+def banca(x, y, a=0.0, trim=(0.1, 0.4, 0.8), roof=None):
+    """Motorised banca: white hull with a coloured gunwale stripe and raised prow and stern,
+    bamboo outriggers on curved arms, a small canopy, moored in the shallows."""
+    white, bamboo_c = (0.96, 0.96, 0.94), (0.72, 0.6, 0.38)
+    B.box((0.72, 3.4, 0.4), at(x, y, a, 0, 0, G + 0.22), white, rot=(0, 0, a), kind="gloss")
+    B.box((0.5, 3.0, 0.2), at(x, y, a, 0, 0, G + 0.08), (0.2, 0.22, 0.25), rot=(0, 0, a))
+    B.box((0.76, 3.44, 0.1), at(x, y, a, 0, 0, G + 0.4), trim, rot=(0, 0, a), kind="gloss")
+    for sgn in (-1, 1):  # raised, tapering prow and stern
+        B.box((0.36, 0.9, 0.18), at(x, y, a, 0, sgn * 1.95, G + 0.42), white, rot=(sgn * D(-14), 0, a), kind="gloss")
+        B.box((0.38, 0.5, 0.06), at(x, y, a, 0, sgn * 2.25, G + 0.55), trim, rot=(sgn * D(-14), 0, a))
+    for sgn in (-1, 1):  # outrigger floats and arms
+        B.box((0.13, 3.3, 0.13), at(x, y, a, sgn * 1.75, 0, G + 0.1), bamboo_c, rot=(0, 0, a))
+        for dy in (-1.0, 0.0, 1.0):
+            B.box((1.75, 0.08, 0.08), at(x, y, a, sgn * 0.88, dy, G + 0.5), bamboo_c, rot=(0, sgn * D(12), a))
+    cr = roof or trim
+    for dy in (0.0, 1.0):  # canopy posts and roof
+        for dx in (-0.28, 0.28):
+            B.box((0.05, 0.05, 0.7), at(x, y, a, dx, dy, G + 0.75), (0.9, 0.9, 0.88), rot=(0, 0, a))
+    B.box((0.8, 1.4, 0.06), at(x, y, a, 0, 0.5, G + 1.12), cr, rot=(0, 0, a))
+    B.box((0.5, 0.9, 0.3), at(x, y, a, 0, -0.7, G + 0.55), (0.3, 0.3, 0.32), rot=(0, 0, a))  # engine box
+
+def paraw(x, y, a, sail, stripe=None, s=1.0):
+    """Paraw: slim double-outrigger sailboat with a tall triangular sail on a mast and boom."""
+    hull, bamboo_c = (0.93, 0.93, 0.9), (0.48, 0.36, 0.2)
+    p = lambda dx, dy, z: at(x, y, a, dx * s, dy * s, G + z * s)
+    B.box((0.5 * s, 3.4 * s, 0.32 * s), p(0, 0, 0.18), hull, rot=(0, 0, a), kind="gloss")
+    B.box((0.52 * s, 3.42 * s, 0.06 * s), p(0, 0, 0.35), stripe or sail, rot=(0, 0, a))
     for sgn in (-1, 1):
-        B.box((0.12, 3.0, 0.12), at(x, y, a, sgn * 1.6, 0, G + 0.12), (0.4, 0.3, 0.18), rot=(0, 0, a))
-        B.box((1.6, 0.08, 0.08), at(x, y, a, sgn * 0.8, 0.0, G + 0.4), (0.4, 0.3, 0.18), rot=(0, 0, a))
-    B.box((0.08, 0.08, 4.4), (x, y, G + 2.4), (0.4, 0.3, 0.18))
-    p = lambda dx, dy, z: at(x, y, a, dx, dy, G + z)
-    B.tri([p(0, 0.15, 0.7), p(0, 2.0, 1.1), p(0, 0.05, 4.5)], sail)
+        B.box((0.3 * s, 0.6 * s, 0.14 * s), p(0, sgn * 1.85, 0.3), hull, rot=(sgn * D(-18), 0, a))
+        B.box((0.12 * s, 3.0 * s, 0.12 * s), p(sgn * 1.65, 0, 0.1), bamboo_c, rot=(0, 0, a))
+        for dy in (-0.8, 0.8):
+            B.box((1.65 * s, 0.07 * s, 0.07 * s), p(sgn * 0.82, dy, 0.42), bamboo_c, rot=(0, sgn * D(8), a))
+    for dx in (-1.2, 1.2):  # trampoline nets
+        B.box((0.9 * s, 1.5 * s, 0.03 * s), p(dx, 0, 0.44), (0.85, 0.82, 0.72), rot=(0, 0, a))
+    B.box((0.08 * s, 0.08 * s, 4.6 * s), p(0, 0.3, 2.5), bamboo_c)
+    B.box((0.06 * s, 2.0 * s, 0.06 * s), p(0, 1.25, 0.95), bamboo_c, rot=(D(-6), 0, a))
+    B.tri([p(0.01, 0.35, 0.8), p(0.01, 2.25, 1.0), p(0.01, 0.32, 4.75)], sail)
+    B.tri([p(-0.01, 0.35, 0.8), p(-0.01, 0.32, 4.75), p(-0.01, 2.25, 1.0)], tuple(v * 0.85 for v in sail))
     if stripe:
-        B.tri([p(0.02, 0.15, 0.7), p(0.02, 1.2, 0.95), p(0.02, 0.1, 2.6)], stripe)
+        for side in (0.02, -0.02):
+            B.tri([p(side, 0.36, 2.2), p(side, 1.38, 1.6) if side > 0 else p(side, 0.34, 3.0),
+                   p(side, 0.34, 3.0) if side > 0 else p(side, 1.38, 1.6)], stripe)
 
 def willys_rock(x, y):
     """Dark volcanic-limestone islet off White Beach: tapered, pitted rock with scrub on top,
     concrete steps up from the sand bar and the white statue of the Virgin Mary in her grotto."""
     r = random.Random(71)
-    lime = [(0.27, 0.27, 0.26), (0.33, 0.32, 0.3), (0.22, 0.22, 0.22), (0.38, 0.36, 0.33)]
-    for k in range(7):  # tapered core, stacked rings of rough blocks
-        t = k / 6
-        rad = 2.6 * (1 - t * 0.62)
-        z = G + 0.3 + k * 0.55
-        for i in range(7):
-            a = i * TAU / 7 + r.uniform(-0.2, 0.2) + k
+    lime = [(0.3, 0.29, 0.27), (0.36, 0.34, 0.31), (0.24, 0.23, 0.22), (0.42, 0.39, 0.35)]
+    for k in range(8):  # tapered core, stacked rings of rough blocks
+        t = k / 7
+        rad = 2.7 * (1 - t * 0.6)
+        z = G + 0.3 + k * 0.5
+        for i in range(8):
+            a = i * TAU / 8 + r.uniform(-0.2, 0.2) + k
             s = r.uniform(0.8, 1.25) * (1 - t * 0.4)
-            B.box((s * 1.3, s, 0.75), (x + rad * 0.6 * math.cos(a), y + rad * 0.45 * math.sin(a), z),
+            B.box((s * 1.3, s, 0.7), (x + rad * 0.6 * math.cos(a), y + rad * 0.45 * math.sin(a), z),
                   r.choice(lime), rot=(r.uniform(-0.25, 0.25), r.uniform(-0.25, 0.25), a), jitter=0.1)
-    for k in range(10):  # wave-cut base, darker and wet
+    for k in range(16):  # wave-cut base, darker and wet, with foam around it
         a = r.uniform(0, TAU)
-        B.box((r.uniform(0.6, 1.1),) * 2 + (0.5,), (x + 2.2 * math.cos(a), y + 1.5 * math.sin(a), G + 0.15), (0.16, 0.17, 0.17), jitter=0.1)
-    for k in range(9):  # scrub and pandan on the crown and ledges
+        B.box((r.uniform(0.6, 1.1),) * 2 + (0.5,), (x + 2.3 * math.cos(a), y + 1.6 * math.sin(a), G + 0.15), (0.16, 0.17, 0.17), jitter=0.1)
+        B.box((r.uniform(0.5, 1.0), 0.18, 0.03), (x + 2.9 * math.cos(a), y + 2.1 * math.sin(a), G + 0.1), (0.97, 0.99, 1.0),
+              rot=(0, 0, a + D(90)), jitter=0)
+    for k in range(12):  # scrub and pandan on the crown and ledges
         a = r.uniform(0, TAU)
-        B.box((r.uniform(0.4, 0.8),) * 2 + (0.45,), (x + r.uniform(-0.9, 0.9), y + r.uniform(-0.6, 0.6), G + 3.6 + r.uniform(0, 0.3)),
-              jit((0.18, 0.4, 0.13), 0.15, r))
-        B.box((0.35, 0.35, 0.3), (x + 1.6 * math.cos(a), y + 1.1 * math.sin(a), G + r.uniform(1.4, 2.6)), jit((0.2, 0.42, 0.14), 0.15, r))
-    # grotto: white arch on a plinth, statue in white with a blue mantle, crown and halo
-    gx, gy, gz = x + 0.1, y + 0.4, G + 3.85
-    B.box((1.5, 1.1, 0.4), (gx, gy, gz), (0.93, 0.93, 0.92))
-    B.box((1.3, 0.35, 1.7), (gx, gy - 0.35, gz + 1.0), (0.9, 0.9, 0.88))          # niche back wall
-    B.cone(0.65, 0.65, 0.35, (gx, gy - 0.35, gz + 1.85), (0.9, 0.9, 0.88), segs=10, rot=(D(90), 0, 0))
-    B.box((0.42, 0.34, 0.5), (gx, gy + 0.05, gz + 0.45), (0.98, 0.98, 1.0))       # robe
+        B.box((r.uniform(0.4, 0.8),) * 2 + (0.45,), (x + r.uniform(-0.9, 0.9), y + r.uniform(-0.6, 0.6), G + 3.7 + r.uniform(0, 0.3)),
+              jit((0.2, 0.44, 0.15), 0.15, r))
+        B.box((0.35, 0.35, 0.3), (x + 1.6 * math.cos(a), y + 1.1 * math.sin(a), G + r.uniform(1.4, 2.8)), jit((0.22, 0.45, 0.15), 0.15, r))
+    gx, gy, gz = x + 0.1, y + 0.4, G + 4.0  # grotto: white arch on a plinth, statue with blue mantle, halo
+    B.box((1.6, 1.2, 0.4), (gx, gy, gz), (0.95, 0.95, 0.94))
+    B.box((1.4, 0.35, 1.8), (gx, gy - 0.35, gz + 1.05), (0.93, 0.93, 0.91))
+    B.cone(0.7, 0.7, 0.35, (gx, gy - 0.35, gz + 1.95), (0.93, 0.93, 0.91), segs=10, rot=(D(90), 0, 0))
+    B.box((0.42, 0.34, 0.5), (gx, gy + 0.05, gz + 0.45), (0.98, 0.98, 1.0))
     B.box((0.36, 0.3, 0.55), (gx, gy + 0.05, gz + 0.95), (0.98, 0.98, 1.0))
-    B.box((0.48, 0.3, 0.75), (gx, gy + 0.0, gz + 0.85), (0.4, 0.6, 0.92))         # blue mantle
-    B.box((0.24, 0.24, 0.26), (gx, gy + 0.06, gz + 1.36), (0.98, 0.98, 1.0))      # head
+    B.box((0.48, 0.3, 0.75), (gx, gy + 0.0, gz + 0.85), (0.4, 0.6, 0.92))
+    B.box((0.24, 0.24, 0.26), (gx, gy + 0.06, gz + 1.36), (0.98, 0.98, 1.0))
     B.box((0.3, 0.1, 0.32), (gx, gy - 0.06, gz + 1.38), (0.4, 0.6, 0.92))
-    for sx in (-0.1, 0.1):                                                          # hands in prayer
-        B.box((0.08, 0.14, 0.2), (gx + sx * 0.5, gy + 0.22, gz + 1.05), (0.98, 0.98, 1.0))
     B.cone(0.22, 0.22, 0.03, (gx, gy - 0.12, gz + 1.42), (1.0, 0.88, 0.45), segs=12, rot=(D(90), 0, 0), kind="glow")
-    for k in range(10):  # steps from the sand bar, with a white handrail
-        B.box((0.7, 0.4, 0.14), (x + 1.9 - k * 0.14, y + 2.3 - k * 0.2, G + 0.35 + k * 0.36), (0.9, 0.9, 0.88))
-    B.box((0.06, 0.06, 4.0), (x + 2.15, y + 1.4, G + 2.2), (0.95, 0.95, 0.95), rot=(D(29), D(-6), 0))
-    B.box((3.2, 2.0, 0.08), (x + 1.8, y + 3.2, G + 0.05), (0.9, 0.86, 0.74))  # sand bar
+    for k in range(11):  # steps from the sand bar, with a white handrail
+        B.box((0.75, 0.42, 0.14), (x + 2.0 - k * 0.14, y + 2.4 - k * 0.2, G + 0.35 + k * 0.36), (0.93, 0.93, 0.9))
+    B.box((0.06, 0.06, 4.4), (x + 2.25, y + 1.4, G + 2.3), (0.97, 0.97, 0.97), rot=(D(29), D(-6), 0))
+    B.box((3.6, 2.2, 0.08), (x + 1.8, y + 3.3, G + 0.07), (0.92, 0.88, 0.76))  # sand bar
 
-def beach_bar(x, y, a=0.0, r=None):
-    r = r or rnd
-    for dx in (-1.6, 1.6):
-        for dy in (-1.2, 1.2):
-            B.box((0.18, 0.18, 2.2), at(x, y, a, dx, dy, G + 1.1), (0.45, 0.33, 0.2), rot=(0, 0, a))
-    B.box((3.0, 0.5, 1.0), at(x, y, a, 0, -0.9, G + 0.5), (0.55, 0.4, 0.22), rot=(0, 0, a))
-    B.box((3.2, 0.7, 0.1), at(x, y, a, 0, -0.9, G + 1.05), (0.4, 0.27, 0.15), rot=(0, 0, a))
-    B.cone(2.7, 0.15, 1.4, (x, y, G + 2.9), (0.6, 0.48, 0.26), segs=4, rot=(0, 0, a + D(45)), scale=(1.2, 0.95, 1), jitter=0.07)
-    for k in range(9):
-        B.box((0.1, 0.1, 0.1), at(x, y, a, -1.8 + k * 0.45, -1.45, G + 2.1 - 0.15 * math.sin(k / 8 * math.pi)),
-              r.choice([(1, 0.85, 0.4), (1, 0.5, 0.4), (0.5, 0.9, 1)]), kind="glow")
+def beach_umbrella(x, y, c1, c2, r, tilt=0.0):
+    """Eight-panel parasol in two alternating colours, on a white pole, with a pair of loungers and towels."""
+    tx, ty = math.sin(tilt) * 0.5, 0
+    B.box((0.08, 0.08, 2.5), (x + tx / 2, y, G + 1.25), (0.95, 0.95, 0.93), rot=(0, tilt, 0))
+    top = (x + tx, y + ty, G + 2.38)
+    for k in range(8):
+        a0, a1 = k * TAU / 8, (k + 1) * TAU / 8
+        c = c1 if k % 2 else c2
+        p0 = (x + tx + 1.45 * math.cos(a0), y + 1.45 * math.sin(a0), G + 1.95)
+        p1 = (x + tx + 1.45 * math.cos(a1), y + 1.45 * math.sin(a1), G + 1.95)
+        B.tri([top, p1, p0], c)
+        B.tri([top, p0, p1], tuple(v * 0.7 for v in c))
+        B.box((0.5, 0.04, 0.16), ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, G + 1.88), c, rot=(0, 0, (a0 + a1) / 2 + D(90)), jitter=0)
+    B.box((0.14, 0.14, 0.14), (top[0], top[1], top[2] + 0.06), (0.95, 0.95, 0.93))
+    towels = [(0.2, 0.6, 0.9), (0.98, 0.55, 0.35), (0.98, 0.85, 0.3), (0.3, 0.75, 0.6), (0.95, 0.45, 0.6)]
+    for dx in (0.95, -0.95):
+        lounger(x + dx, y + 0.4, 0.0, r.choice(towels), r)
+
+def lounger(x, y, a, towel, r=None):
+    """Wooden sun lounger with a raised backrest and a towel laid on it."""
+    wood = (0.95, 0.93, 0.9)
+    for dy in (-0.75, 0.75):
+        for dx in (-0.32, 0.32):
+            B.box((0.06, 0.06, 0.28), at(x, y, a, dx, dy, G + 0.14), (0.7, 0.7, 0.68), rot=(0, 0, a))
+    B.box((0.72, 1.6, 0.08), at(x, y, a, 0, 0.1, G + 0.3), wood, rot=(0, 0, a))
+    B.box((0.72, 0.75, 0.08), at(x, y, a, 0, -0.95, G + 0.55), wood, rot=(D(-38), 0, a))
+    B.box((0.6, 1.4, 0.04), at(x, y, a, 0, 0.15, G + 0.36), towel, rot=(0, 0, a))
+    B.box((0.6, 0.6, 0.04), at(x, y, a, 0, -0.95, G + 0.6), towel, rot=(D(-38), 0, a))
     for k in range(3):
-        B.cone(0.25, 0.25, 0.7, at(x, y, a, -1 + k, -2.0, G + 0.35), (0.6, 0.4, 0.2), segs=8)
+        B.box((0.6, 0.06, 0.045), at(x, y, a, 0, -0.3 + k * 0.4, G + 0.37), (0.98, 0.98, 0.95), rot=(0, 0, a), jitter=0)
+
+def sandcastle(x, y, s, r, flag=(0.95, 0.25, 0.2)):
+    """Sandcastle with a keep, four round towers with crenellations, a gate, a moat ring and a flag."""
+    c, cd = (0.92, 0.84, 0.66), (0.84, 0.74, 0.56)
+    B.cone(1.25 * s, 1.25 * s, 0.04, (x, y, G + 0.01), (0.78, 0.68, 0.52), segs=12, jitter=0)  # dug moat
+    B.box((1.4 * s, 1.2 * s, 0.5 * s), (x, y, G + 0.25 * s), c)
+    for i in range(5):
+        B.box((0.16 * s, 0.16 * s, 0.14 * s), (x - 0.56 * s + i * 0.28 * s, y + 0.55 * s, G + 0.56 * s), cd)
+    B.box((0.7 * s, 0.6 * s, 0.5 * s), (x, y, G + 0.75 * s), c)
+    for dx, dy in ((-0.65, -0.55), (0.65, -0.55), (-0.65, 0.55), (0.65, 0.55)):
+        B.cone(0.24 * s, 0.2 * s, 0.8 * s, (x + dx * s, y + dy * s, G + 0.4 * s), c, segs=8)
+        for k in range(4):
+            a = k * TAU / 4 + 0.4
+            B.box((0.08 * s, 0.08 * s, 0.1 * s), (x + dx * s + 0.17 * s * math.cos(a), y + dy * s + 0.17 * s * math.sin(a), G + 0.85 * s), cd)
+    B.cone(0.3 * s, 0.04 * s, 0.5 * s, (x, y, G + 1.25 * s), cd, segs=8)
+    B.box((0.3 * s, 0.05, 0.36 * s), (x, y + 0.61 * s, G + 0.18 * s), (0.45, 0.38, 0.28), jitter=0)
+    B.box((0.03, 0.03, 0.7 * s), (x, y, G + 1.7 * s), (0.9, 0.9, 0.9))
+    B.tri([(x, y, G + 2.0 * s), (x + 0.4 * s, y, G + 1.9 * s), (x, y, G + 1.78 * s)], flag)
+    B.tri([(x, y, G + 2.0 * s), (x, y, G + 1.78 * s), (x + 0.4 * s, y, G + 1.9 * s)], flag)
+
+def bucket_spade(x, y, color, r):
+    B.cone(0.2, 0.26, 0.36, (x, y, G + 0.18), color, segs=8, kind="gloss")
+    B.box((0.05, 0.05, 0.4), (x + 0.4, y + 0.1, G + 0.16), (0.95, 0.85, 0.2), rot=(D(70), 0, 0.4))
+    B.box((0.18, 0.04, 0.2), (x + 0.4, y - 0.12, G + 0.04), (0.95, 0.85, 0.2), rot=(D(80), 0, 0.4))
+
+def starfish(x, y, a, r):
+    c = jit(r.choice([(0.95, 0.45, 0.3), (0.98, 0.6, 0.3), (0.9, 0.35, 0.35)]), 0.08, r)
+    for k in range(5):
+        aa = a + k * TAU / 5
+        B.box((0.06, 0.2, 0.04), (x + 0.09 * math.cos(aa), y + 0.09 * math.sin(aa), G + 0.02), c, rot=(0, 0, aa + D(90)), jitter=0)
+
+def shell(x, y, a, r):
+    c = jit(r.choice([(1.0, 0.88, 0.82), (0.98, 0.8, 0.75), (0.95, 0.92, 0.86), (0.98, 0.72, 0.6)]), 0.05, r)
+    B.cone(0.14, 0.02, 0.06, (x, y, G + 0.03), c, segs=6, rot=(0, 0, a), scale=(1, 0.75, 1))
+    for k in (-1, 0, 1):
+        B.box((0.02, 0.15, 0.065), (x + k * 0.05, y, G + 0.03), tuple(v * 0.88 for v in c), rot=(0, 0, a + k * 0.35), jitter=0)
+
+def coconut(x, y, r):
+    B.cone(0.15, 0.12, 0.22, (x, y, G + 0.11), (0.36, 0.25, 0.13), segs=6, rot=(D(80), 0, r.uniform(0, TAU)))
+
+def sand_ripples(r, x0, x1, y0, y1, n):
+    """Long, shallow wind ripples across the dry sand."""
+    k = 0
+    while k < n:
+        x, y = r.uniform(x0, x1), r.uniform(y0, y1)
+        if in_clear(x, y, 0.4):
+            continue
+        k += 1
+        L = r.uniform(1.6, 3.6)
+        a = r.uniform(-0.25, 0.25)
+        for seg in range(3):
+            sx, sy = rot2((seg - 1) * L / 3, 0, a)
+            B.box((L / 3 + 0.05, 0.07, 0.015), (x + sx, y + sy + 0.12 * math.sin(seg * 1.7 + x), G + 0.008),
+                  jit(mix(SAND, SAND_DK, 0.5), 0.02, r), rot=(0, 0, a + 0.2 * math.sin(seg + y)), jitter=0)
+
+def footprints(r, x, y, a, n):
+    for k in range(n):
+        side = 0.13 if k % 2 else -0.13
+        px, py = at(x, y, a, side, k * 0.42, 0)[:2]
+        if in_clear(px, py, 0.3):
+            continue
+        B.box((0.13, 0.24, 0.012), (px, py, G + 0.006), (0.86, 0.77, 0.6), rot=(0, 0, a), jitter=0)
+
+def foam_line(y, amp, freq, phase, x0, x1, w, color, z, step=1.6):
+    """Wavy band of surf foam along the shore."""
+    x = x0
+    while x < x1:
+        ya = y + amp * math.sin(x * freq + phase)
+        yb = y + amp * math.sin((x + step) * freq + phase)
+        B.quad([(x, ya, G + z), (x + step, yb, G + z), (x + step, yb + w, G + z), (x, ya + w, G + z)], color)
+        x += step
+
+def nipa_bar(x, y, a, r):
+    """Beachfront bar: bamboo posts, a thatched hip roof, a counter with stools, and a string of lights."""
+    post = (0.5, 0.38, 0.22)
+    for dx in (-1.7, 1.7):
+        for dy in (-1.3, 1.3):
+            B.box((0.18, 0.18, 2.3), at(x, y, a, dx, dy, G + 1.15), post, rot=(0, 0, a))
+    B.box((3.2, 0.55, 1.0), at(x, y, a, 0, -1.0, G + 0.5), (0.62, 0.45, 0.25), rot=(0, 0, a))
+    B.box((3.4, 0.75, 0.1), at(x, y, a, 0, -1.0, G + 1.05), (0.42, 0.28, 0.16), rot=(0, 0, a))
+    for k in range(5):  # roof thatch in layered tiers
+        B.cone(2.9 - k * 0.45, 2.45 - k * 0.45, 0.32, (x, y, G + 2.45 + k * 0.28), jit((0.72, 0.58, 0.32), 0.05, r),
+               segs=4, rot=(0, 0, a + D(45)), scale=(1.25, 0.95, 1), jitter=0.06)
+    for k in range(11):
+        B.box((0.1, 0.1, 0.1), at(x, y, a, -2.0 + k * 0.4, -1.75, G + 2.15 - 0.18 * math.sin(k / 10 * math.pi)),
+              r.choice([(1, 0.85, 0.4), (1, 0.5, 0.4), (0.5, 0.9, 1), (0.6, 1, 0.6)]), kind="glow")
+    for k in range(3):
+        B.cone(0.22, 0.22, 0.7, at(x, y, a, -1 + k, -1.9, G + 0.35), (0.6, 0.4, 0.2), segs=8)
+    for k in range(4):  # bottles on the counter
+        B.box((0.08, 0.08, 0.22), at(x, y, a, -1.2 + k * 0.7, -1.0, G + 1.2), r.choice([(0.3, 0.6, 0.3), (0.6, 0.35, 0.2)]), kind="gloss")
+
+def lifeguard_tower(x, y):
+    wood, red = (0.95, 0.94, 0.9), (0.9, 0.22, 0.18)
+    for dx in (-0.6, 0.6):
+        for dy in (-0.6, 0.6):
+            B.box((0.12, 0.12, 2.4), (x + dx, y + dy, G + 1.2), wood, rot=(dy * 0.08, -dx * 0.08, 0))
+    B.box((1.7, 1.7, 0.12), (x, y, G + 2.4), wood)
+    B.box((1.7, 0.08, 0.6), (x, y - 0.82, G + 2.75), red)
+    for dx in (-0.82, 0.82):
+        B.box((0.08, 1.7, 0.6), (x + dx, y, G + 2.75), red)
+    B.cone(1.35, 0.1, 0.6, (x, y, G + 3.65), red, segs=4, rot=(0, 0, D(45)))
+    for k in range(6):
+        B.box((0.7, 0.08, 0.06), (x, y + 0.95 + k * 0.15, G + 0.3 + k * 0.36), wood)
+    B.box((0.06, 0.06, 1.4), (x + 0.7, y - 0.7, G + 3.6), wood)
+    B.tri([(x + 0.7, y - 0.7, G + 4.3), (x + 0.7, y - 0.7, G + 3.9), (x + 1.3, y - 0.7, G + 4.1)], (0.95, 0.85, 0.15))
+
+def island(x, y, w, h, r, green=(0.36, 0.42, 0.34), rock=(0.52, 0.42, 0.44)):
+    """Distant faceted island: a hazy rock base, a green crown and a thin sand fringe."""
+    B.cone(w, w * 0.35, h, (x, y, G + h / 2), rock, segs=7, scale=(1.5, 0.55, 1), jitter=0.06)
+    B.cone(w * 0.75, w * 0.15, h * 0.5, (x + w * 0.1, y, G + h * 0.95), green, segs=7, scale=(1.5, 0.55, 1), jitter=0.06)
+    B.cone(w * 1.08, w * 1.04, 0.2, (x, y, G + 0.12), (0.93, 0.8, 0.7), segs=9, scale=(1.5, 0.55, 1), jitter=0)
 
 def theme_boracay():
     r = random.Random(15)
-    sand = (0.96, 0.92, 0.82)
-    def gcol(x, y):
-        if y < -7.0:
-            return (0.85, 0.82, 0.74)
-        return mix(sand, (0.93, 0.88, 0.76), min(1, max(0, (y + 2) / 20)))
-    ground(gcol, cell=3.0, var=0.025)
-    shore = -7.0
-    bands = [(shore, shore - 3.0, (0.55, 0.92, 0.88)), (shore - 3.0, shore - 7.0, (0.3, 0.82, 0.82)),
-             (shore - 7.0, shore - 13.0, (0.12, 0.62, 0.72)), (shore - 13.0, shore - 24.0, (0.06, 0.45, 0.62)),
-             (shore - 24.0, -200.0, (0.05, 0.3, 0.5))]
-    for i, (y0, y1, c) in enumerate(bands):
-        B.box((260, y0 - y1, 0.06), (0, (y0 + y1) / 2, G + 0.03 + i * 0.004), c, kind="water", jitter=0.0)
-    for k in range(60):
-        B.box((r.uniform(0.6, 2.0), r.uniform(0.3, 0.8), 0.02), (r.uniform(-40, 40), r.uniform(shore - 6, shore - 1), G + 0.08),
-              (0.42, 0.85, 0.84) if k % 3 else (0.25, 0.6, 0.6), kind="water", jitter=0.05)
-    for k in range(14):
-        x = -60 + k * 9 + r.uniform(-2, 2)
-        B.box((r.uniform(5, 9), 0.28, 0.05), (x, shore + r.uniform(-0.2, 0.2), G + 0.1), (0.98, 0.99, 1.0), jitter=0.0)
-    for k in range(80):
-        x = r.uniform(-80, 80); y = r.uniform(shore - 8, -90)
-        B.box((r.uniform(1.0, 3.5), 0.14, 0.04), (x, y, G + 0.11), (0.85, 0.95, 0.98), kind="water", jitter=0.0)
-    SX, SY = 7.0, -55.0  # sunset sun and its path on the water
-    B.cone(2.2, 2.2, 0.2, (SX, SY, G + 7.2), (1.0, 0.72, 0.35), segs=20, rot=(D(90), 0, 0), kind="glow", jitter=0)
-    B.cone(3.0, 3.0, 0.1, (SX, SY - 0.3, G + 7.2), (1.0, 0.55, 0.35), segs=20, rot=(D(90), 0, 0), kind="glow", jitter=0)
-    for k in range(26):
-        t = k / 26
-        y = SY + 2 + t * (shore - 3 - SY - 2)
-        w = 0.8 + t * 2.6
-        B.box((w * r.uniform(0.5, 1.0), 0.3 + t * 0.4, 0.02), (SX + r.uniform(-0.6, 0.6) * (1 + t), y, G + 0.13),
-              (0.95, 0.58, 0.32), kind="glow", jitter=0.0)
-    for (x, y, w, h) in ((-45, -70, 14, 3.5), (-28, -78, 8, 2.2), (40, -72, 16, 4.0), (60, -80, 10, 2.5)):
-        B.cone(w, w * 0.3, h, (x, y, G + h / 2), (0.32, 0.3, 0.4), segs=8, scale=(1.4, 0.6, 1), jitter=0.04)
-    willys_rock(-9.0, -16.5)
-    paraw(1.5, -21, 0.3, (0.95, 0.95, 0.92), stripe=(0.85, 0.2, 0.15))
-    paraw(14, -27, -0.2, (0.95, 0.78, 0.2))
-    paraw(-20, -32, 0.5, (0.9, 0.3, 0.45), stripe=(0.98, 0.98, 0.95))
-    paraw(25, -40, -0.4, (0.15, 0.55, 0.85))
-    for (x, y, a, tr) in ((9.0, -10.5, D(80), (0.1, 0.4, 0.8)), (14.5, -11.2, D(95), (0.85, 0.2, 0.2)),
-                          (-15.5, -10.5, D(100), (0.1, 0.6, 0.35)), (19.5, -13.5, D(70), (0.95, 0.7, 0.1))):
-        banca(x, y, a, tr)
-    for k in range(32):
-        side = -1 if k % 2 else 1
-        x = side * r.uniform(8.5, 45)
-        y = r.uniform(-5.5, 8)
-        if not free(x, y, 0.5):
+    # sand: dry and warm near the board, a darker wet band at the water's edge
+    cell = 2.5
+    for i in range(int(180 / cell)):
+        for j in range(int(75 / cell)):
+            x0, y0 = -90 + i * cell, SHORE - 1.5 + j * cell
+            yc = y0 + cell / 2
+            c = mix(WET, SAND, (yc - SHORE) / 3.0) if yc < SHORE + 3 else mix(SAND, (0.94, 0.86, 0.7), (yc - 2) / 25)
+            B.quad([(x0, y0, G), (x0 + cell, y0, G), (x0 + cell, y0 + cell, G), (x0, y0 + cell, G)], jit(c, 0.025, r), jitter=0)
+    sand_ripples(r, -30, 30, SHORE + 2.0, 13, 90)
+    for (x, y, a, n) in ((9.5, -2.0, D(200), 16), (-10.5, 0.5, D(170), 14), (4.0, 8.0, D(90), 18), (-6.0, 9.5, D(-80), 14)):
+        footprints(r, x, y, a, n)
+    for k in range(70):  # shells, starfish and coconuts on the sand
+        x, y = r.uniform(-24, 24), r.uniform(SHORE + 0.4, 12)
+        if in_clear(x, y, 0.4):
             continue
-        palm(x, y, lean=r.uniform(0.25, 0.65), ang=D(-90) + r.uniform(-0.5, 0.5), r=r, s=1.05)
-    for (x, y, a) in ((-14, 4, D(180)), (15, 3.5, D(180)), (-24, 2, D(185)), (26, 4, D(175))):
-        beach_bar(x, y, a, r=r)
-    for (x, y, c) in ((-9.5, -3.5, (0.95, 0.3, 0.2)), (10.0, -3.0, (0.15, 0.55, 0.9)), (-12.5, -1.0, (0.98, 0.8, 0.15)),
-                      (12.8, -0.5, (0.2, 0.75, 0.4)), (-18, -3.5, (0.95, 0.5, 0.7)), (18.5, -4.0, (0.98, 0.98, 0.95))):
-        B.box((0.08, 0.08, 2.4), (x, y, G + 1.2), (0.9, 0.9, 0.9))
-        B.cone(1.4, 0.08, 0.55, (x, y, G + 2.35), c, segs=8, jitter=0.0)
-        B.cone(1.42, 1.42, 0.08, (x, y, G + 2.06), tuple(min(1, v * 1.1) for v in c), segs=8)
-        for dx in (0.9, -0.9):
-            B.box((0.75, 1.9, 0.12), (x + dx, y + 0.2, G + 0.32), (0.95, 0.95, 0.93))
-            B.box((0.75, 0.6, 0.1), (x + dx, y + 1.05, G + 0.55), (0.95, 0.95, 0.93), rot=(D(40), 0, 0))
-            B.box((0.7, 1.4, 0.05), (x + dx, y + 0.0, G + 0.41), (0.2, 0.55, 0.85) if dx > 0 else (0.95, 0.5, 0.3))
-    cx_, cy_ = 9.2, -5.6  # sandcastle
-    B.box((1.4, 1.2, 0.5), (cx_, cy_, G + 0.25), (0.88, 0.82, 0.68))
-    for dx, dy in ((-0.6, -0.5), (0.6, -0.5), (-0.6, 0.5), (0.6, 0.5)):
-        B.cone(0.22, 0.18, 0.75, (cx_ + dx, cy_ + dy, G + 0.38), (0.86, 0.8, 0.66), segs=8)
-    B.cone(0.3, 0.05, 0.5, (cx_, cy_, G + 0.75), (0.86, 0.8, 0.66), segs=8)
-    for (x, y, c) in ((-11, -6.2, (0.95, 0.75, 0.1)), (-12.6, -6.0, (0.9, 0.25, 0.2))):
-        B.box((0.7, 2.6, 0.3), (x, y, G + 0.15), c, rot=(0, 0, D(10)), kind="gloss")
-    for k in range(10):
-        x = r.choice([-1, 1]) * r.uniform(8.5, 20); y = r.uniform(-6.5, -1)
-        if free(x, y, 0.3):
-            person(x, y, r.uniform(0, TAU), shirt=jit(r.choice([(0.95, 0.4, 0.3), (0.3, 0.7, 0.9), (0.98, 0.95, 0.9)]), 0.1, r),
-                   pants=(0.2, 0.3, 0.6), s=0.7)
-    for (x, y, rr, hh) in ((-40, 16, 14, 6), (36, 18, 16, 7), (0, 40, 20, 9)):
-        lump(x, y, rr, hh, r, color=(0.16, 0.4, 0.12), sx=1.0, segs=14)
-    for (x, y, z, s) in ((-30, -80, 14, 1.6), (-8, -90, 18, 1.4), (30, -85, 15, 1.8), (50, -70, 11, 1.2)):
-        cloud(x, y, z, s=s, r=r, color=(1.0, 0.78, 0.66))
-    return dict(sky="#ff9f72", fog="#ffc49f", sun="#ffc690", hideTable=True)
+        (starfish if k % 6 == 0 else shell)(x, y, r.uniform(0, TAU), r)
+    for (x, y) in ((-13.2, 3.2), (-12.6, 3.6), (14.6, 1.8), (15.1, 2.4), (-17.0, -2.0), (19.5, 0.2)):
+        coconut(x, y, r)
+    # surf: foam fringes, wet sheen and lacy wave edges
+    foam_line(SHORE - 0.05, 0.25, 0.32, 0.0, -90, 90, 0.35, (0.99, 0.99, 1.0), 0.02)
+    foam_line(SHORE - 0.7, 0.3, 0.26, 1.3, -90, 90, 0.22, (0.92, 0.98, 0.98), 0.05)
+    foam_line(SHORE - 1.9, 0.35, 0.21, 2.4, -90, 90, 0.16, (0.85, 0.96, 0.96), 0.07)
+    for k in range(40):
+        B.box((r.uniform(0.4, 1.4), 0.12, 0.02), (r.uniform(-40, 40), SHORE + r.uniform(0.1, 0.5), G + 0.008), (0.86, 0.8, 0.68), jitter=0)
+    # sea: turquoise shallows deepening to blue, with wave crests and glints
+    bands = [(SHORE + 0.3, SHORE - 2.0, (0.62, 0.92, 0.88)), (SHORE - 2.0, SHORE - 4.5, (0.4, 0.86, 0.84)),
+             (SHORE - 4.5, SHORE - 8.0, (0.2, 0.74, 0.78)), (SHORE - 8.0, SHORE - 13.0, (0.12, 0.6, 0.7)),
+             (SHORE - 13.0, SHORE - 22.0, (0.08, 0.48, 0.62)), (SHORE - 22.0, SHORE - 40.0, (0.08, 0.38, 0.55)),
+             (SHORE - 40.0, -220.0, (0.18, 0.36, 0.5))]
+    for i, (y0, y1, c) in enumerate(bands):
+        B.box((260, y0 - y1, 0.06), (0, (y0 + y1) / 2, G + 0.0 + i * 0.003), c, kind="water", jitter=0.0)
+    for k in range(70):  # sandy patches and coral shadows in the shallows
+        B.box((r.uniform(0.6, 2.2), r.uniform(0.3, 0.9), 0.02), (r.uniform(-45, 45), r.uniform(SHORE - 7, SHORE - 1), G + 0.07),
+              (0.48, 0.88, 0.86) if k % 3 else (0.22, 0.58, 0.6), kind="water", jitter=0.05)
+    for k in range(140):
+        x = r.uniform(-90, 90); y = r.uniform(SHORE - 6, -110)
+        B.box((r.uniform(1.0, 3.6), 0.14, 0.04), (x, y, G + 0.1), (0.85, 0.96, 0.98), kind="water", jitter=0.0)
+    SX, SY = 1.0, -46.0  # low sun with halos, and its glittering path across the water
+    B.cone(2.1, 2.1, 0.2, (SX, SY, G + 5.6), (1.0, 0.86, 0.5), segs=24, rot=(D(90), 0, 0), kind="glow", jitter=0)
+    B.cone(2.7, 2.7, 0.1, (SX, SY - 0.3, G + 5.6), (1.0, 0.72, 0.45), segs=24, rot=(D(90), 0, 0), kind="glow", jitter=0)
+    B.cone(3.6, 3.6, 0.1, (SX, SY - 0.6, G + 5.6), (1.0, 0.6, 0.45), segs=24, rot=(D(90), 0, 0), kind="glow", jitter=0)
+    for k in range(40):
+        t = k / 40
+        y = SY + 3 + t * (SHORE - 4 - SY - 3)
+        w = 0.6 + t * 2.4
+        if r.random() < 0.3:
+            continue
+        B.box((w * r.uniform(0.4, 1.0), 0.18 + t * 0.3, 0.02), (SX + r.uniform(-0.8, 0.8) * (1 + t), y, G + 0.12),
+              mix((1.0, 0.72, 0.4), (1.0, 0.88, 0.66), t), kind="glow", jitter=0.0)
+    for (x, y, w, h, g) in ((-42, -78, 13, 4.0, (0.4, 0.44, 0.38)), (-26, -86, 8, 2.4, (0.46, 0.46, 0.42)),
+                            (36, -80, 15, 4.6, (0.4, 0.44, 0.38)), (58, -88, 10, 3.0, (0.46, 0.46, 0.42)),
+                            (12, -98, 7, 1.8, (0.55, 0.5, 0.5))):
+        island(x, y, w, h, r, green=g)
+    willys_rock(-10.5, -17.5)
+    paraw(3.5, -24, 0.3, (0.95, 0.25, 0.2), stripe=(0.98, 0.98, 0.95))
+    paraw(14, -29, -0.2, (0.98, 0.82, 0.2), stripe=(0.2, 0.5, 0.85))
+    paraw(22, -40, 0.5, (0.2, 0.72, 0.72))
+    paraw(-20, -33, -0.4, (0.6, 0.3, 0.75), stripe=(0.98, 0.98, 0.95))
+    paraw(-30, -46, 0.2, (0.95, 0.5, 0.25), s=0.9)
+    paraw(32, -52, -0.3, (0.95, 0.95, 0.92), stripe=(0.85, 0.2, 0.15), s=0.9)
+    for (x, y, a, tr, rf) in ((10.0, -11.0, D(80), (0.15, 0.45, 0.85), (0.95, 0.95, 0.95)),
+                              (16.0, -12.0, D(95), (0.88, 0.22, 0.2), (0.98, 0.85, 0.3)),
+                              (-17.5, -11.0, D(100), (0.15, 0.62, 0.38), (0.95, 0.95, 0.95)),
+                              (22.0, -14.5, D(70), (0.98, 0.72, 0.12), (0.2, 0.5, 0.85)),
+                              (-24.0, -13.5, D(85), (0.2, 0.5, 0.85), (0.95, 0.4, 0.35))):
+        banca(x, y, a, tr, roof=rf)
+    # palms leaning over the sand, and beach bars set back
+    for (x, y, lean, s_) in ((-12.5, 4.5, 0.6, 1.25), (-15.5, -1.5, 0.45, 1.15), (-20, 3.0, 0.35, 1.2), (-26, -0.5, 0.5, 1.1),
+                             (13.0, 5.0, 0.55, 1.2), (16.5, -2.0, 0.5, 1.2), (21.5, 2.5, 0.4, 1.15), (28, -1.0, 0.55, 1.1),
+                             (-11.0, 11.0, 0.5, 1.3), (12.0, 12.0, 0.45, 1.3)):
+        palm(x, y, lean=lean, ang=D(-90) + r.uniform(-0.6, 0.6) - (0.5 if x < 0 else -0.5), r=r, s=s_)
+    scatter(lambda x, y, rr: palm(x, y, lean=rr.uniform(0.2, 0.5), r=rr, s=1.1), 26, 26, 55, 51, arc=(D(12), D(168)))
+    for (x, y, a) in ((-24, 7.5, D(180)), (25, 8.0, D(180)), (-34, 4.0, D(185)), (35, 5.0, D(175))):
+        nipa_bar(x, y, a, r)
+    lifeguard_tower(19.0, -3.2)
+    # umbrellas, loungers, sandcastles and people on both sides of the board
+    for (x, y, c1, c2) in ((9.8, -3.6, (0.95, 0.42, 0.3), (0.98, 0.95, 0.9)), (-10.0, -3.2, (0.25, 0.6, 0.92), (0.98, 0.95, 0.9)),
+                           (12.5, 1.8, (0.98, 0.82, 0.2), (0.98, 0.95, 0.9)), (-13.5, 1.0, (0.3, 0.75, 0.45), (0.98, 0.95, 0.9)),
+                           (-17.5, -4.6, (0.95, 0.5, 0.7), (0.98, 0.95, 0.9)), (17.5, 3.0, (0.2, 0.55, 0.9), (0.98, 0.85, 0.3))):
+        beach_umbrella(x, y, c1, c2, r)
+    sandcastle(8.6, -6.0, 1.0, r)
+    sandcastle(-8.2, -5.6, 0.75, r, flag=(0.2, 0.5, 0.95))
+    sandcastle(10.5, 6.5, 0.8, r, flag=(0.98, 0.8, 0.2))
+    bucket_spade(9.8, -5.6, (0.95, 0.3, 0.25), r)
+    bucket_spade(-7.0, -5.0, (0.2, 0.6, 0.95), r)
+    for (x, y, c) in ((-11.6, -6.0, (0.98, 0.78, 0.12)), (-13.2, -5.9, (0.92, 0.26, 0.2)), (14.2, -6.3, (0.2, 0.6, 0.9))):
+        B.box((0.7, 2.6, 0.28), (x, y, G + 0.14), c, rot=(0, 0, D(10)), kind="gloss")
+        B.box((0.5, 0.8, 0.06), (x, y + 0.1, G + 0.3), (0.12, 0.12, 0.12), rot=(0, 0, D(10)))
+    people = [((0.95, 0.4, 0.3), (0.2, 0.3, 0.6)), ((0.3, 0.7, 0.9), (0.95, 0.95, 0.9)), ((0.98, 0.95, 0.9), (0.85, 0.3, 0.3)),
+              ((0.98, 0.8, 0.2), (0.2, 0.25, 0.3)), ((0.4, 0.8, 0.5), (0.3, 0.45, 0.8))]
+    for (x, y, a) in ((8.2, -4.6, 0.6), (-9.0, -4.4, -0.3), (11.5, -1.0, 2.4), (-12.0, -1.5, 3.4), (15.0, -5.2, 1.0),
+                      (-15.5, -6.2, 0.2), (6.5, -6.6, 2.8), (-6.8, -6.8, 1.6), (18.5, 5.5, 3.0), (-18.0, 4.5, 3.2),
+                      (-22.0, -5.0, 0.4), (23.5, -5.5, 2.2)):
+        sh, pa = r.choice(people)
+        person(x, y, a, shirt=sh, pants=pa, s=0.7)
+    for k in range(6):  # swimmers' heads in the shallows
+        x = r.choice([-1, 1]) * r.uniform(5, 20)
+        B.box((0.2, 0.2, 0.22), (x, SHORE - r.uniform(2.5, 5), G + 0.12), (0.55, 0.4, 0.3))
+    for (x, y, rr, hh) in ((-42, 18, 14, 6), (38, 20, 16, 7), (0, 42, 20, 9)):
+        lump(x, y, rr, hh, r, color=(0.18, 0.42, 0.14), sx=1.0, segs=14)
+    for (x, y, z, s_) in ((-34, -84, 15, 2.0), (-10, -95, 20, 1.6), (26, -88, 16, 2.2), (52, -76, 13, 1.6), (-56, -74, 12, 1.5)):
+        lowpoly_cloud(x, y, z, s_, r)
+    return dict(sky="#f39a78", fog="#ffcfa6", sun="#ffc284", fill=0.7, skyLight="#ffe3c6", hideTable=True,
+                board=dict(light="#f2e3c4", dark="#dcc69c", line="#fffaf0", corner="#f07a55"))
 
 THEMES = dict(mayon=theme_mayon, chocolate_hills=theme_chocolate, banaue=theme_banaue,
               intramuros=theme_intramuros, boracay=theme_boracay)
