@@ -3,7 +3,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { LOW_QUALITY } from './quality.ts';
 
 /** Board themes: the classic war-room table, or a blocky Philippine landmark around the board. */
-export type ThemeId = 'classic' | 'mayon' | 'chocolate_hills' | 'banaue' | 'intramuros' | 'boracay';
+export type ThemeId = 'classic' | 'mayon' | 'chocolate_hills' | 'banaue' | 'intramuros' | 'rizal_park' | 'boracay';
 
 export interface ThemeInfo {
   id: ThemeId;
@@ -17,6 +17,7 @@ export const THEMES: ThemeInfo[] = [
   { id: 'chocolate_hills', name: 'Chocolate Hills', place: 'Bohol' },
   { id: 'banaue', name: 'Banaue Rice Terraces', place: 'Ifugao' },
   { id: 'intramuros', name: 'Intramuros', place: 'Manila' },
+  { id: 'rizal_park', name: 'Rizal Park', place: 'Manila' },
   { id: 'boracay', name: 'Boracay', place: 'Aklan' },
 ];
 

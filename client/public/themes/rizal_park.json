@@ -1,0 +1,21 @@
+{
+  "sky": "#97c0dc",
+  "fog": "#f3d3a6",
+  "sun": "#ffcc85",
+  "fill": 0.6,
+  "skyLight": "#ffe8c8",
+  "hideTable": true,
+  "board": {
+    "light": "#ebe3d1",
+    "dark": "#a8956f",
+    "line": "#fbf8f0",
+    "corner": "#d9a93a"
+  },
+  "id": "rizal_park",
+  "ground": -0.3,
+  "clearZone": [
+    7.2,
+    6.6
+  ],
+  "tris": 45606
+}
