@@ -23,7 +23,10 @@ D = math.radians
 TAU = math.tau
 GROUND = -0.3
 G = GROUND
-KINDS = ["matte", "water", "glow", "gloss"]
+# Material kinds. The game upgrades each by name ("Theme <kind>"): water ripples, leaf sways,
+# cloth flutters, metal shines, glass is see-through, flame flickers, glow is a steady light.
+# Append only: a kind's position is its material slot.
+KINDS = ["matte", "water", "glow", "gloss", "leaf", "cloth", "metal", "glass", "flame"]
 
 # ------------------------------------------------------------------ mesh builder
 class Builder:
@@ -133,10 +136,15 @@ def make_mat(kind):
     ca = nt.nodes.new("ShaderNodeVertexColor")
     ca.layer_name = "Col"
     nt.links.new(ca.outputs["Color"], b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = {"matte": 0.9, "water": 0.12, "glow": 0.6, "gloss": 0.35}[kind]
-    if kind == "glow":
+    b.inputs["Roughness"].default_value = {"matte": 0.9, "water": 0.12, "glow": 0.6, "gloss": 0.35, "leaf": 0.85,
+                                           "cloth": 0.8, "metal": 0.32, "glass": 0.05, "flame": 0.6}[kind]
+    if kind == "metal":
+        b.inputs["Metallic"].default_value = 0.85
+    if kind == "glass":
+        b.inputs["Alpha"].default_value = 0.45
+    if kind in ("glow", "flame"):
         nt.links.new(ca.outputs["Color"], b.inputs["Emission Color"])
-        b.inputs["Emission Strength"].default_value = 1.0
+        b.inputs["Emission Strength"].default_value = 1.0 if kind == "glow" else 2.0
     return mt
 
 B = None  # current builder
@@ -230,7 +238,7 @@ def palm(x, y, h=None, lean=None, ang=None, s=1.0, r=None):
             q = dv.to_track_quat("Y", "Z").to_matrix()
             w = (0.46 - sgi * 0.1) * s
             green = mix((0.14, 0.42, 0.1), (0.36, 0.5, 0.12), sgi / segs + r.uniform(-0.1, 0.1))
-            B.box((w, L, 0.05 * s), c, jit(green, 0.1, r), mat=q, jitter=0.03)
+            B.box((w, L, 0.05 * s), c, jit(green, 0.1, r), mat=q, jitter=0.03, kind="leaf")
             p = p + dv * L
     for k in range(4):
         a = k * TAU / 4 + 0.4
@@ -246,18 +254,18 @@ def tree(x, y, s=1.0, palette=((0.13, 0.36, 0.11), (0.18, 0.43, 0.13), (0.1, 0.3
         sz = r.uniform(0.7, 1.15) * s
         B.box((sz, sz * r.uniform(0.85, 1.1), sz * 0.75),
               (x + r.uniform(-0.55, 0.55) * s, y + r.uniform(-0.55, 0.55) * s, G + th + 0.45 * s + r.uniform(0, 0.75) * s),
-              jit(r.choice(palette), 0.1, r), rot=(0, 0, r.uniform(0, 0.8)), jitter=0.06)
+              jit(r.choice(palette), 0.1, r), rot=(0, 0, r.uniform(0, 0.8)), jitter=0.06, kind="leaf")
 
 def bush(x, y, s=1.0, palette=((0.14, 0.38, 0.11), (0.19, 0.44, 0.13)), flowers=None, r=None):
     r = r or rnd
     for k in range(r.randint(2, 4)):
         sz = r.uniform(0.35, 0.6) * s
         B.box((sz, sz, sz * 0.8), (x + r.uniform(-0.3, 0.3) * s, y + r.uniform(-0.3, 0.3) * s, G + sz * 0.4),
-              jit(r.choice(palette), 0.1, r), rot=(0, 0, r.uniform(0, 1)))
+              jit(r.choice(palette), 0.1, r), rot=(0, 0, r.uniform(0, 1)), kind="leaf")
     if flowers:
         for k in range(r.randint(3, 6)):
             B.box((0.12, 0.12, 0.12), (x + r.uniform(-0.4, 0.4) * s, y + r.uniform(-0.4, 0.4) * s, G + r.uniform(0.3, 0.55) * s),
-                  jit(flowers, 0.1, r))
+                  jit(flowers, 0.1, r), kind="leaf")
 
 def banana(x, y, s=1.0, r=None):
     r = r or rnd
@@ -1508,7 +1516,7 @@ def acacia(x, y, s=1.0, r=None):
         sz = r.uniform(0.9, 1.5) * s
         B.box((sz * 1.3, sz * 1.3, sz * 0.4), (x + r.uniform(-1.5, 1.5) * s, y + r.uniform(-1.5, 1.5) * s,
                                                 G + 2.9 * s + r.uniform(0, 0.55) * s + k * 0.013),
-              jit(r.choice([(0.16, 0.38, 0.12), (0.21, 0.45, 0.14), (0.13, 0.32, 0.1)]), 0.08, r), rot=(0, 0, r.uniform(0, 1)))
+              jit(r.choice([(0.16, 0.38, 0.12), (0.21, 0.45, 0.14), (0.13, 0.32, 0.1)]), 0.08, r), rot=(0, 0, r.uniform(0, 1)), kind="leaf")
 
 def city_wall(x0, y0, x1, y1, h=3.6, thick=2.2, r=None):
     r = r or rnd
@@ -1570,20 +1578,21 @@ def parapet(x0, y0, x1, y1, h=1.05, thick=0.85, r=None, piers=3.4):
 
 def lantern(x, y, z):
     """Black iron lantern with a warm glow, on a short post."""
-    B.box((0.12, 0.12, 0.55), (x, y, z + 0.27), (0.07, 0.07, 0.07))
-    B.box((0.42, 0.42, 0.08), (x, y, z + 0.58), (0.07, 0.07, 0.07))
-    B.box((0.32, 0.32, 0.46), (x, y, z + 0.85), (1.0, 0.82, 0.5), kind="glow")
+    B.box((0.12, 0.12, 0.55), (x, y, z + 0.27), (0.07, 0.07, 0.07), kind="metal")
+    B.box((0.42, 0.42, 0.08), (x, y, z + 0.58), (0.07, 0.07, 0.07), kind="metal")
+    B.box((0.18, 0.18, 0.26), (x, y, z + 0.78), (1.0, 0.72, 0.32), kind="flame")
+    B.box((0.32, 0.32, 0.46), (x, y, z + 0.85), (0.95, 0.85, 0.65), kind="glass", jitter=0)
     for dx, dy in ((-0.17, -0.17), (0.17, -0.17), (-0.17, 0.17), (0.17, 0.17)):
-        B.box((0.05, 0.05, 0.5), (x + dx, y + dy, z + 0.85), (0.07, 0.07, 0.07))
-    B.cone(0.33, 0.06, 0.26, (x, y, z + 1.21), (0.07, 0.07, 0.07), segs=4, rot=(0, 0, D(45)))
-    B.box((0.08, 0.08, 0.14), (x, y, z + 1.4), (0.07, 0.07, 0.07))
+        B.box((0.05, 0.05, 0.5), (x + dx, y + dy, z + 0.85), (0.07, 0.07, 0.07), kind="metal")
+    B.cone(0.33, 0.06, 0.26, (x, y, z + 1.21), (0.07, 0.07, 0.07), segs=4, rot=(0, 0, D(45)), kind="metal")
+    B.box((0.08, 0.08, 0.14), (x, y, z + 1.4), (0.07, 0.07, 0.07), kind="metal")
 
 def street_lamp(x, y, z=None):
     z = G if z is None else z
     B.box((0.3, 0.3, 0.25), (x, y, z + 0.12), (0.08, 0.08, 0.08))
-    B.box((0.1, 0.1, 2.8), (x, y, z + 1.6), (0.08, 0.08, 0.08))
+    B.box((0.1, 0.1, 2.8), (x, y, z + 1.6), (0.08, 0.08, 0.08), kind="metal")
     B.box((0.3, 0.3, 0.4), (x, y, z + 3.2), (1.0, 0.85, 0.55), kind="glow")
-    B.cone(0.28, 0.05, 0.22, (x, y, z + 3.52), (0.08, 0.08, 0.08), segs=4, rot=(0, 0, D(45)))
+    B.cone(0.28, 0.05, 0.22, (x, y, z + 3.52), (0.08, 0.08, 0.08), segs=4, rot=(0, 0, D(45)), kind="metal")
 
 def flower_pot(x, y, z, r):
     """Terracotta pot with a bougainvillea bush in magenta bloom."""
@@ -1592,10 +1601,10 @@ def flower_pot(x, y, z, r):
     for k in range(9):
         sz = r.uniform(0.3, 0.5)
         B.box((sz, sz, sz * 0.8), (x + r.uniform(-0.45, 0.45), y + r.uniform(-0.45, 0.45), z + 0.85 + r.uniform(0, 0.55)),
-              jit((0.18, 0.4, 0.13), 0.1, r), rot=(0, 0, r.uniform(0, 1)))
+              jit((0.18, 0.4, 0.13), 0.1, r), rot=(0, 0, r.uniform(0, 1)), kind="leaf")
     for k in range(26):
         B.box((0.16, 0.16, 0.14), (x + r.uniform(-0.6, 0.6), y + r.uniform(-0.6, 0.6), z + 0.95 + r.uniform(0, 0.7)),
-              jit(r.choice([(0.88, 0.2, 0.55), (0.95, 0.35, 0.65), (0.78, 0.15, 0.45)]), 0.06, r))
+              jit(r.choice([(0.88, 0.2, 0.55), (0.95, 0.35, 0.65), (0.78, 0.15, 0.45)]), 0.06, r), kind="leaf")
 
 def cannon(x, y, a):
     """Spanish bronze-and-iron cannon on a wooden carriage with spoked wheels; barrel points along +x (rotated by a)."""
@@ -1619,8 +1628,8 @@ def cannon(x, y, a):
             t = i * TAU / 12
             ring.append(at(x, y, a, px, pr * math.cos(t), G + 0.95 + pr * math.sin(t) + px * 0.08))
         rings.append(ring)
-    B.loft(rings, iron, kind="gloss", jitter=0.02)
-    B.cone(0.12, 0.12, 0.16, at(x, y, a, -1.05, 0, G + 0.87), iron, segs=8, rot=(0, D(90), a), kind="gloss")
+    B.loft(rings, (0.42, 0.3, 0.16), kind="metal", jitter=0.02)  # bronze
+    B.cone(0.12, 0.12, 0.16, at(x, y, a, -1.05, 0, G + 0.87), (0.42, 0.3, 0.16), segs=8, rot=(0, D(90), a), kind="metal")
     for k in range(4):  # stacked shot
         B.cone(0.12, 0.12, 0.2, at(x, y, a, -0.6 + (k % 2) * 0.26, 0.9, G + 0.12 + (k // 2) * 0.2), iron, segs=8)
 
@@ -1705,6 +1714,77 @@ def far_town(r):
             for i in range(int(h / 1.2)):
                 B.box((w + 0.02, d * 0.3, 0.25), (x, y + d / 2 - d * 0.14, G + 0.8 + i * 1.2), (0.45, 0.5, 0.56))
 
+def banderitas(p0, p1, sag, r, n=None):
+    """String of small triangular fiesta flags (cloth, so they flutter) between two points."""
+    p0, p1 = V(p0), V(p1)
+    n = n or max(4, int((p1 - p0).length / 0.55))
+    cols = [(0.86, 0.15, 0.15), (0.98, 0.82, 0.18), (0.15, 0.35, 0.8), (0.95, 0.95, 0.92), (0.2, 0.6, 0.25)]
+    along = (p1 - p0).normalized()
+    for k in range(n):
+        t0, t1 = k / n, (k + 0.8) / n
+        a = p0.lerp(p1, t0) - V((0, 0, sag * 4 * t0 * (1 - t0)))
+        b = p0.lerp(p1, t1) - V((0, 0, sag * 4 * t1 * (1 - t1)))
+        tip = (a + b) / 2 - V((0, 0, 0.38))
+        c = jit(cols[k % len(cols)], 0.05, r)
+        B.tri([a, b, tip], c, kind="cloth")
+        B.tri([b, a, tip], c, kind="cloth")
+    seg = 10
+    for k in range(seg):
+        t0, t1 = k / seg, (k + 1) / seg
+        a = p0.lerp(p1, t0) - V((0, 0, sag * 4 * t0 * (1 - t0)))
+        b = p0.lerp(p1, t1) - V((0, 0, sag * 4 * t1 * (1 - t1)))
+        d = b - a
+        B.box((0.025, 0.025, d.length), (a + b) / 2, (0.2, 0.18, 0.15), mat=d.normalized().to_track_quat("Z", "Y").to_matrix(), jitter=0)
+
+def ph_flag(x, y, z, h=3.2, a=0.0):
+    """Philippine flag on a pole: blue over red, white hoist triangle with a golden sun (cloth)."""
+    B.box((0.08, 0.08, h), (x, y, z + h / 2), (0.75, 0.75, 0.72), kind="metal")
+    B.box((0.16, 0.16, 0.12), (x, y, z + h + 0.06), (0.85, 0.7, 0.25), kind="metal")
+    L, H = 1.7, 0.85
+    def p(u, v, du=0.0):
+        return V(at(x, y, a, 0.06 + u, du, z + h - 0.05 - v))
+    B.quad([p(0, 0), p(L, 0), p(L, H / 2), p(0, H / 2)], (0.05, 0.22, 0.62), kind="cloth")
+    B.quad([p(0, H / 2), p(L, H / 2), p(L, H), p(0, H)], (0.8, 0.1, 0.13), kind="cloth")
+    B.tri([p(0, 0, 0.004), p(0.75, H / 2, 0.004), p(0, H, 0.004)], (0.96, 0.96, 0.93), kind="cloth")
+    B.box((0.16, 0.02, 0.16), p(0.24, H / 2, 0.008), (0.98, 0.8, 0.15), rot=(0, 0, a), kind="cloth", jitter=0)
+    B.quad([p(0, H / 2), p(0, 0), p(L, 0), p(L, H / 2)], (0.05, 0.22, 0.62), kind="cloth")  # back faces
+    B.quad([p(0, H), p(0, H / 2), p(L, H / 2), p(L, H)], (0.8, 0.1, 0.13), kind="cloth")
+
+def vendor_cart(x, y, a, body, awning, goods):
+    """Street vendor cart (sorbetes, kakanin) with a striped awning that flaps in the breeze."""
+    B.box((1.4, 0.8, 0.7), at(x, y, a, 0, 0, G + 0.75), body, rot=(0, 0, a), kind="gloss")
+    for dx in (-0.55, 0.55):
+        B.cone(0.3, 0.3, 0.08, at(x, y, a, dx, 0.44, G + 0.3), (0.12, 0.1, 0.08), segs=10, rot=(D(90), 0, a))
+    for dx, dy in ((-0.62, -0.32), (0.62, -0.32), (-0.62, 0.32), (0.62, 0.32)):
+        B.box((0.05, 0.05, 1.2), at(x, y, a, dx, dy, G + 1.7), (0.75, 0.75, 0.72), rot=(0, 0, a), kind="metal")
+    for k in range(6):
+        c = awning if k % 2 == 0 else (0.96, 0.95, 0.9)
+        B.box((1.6 / 6, 1.0, 0.04), at(x, y, a, -0.8 + (k + 0.5) * 1.6 / 6, 0, G + 2.32), c, rot=(D(-6), 0, a), kind="cloth", jitter=0)
+    for k in range(5):
+        B.box((0.18, 0.18, 0.18), at(x, y, a, -0.5 + k * 0.25, -0.1, G + 1.2), jit(goods, 0.1), rot=(0, 0, a))
+
+def wall_torch(x, y, z, a=0.0):
+    B.box((0.08, 0.3, 0.08), at(x, y, a, 0, 0.12, z), (0.08, 0.08, 0.08), rot=(D(30), 0, a), kind="metal")
+    B.cone(0.12, 0.08, 0.18, at(x, y, a, 0, 0.25, z + 0.15), (0.1, 0.09, 0.08), segs=6, kind="metal")
+    B.cone(0.1, 0.0, 0.32, at(x, y, a, 0, 0.25, z + 0.38), (1.0, 0.62, 0.2), segs=5, kind="flame")
+
+def lily_pads(x0, x1, y0, y1, n, r):
+    for k in range(n):
+        x, y = r.uniform(x0, x1), r.uniform(y0, y1)
+        if abs(x) < 3:
+            continue
+        B.cone(r.uniform(0.25, 0.45), r.uniform(0.25, 0.45), 0.02, (x, y, G + 0.06), jit((0.2, 0.45, 0.15), 0.1, r), segs=7, kind="leaf", jitter=0)
+        if r.random() < 0.3:
+            B.box((0.12, 0.12, 0.1), (x + 0.1, y, G + 0.1), (0.95, 0.7, 0.85), kind="leaf")
+
+def wall_vines(x0, x1, y, top, r, n=14):
+    for k in range(n):
+        x = r.uniform(x0, x1)
+        L = r.uniform(0.8, 2.4)
+        for j in range(int(L / 0.3)):
+            B.box((r.uniform(0.25, 0.45), 0.12, 0.3), (x + r.uniform(-0.15, 0.15), y, top - 0.15 - j * 0.3),
+                  jit((0.2, 0.42, 0.13), 0.12, r), kind="leaf")
+
 def theme_intramuros():
     """Golden-hour Intramuros: the board on a stone bastion inside the walls, with parapets, lanterns,
     cannons and a garita around it; beyond, a moat with an arched bridge, the walls of Fort Santiago
@@ -1765,6 +1845,19 @@ def theme_intramuros():
     for k in range(8):
         x = r.choice([-1, 1]) * r.uniform(12, 34)
         person(x, -21.0, r.uniform(0, TAU), shirt=jit(r.choice([(0.92, 0.9, 0.85), (0.85, 0.35, 0.3), (0.3, 0.45, 0.75)]), 0.1, r), s=0.7)
+    # fiesta details: banderitas over the promenade, flag over the gate, vendor carts, torches,
+    # lily pads in the moat, vines on the walls
+    for (xa, xb) in ((-28, -20), (-20, -12), (-12, -4.5), (4.5, 12), (12, 20), (20, 28)):
+        banderitas((xa, -14.6, G + 3.1), (xb, -14.6, G + 3.1), 0.5, r)
+    banderitas((-4.5, -14.6, G + 3.1), (4.5, -14.6, G + 3.1), 0.7, r)
+    ph_flag(-6.0, -20.3, G + 8.2, h=3.0, a=D(180))
+    vendor_cart(-23.5, -17.6, 0, (0.95, 0.85, 0.3), (0.85, 0.2, 0.2), (0.95, 0.6, 0.75))
+    vendor_cart(23.0, -18.0, D(180), (0.3, 0.55, 0.8), (0.2, 0.5, 0.85), (0.6, 0.35, 0.2))
+    for x in (-9.8, -2.2):
+        wall_torch(x, -19.3, G + 2.4, a=D(180))
+    lily_pads(-30, 30, -13.4, -10.4, 46, r)
+    wall_vines(-40, -16.5, -19.75, G + 3.4, r, n=12)
+    wall_vines(4.5, 40, -19.75, G + 3.4, r, n=12)
     # inside the walls: cathedral, houses, trees
     manila_cathedral(11.0, -36.0, tower=-1)
     for (x, y, a, w, wall, roof) in ((-22, -30, 0, 5.0, (0.9, 0.84, 0.72), (0.66, 0.27, 0.16)),
