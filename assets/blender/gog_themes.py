@@ -450,128 +450,396 @@ def lump(x, y, rr, hh, r, color=(0.17, 0.4, 0.12), sx=1.3, segs=16):
     B.loft(rings, lambda f: jit(color, 0.12, r), jitter=0.05)
 
 # ------------------------------------------------------------------ MAYON (Albay)
-def theme_mayon():
-    r = random.Random(11)
-    ground(lambda x, y: (0.27, 0.5, 0.17) if y > -40 else (0.22, 0.44, 0.15))
-    # the volcano: lofted near-perfect cone, concave profile, radial gullies and ash streaks
-    MX, MY, H, R = 5.0, -54.0, 12.0, 28.0
-    segs, rings = 40, 26
-    gullies = [r.uniform(0, TAU) for _ in range(11)]
+M_STONE = (0.52, 0.49, 0.44)
+M_STONE_LT = (0.64, 0.61, 0.55)
+M_STONE_DK = (0.36, 0.34, 0.31)
+M_MOSS = (0.3, 0.4, 0.17)
+BAMBOO = (0.72, 0.58, 0.3)
+BAMBOO_DK = (0.55, 0.42, 0.2)
+M_WOOD = (0.42, 0.26, 0.14)
+
+def m_stone(r, base=M_STONE):
+    return jit(mix(base, M_STONE_DK if r.random() < 0.5 else M_STONE_LT, r.random() * 0.5), 0.05, r)
+
+def fieldstone_wall(x0, y0, x1, y1, h, thick, r, z=None, moss=0.25):
+    """Rough wall of stacked fieldstones in uneven courses, mossy here and there."""
+    z = G if z is None else z
+    L = math.hypot(x1 - x0, y1 - y0); a = math.atan2(y1 - y0, x1 - x0)
+    rows = max(1, round(h / 0.32))
+    rh = h / rows
+    for row in range(rows):
+        t = -0.5 + (r.uniform(0.05, 0.3) if row % 2 else 0)
+        pos = 0.0
+        while pos < L - 0.05:
+            w = min(L - pos, r.uniform(0.38, 0.7))
+            cx, cy = x0 + (x1 - x0) * (pos + w / 2) / L, y0 + (y1 - y0) * (pos + w / 2) / L
+            c = mix(m_stone(r), M_MOSS, 0.55) if r.random() < moss * (0.3 + row / rows) else m_stone(r)
+            B.box((w - 0.04, thick + r.uniform(-0.04, 0.04), rh - 0.03), (cx, cy, z + rh * (row + 0.5)), c, rot=(0, 0, a), jitter=0.03)
+            pos += w
+    B.box((L, thick * 0.92, h * 0.96), ((x0 + x1) / 2, (y0 + y1) / 2, z + h * 0.48), M_STONE_DK, rot=(0, 0, a), jitter=0)  # mortar core
+
+def stone_pillar(x, y, h, w, r, z=None):
+    """Square fieldstone post with a dressed capstone."""
+    z = G if z is None else z
+    rows = max(2, round(h / 0.3))
+    for k in range(rows):
+        for (dx, dy) in ((-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)):
+            B.box((w * 0.52, w * 0.52, h / rows - 0.03), (x + dx * w * (1 if k % 2 else 0.95), y + dy * w, z + h / rows * (k + 0.5)),
+                  m_stone(r), rot=(0, 0, r.uniform(-0.04, 0.04)), jitter=0.03)
+    B.box((w * 0.94, w * 0.94, h), (x, y, z + h / 2), M_STONE_DK, jitter=0)
+    B.box((w + 0.18, w + 0.18, 0.16), (x, y, z + h + 0.08), M_STONE_LT)
+    B.box((w - 0.05, w - 0.05, 0.1), (x, y, z + h + 0.21), jit(M_STONE, 0.03, r))
+
+def bamboo_pole(p0, p1, rad=0.065, color=BAMBOO):
+    d = V(p1) - V(p0)
+    q = d.normalized().to_track_quat("Z", "Y").to_matrix()
+    mid = (V(p0) + V(p1)) / 2
+    B.box((rad * 2, rad * 2, d.length), mid, color, mat=q, jitter=0.06)
+    n = max(1, int(d.length / 0.7))
+    for k in range(1, n):  # nodes
+        B.box((rad * 2.3, rad * 2.3, 0.04), V(p0) + d * (k / n), BAMBOO_DK, mat=q, jitter=0.02)
+
+def bamboo_railing(x0, y0, x1, y1, z, r, h=1.0):
+    """Two bamboo rails lashed to short bamboo posts, sitting on a low stone wall."""
+    L = math.hypot(x1 - x0, y1 - y0)
+    n = max(1, int(L / 0.9))
+    for k in range(n + 1):
+        t = k / n
+        x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+        bamboo_pole((x, y, z), (x, y, z + h), rad=0.06, color=jit(BAMBOO, 0.06, r))
+    for hz in (0.45, 0.92):
+        bamboo_pole((x0, y0, z + h * hz), (x1, y1, z + h * hz), rad=0.075, color=jit(BAMBOO, 0.05, r))
+
+def bench(x, y, a, L=2.6):
+    """Plank bench on two chunky legs."""
+    for dx in (-0.28, -0.09, 0.09, 0.28):
+        B.box((0.17, L, 0.08), at(x, y, a, dx * 1.0, 0, G + 0.5), jit(M_WOOD, 0.06), rot=(0, 0, a), jitter=0.04)
+    for dy in (-L / 2 + 0.3, L / 2 - 0.3):
+        B.box((0.66, 0.16, 0.46), at(x, y, a, 0, dy, G + 0.23), (0.34, 0.2, 0.1), rot=(0, 0, a))
+    B.box((0.08, L - 0.6, 0.08), at(x, y, a, 0, 0, G + 0.2), (0.34, 0.2, 0.1), rot=(0, 0, a))
+
+def heliconia_pot(x, y, r, z=None):
+    """Terracotta pot of broad-leafed heliconia with red and orange bracts."""
+    z = G if z is None else z
+    B.cone(0.38, 0.5, 0.65, (x, y, z + 0.33), (0.62, 0.3, 0.17), segs=10)
+    B.cone(0.55, 0.55, 0.1, (x, y, z + 0.66), (0.54, 0.25, 0.14), segs=10)
+    for k in range(9):
+        a = k * TAU / 9 + r.uniform(-0.2, 0.2)
+        el = r.uniform(0.6, 1.1)
+        dv = V((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)))
+        q = dv.to_track_quat("Y", "Z").to_matrix()
+        L = r.uniform(0.7, 1.1)
+        B.box((0.26, L, 0.03), V((x, y, z + 0.7)) + dv * L / 2, jit((0.18, 0.45, 0.13), 0.12, r), mat=q, jitter=0.04)
+    for k in range(6):
+        px, py = x + r.uniform(-0.3, 0.3), y + r.uniform(-0.3, 0.3)
+        pz = z + r.uniform(1.0, 1.45)
+        B.box((0.035, 0.035, pz - z - 0.6), (px, py, (pz + z + 0.6) / 2), (0.22, 0.4, 0.13))
+        for j in range(3):
+            B.box((0.2, 0.08, 0.1), (px + (0.05 if j % 2 else -0.05), py, pz - j * 0.13),
+                  jit(r.choice([(0.88, 0.13, 0.1), (0.95, 0.35, 0.08), (0.85, 0.1, 0.18)]), 0.06, r),
+                  rot=(0, D(28 if j % 2 else -28), r.uniform(0, 3)))
+
+def river(pts, w, r, bank=(0.55, 0.5, 0.36)):
+    """Winding stream: sandy banks under clear water, with round joints at the bends."""
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        L = math.hypot(x1 - x0, y1 - y0); a = math.atan2(y1 - y0, x1 - x0)
+        B.box((L, w + 0.9, 0.03), ((x0 + x1) / 2, (y0 + y1) / 2, G + 0.015), bank, rot=(0, 0, a), jitter=0.03)
+        B.box((L, w, 0.05), ((x0 + x1) / 2, (y0 + y1) / 2, G + 0.035), (0.42, 0.62, 0.66), kind="water", rot=(0, 0, a), jitter=0)
+        for k in range(int(L / 2.5)):  # glints
+            t = r.random()
+            B.box((r.uniform(0.5, 1.2), 0.07, 0.01), (x0 + (x1 - x0) * t + r.uniform(-0.3, 0.3), y0 + (y1 - y0) * t, G + 0.065),
+                  (0.75, 0.85, 0.85), kind="water", rot=(0, 0, a), jitter=0)
+    for (x, y) in pts[1:-1]:
+        B.cone(w / 2 + 0.45, w / 2 + 0.45, 0.03, (x, y, G + 0.015), bank, segs=10)
+        B.cone(w / 2, w / 2, 0.05, (x, y, G + 0.036), (0.42, 0.62, 0.66), segs=10, kind="water", jitter=0)
+
+def near_poly(x, y, pts, d):
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        vx, vy = x1 - x0, y1 - y0
+        t = max(0, min(1, ((x - x0) * vx + (y - y0) * vy) / (vx * vx + vy * vy)))
+        if math.hypot(x - x0 - vx * t, y - y0 - vy * t) < d:
+            return True
+    return False
+
+def ruin_stone(r):
+    return jit(mix((0.47, 0.42, 0.36), (0.6, 0.55, 0.47), r.random()), 0.05, r)
+
+def ruin_wall(x0, y0, x1, y1, profile, thick, r, arches=(), z=None):
+    """A broken church wall: columns of coursed stone whose heights follow `profile` (list of
+    (t, height)), with arched openings at (t, width, height) and moss along the broken top."""
+    z = G if z is None else z
+    L = math.hypot(x1 - x0, y1 - y0); a = math.atan2(y1 - y0, x1 - x0)
+    step = 0.42
+    n = int(L / step)
+    def prof(t):
+        for (ta, ha), (tb, hb) in zip(profile, profile[1:]):
+            if ta <= t <= tb:
+                return ha + (hb - ha) * (t - ta) / max(1e-6, tb - ta)
+        return profile[-1][1]
+    for k in range(n):
+        t = (k + 0.5) / n
+        h = max(0.3, prof(t) + r.uniform(-0.35, 0.35))
+        lo = 0.0
+        for (at_, aw, ah) in arches:
+            if abs((t - at_) * L) < aw / 2:
+                dxa = (t - at_) * L / (aw / 2)
+                lo = ah - aw / 2 + (aw / 2) * math.sqrt(max(0, 1 - dxa * dxa))
+        cx, cy = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+        zz = lo
+        rows = 0
+        while zz < h - 0.05:
+            ch = min(h - zz, r.uniform(0.32, 0.5))
+            c = ruin_stone(r)
+            if zz + ch > h - 0.5 and r.random() < 0.5:
+                c = mix(c, M_MOSS, 0.6)
+            B.box((step * 0.98, thick + r.uniform(-0.05, 0.05), ch - 0.02), (cx, cy, z + zz + ch / 2), c, rot=(0, 0, a), jitter=0.02)
+            zz += ch
+            rows += 1
+        if h > lo + 1.2 and r.random() < 0.35:  # a fern or tuft on the broken top
+            B.box((0.35, 0.35, 0.25), (cx, cy, z + h + 0.1), jit((0.24, 0.46, 0.15), 0.12, r), rot=(0, 0, r.uniform(0, 1)))
+    for (at_, aw, ah) in arches:  # dark interior seen through each opening
+        cx, cy = x0 + (x1 - x0) * at_, y0 + (y1 - y0) * at_
+        arch_opening(cx, cy, z, aw * 0.98, ah, a=a, depth=thick * 0.6, color=(0.22, 0.24, 0.16))
+
+def cagsawa_tower(cx, cy, r):
+    """The Cagsawa belfry: four tapering stages of weathered stone with arched windows on every
+    face, cornices between the stages, and a grassy, mossy crown on the broken top."""
+    stages = [(2.6, 2.2), (2.25, 1.7), (1.95, 1.45), (1.6, 1.15)]  # (width, height)
+    z = G
+    B.box((3.6, 3.6, 0.35), (cx, cy, z + 0.17), M_STONE_DK)
+    z += 0.35
+    for si, (w, h) in enumerate(stages):
+        rows = max(3, round(h / 0.36))
+        for k in range(rows):  # coursed ashlar, each course a touch different
+            c = ruin_stone(r)
+            B.box((w + r.uniform(-0.03, 0.03), w + r.uniform(-0.03, 0.03), h / rows - 0.025), (cx, cy, z + h / rows * (k + 0.5)),
+                  c, jitter=0.03)
+            if r.random() < 0.5:  # patches of darker stone and moss
+                side = r.randint(0, 3); ang = side * math.pi / 2
+                ox, oy = rot2(r.uniform(-w / 3, w / 3), w / 2 + 0.01, ang)
+                B.box((r.uniform(0.3, 0.7), 0.04, h / rows * 0.8), (cx + ox, cy + oy, z + h / rows * (k + 0.5)),
+                      mix(ruin_stone(r), M_MOSS if r.random() < 0.5 else (0.3, 0.28, 0.24), 0.6), rot=(0, 0, ang), jitter=0.04)
+        win_w, win_h = (0.75, 1.3) if si == 0 else (0.65 - si * 0.06, 1.15 - si * 0.12)
+        for side in range(4):
+            ang = side * math.pi / 2
+            ox, oy = rot2(0, w / 2 + 0.01, ang)
+            arch_opening(cx + ox, cy + oy, z + (h - win_h) / 2, win_w, win_h, a=ang, depth=0.08, color=(0.08, 0.07, 0.06))
+            for sgn in (-1, 1):  # jambs
+                jx, jy = rot2(sgn * (win_w / 2 + 0.07), w / 2 + 0.03, ang)
+                B.box((0.12, 0.06, win_h - win_w / 2), (cx + jx, cy + jy, z + (h - win_h) / 2 + (win_h - win_w / 2) / 2), M_STONE_LT, rot=(0, 0, ang))
+        z += h
+        B.box((w + 0.28, w + 0.28, 0.18), (cx, cy, z + 0.09), M_STONE_LT, jitter=0.03)  # cornice
+        z += 0.18
+    # broken, overgrown crown
+    for k in range(10):
+        sz = r.uniform(0.45, 0.8)
+        B.box((sz, sz, sz * 0.7), (cx + r.uniform(-0.7, 0.7), cy + r.uniform(-0.7, 0.7), z + r.uniform(0.1, 0.55)),
+              jit(r.choice([(0.27, 0.42, 0.15), (0.34, 0.47, 0.18), (0.22, 0.36, 0.13)]), 0.1, r), rot=(0, 0, r.uniform(0, 1)))
+    B.cone(0.95, 0.25, 1.0, (cx, cy, z + 0.6), (0.3, 0.44, 0.17), segs=8, jitter=0.1)
+    B.cone(0.3, 0.05, 0.6, (cx + 0.2, cy, z + 1.35), (0.28, 0.42, 0.16), segs=5)
+    for k in range(7):  # vines down the faces
+        side = r.randint(0, 3); ang = side * math.pi / 2
+        w = stages[0][0]
+        ox, oy = rot2(r.uniform(-w / 2.6, w / 2.6), w / 2 + 0.03, ang)
+        L = r.uniform(0.8, 2.6)
+        B.box((0.16, 0.05, L), (cx + ox, cy + oy, G + 0.35 + L / 2 + r.uniform(0, 1.2)), jit((0.22, 0.38, 0.13), 0.1, r), rot=(0, 0, ang))
+
+def smoke_plume(x, y, z, r, n=12):
+    """Thin white plume rising from the crater and drifting downwind."""
+    for k in range(n):
+        t = k / (n - 1)
+        s = 0.5 + t * 1.6
+        px = x + t ** 1.2 * 16.0
+        pz = z + 0.4 + t * 2.2
+        for j in range(2):
+            rr = s * r.uniform(0.7, 1.0)
+            B.cone(rr, rr * 0.55, rr * 1.1, (px + r.uniform(-0.4, 0.4) * s, y + r.uniform(-0.5, 0.5), pz + j * 0.4 * s),
+                   mix((0.92, 0.9, 0.88), (0.99, 0.97, 0.95), t), segs=6, rot=(0, 0, r.uniform(0, 1)), jitter=0.03)
+
+def mayon_cone(MX, MY, H, R, r):
+    """Mayon: a near-perfect concave cone with radial gullies, green skirts, bare grey-brown
+    upper slopes, ash streaks and a small summit crater."""
+    segs, rings = 48, 30
+    gullies = [r.uniform(0, TAU) for _ in range(14)]
     def gully(th):
         g = 0.0
         for gth in gullies:
             d = math.atan2(math.sin(th - gth), math.cos(th - gth))
-            g = max(g, math.exp(-(d / 0.045) ** 2))
+            g = max(g, math.exp(-(d / 0.04) ** 2))
         return g
     ringpts = []
     for k in range(rings + 1):
         t = k / rings
         z = H * t
-        rr = R * (1 - t) ** 2.15 + 1.1 * (1 - t) + 0.9
+        rr = R * (1 - t) ** 1.9 + 1.4 * (1 - t) + 0.8
         ring = []
         for i in range(segs):
             th = i * TAU / segs
             mid = math.sin(math.pi * min(1, t * 1.4)) if t < 0.95 else 0
-            rad = rr * (1 - 0.07 * gully(th) * mid) * (1 + 0.012 * math.sin(5 * th + k))
+            rad = rr * (1 - 0.08 * gully(th) * mid) * (1 + 0.01 * math.sin(5 * th + k))
             ring.append((MX + rad * math.cos(th), MY + rad * math.sin(th), G + z))
         ringpts.append(ring)
     def volc_col(f):
         c = f.calc_center_median()
         t = (c.z - G) / H
         th = math.atan2(c.y - MY, c.x - MX)
-        if t < 0.22:
-            base = mix((0.12, 0.33, 0.09), (0.18, 0.38, 0.11), t / 0.22)
-        elif t < 0.42:
-            base = mix((0.22, 0.42, 0.13), (0.32, 0.34, 0.2), (t - 0.22) / 0.2)
-        elif t < 0.75:
-            base = mix((0.3, 0.27, 0.23), (0.38, 0.35, 0.31), (t - 0.42) / 0.33)
+        lit = 0.5 + 0.5 * math.cos(th - D(60))  # warm low sun from the right
+        if t < 0.18:
+            base = mix((0.12, 0.32, 0.08), (0.17, 0.37, 0.1), t / 0.18)
+        elif t < 0.45:
+            base = mix((0.2, 0.38, 0.11), (0.3, 0.3, 0.18), (t - 0.18) / 0.27)
+        elif t < 0.78:
+            base = mix((0.32, 0.27, 0.24), (0.4, 0.34, 0.32), (t - 0.45) / 0.33)
         else:
-            base = mix((0.4, 0.38, 0.35), (0.5, 0.48, 0.46), (t - 0.75) / 0.25)
+            base = mix((0.42, 0.37, 0.35), (0.52, 0.48, 0.46), (t - 0.78) / 0.22)
         g = gully(th)
-        if g > 0.25 and 0.12 < t < 0.97:
-            base = mix(base, (0.2, 0.18, 0.17), 0.75 * g)
-        if 0.35 < t and math.sin(th * 23) > 0.85:
-            base = mix(base, (0.62, 0.6, 0.57), 0.3)
-        return base
-    B.loft(ringpts, volc_col, jitter=0.03, cap_top=False)
+        if g > 0.25 and 0.1 < t < 0.97:
+            base = mix(base, (0.27, 0.24, 0.22) if t > 0.4 else (0.16, 0.32, 0.1), 0.7 * g)
+        if 0.4 < t and math.sin(th * 23) > 0.82:
+            base = mix(base, (0.7, 0.66, 0.62), 0.3)
+        return mix(base, (base[0] * 1.15, base[1] * 1.05, base[2] * 0.95), lit)
+    B.loft(ringpts, volc_col, jitter=0.025, cap_top=False)
     top = ringpts[-1]
-    inner = [(MX + 0.55 * math.cos(i * TAU / segs), MY + 0.55 * math.sin(i * TAU / segs), G + H - 0.35) for i in range(segs)]
-    B.loft([top, inner], (0.33, 0.3, 0.28), jitter=0.04)
-    for k in range(10):
-        cloud(MX + 0.8 + k ** 1.35 * 0.9, MY + 0.3 * k, G + H + 0.9 + k * 0.75, s=0.35 + k * 0.1, r=r,
-              color=mix((0.88, 0.88, 0.9), (0.98, 0.98, 1.0), k / 10))
-    for gth in gullies:  # lahar fans at the foot of the gullies
-        rr = R * 0.62
-        B.box((3.5, 1.4, 0.06), (MX + rr * math.cos(gth), MY + rr * math.sin(gth), G + 0.8), (0.42, 0.4, 0.36),
-              rot=(0, 0, gth), jitter=0.05)
-    for k in range(45):  # forest belt
-        th = r.uniform(0, TAU); d = r.uniform(R * 0.92, R * 1.25)
+    inner = [(MX + 0.6 * math.cos(i * TAU / segs), MY + 0.6 * math.sin(i * TAU / segs), G + H - 0.4) for i in range(segs)]
+    B.loft([top, inner], (0.33, 0.29, 0.27), jitter=0.04)
+    for k in range(60):  # forest on the lower skirts
+        th = r.uniform(0, TAU); d = r.uniform(R * 0.7, R * 1.05)
         x, y = MX + d * math.cos(th), MY + d * math.sin(th)
-        if in_view(x, y, 6):
-            tree(x, y, r.uniform(1.4, 2.2), r=r)
-    for (hx, hy, hr, hh) in ((-34, -52, 12, 4.5), (-20, -46, 8, 3), (34, -50, 12, 4.2), (24, -44, 7, 2.6)):
-        lump(hx, hy, hr, hh, r, color=(0.2, 0.43, 0.13))
-    far_ridge(-100, -120, 120, 3, 6, (0.4, 0.5, 0.58), 7, step=6)
-    # Cagsawa ruins: the bell tower and the broken church walls, in a park
-    cx, cy = -9.5, -21.0
-    def stone_col(f):
-        c = f.calc_center_median()
-        n = math.sin(c.x * 3.1) * math.sin(c.z * 2.7) * 0.5 + 0.5
-        return mix(mix((0.44, 0.4, 0.34), (0.56, 0.52, 0.45), n), (0.24, 0.36, 0.16), 0.55 if (c.z - G) > 6.3 else 0.0)
-    B.box((7.5, 6.5, 0.12), (cx + 2.4, cy + 0.6, G + 0.06), (0.25, 0.5, 0.17))
-    B.box((2.3, 2.3, 3.2), (cx, cy, G + 1.6), stone_col, jitter=0.05)
-    B.box((2.5, 2.5, 0.3), (cx, cy, G + 3.25), stone_col)
-    B.box((1.9, 1.9, 2.2), (cx, cy, G + 4.5), stone_col, jitter=0.05)
-    B.box((2.05, 2.05, 0.22), (cx, cy, G + 5.7), stone_col)
-    B.box((1.45, 1.45, 1.4), (cx, cy, G + 6.5), stone_col)
-    B.cone(0.85, 0.2, 0.9, (cx, cy, G + 7.6), (0.3, 0.42, 0.2), segs=8, jitter=0.1)
-    for (z, w, hgt, off) in ((1.4, 0.8, 1.4, 1.16), (4.5, 0.6, 1.1, 0.96), (6.5, 0.45, 0.8, 0.73)):
-        for side in range(4):
-            a = side * math.pi / 2
-            ox, oy = rot2(0, off + 0.01, a)
-            B.box((w, 0.05, hgt), (cx + ox, cy + oy, G + z), (0.1, 0.08, 0.07), rot=(0, 0, a), jitter=0.02)
-            B.cone(w / 2, w / 2, 0.05, (cx + ox, cy + oy, G + z + hgt / 2), (0.1, 0.08, 0.07), segs=8, rot=(D(90), 0, a))
-    for k in range(6):
-        B.box((r.uniform(0.3, 0.7), 0.06, r.uniform(0.4, 1.2)),
-              (cx + r.uniform(-0.9, 0.9), cy + 1.17, G + r.uniform(0.6, 6.0)), (0.2, 0.38, 0.13), jitter=0.1)
-    wx = cx + 4.0
-    for (dx, h) in ((-1.4, 3.6), (-0.7, 4.1), (0.7, 3.9), (1.4, 2.8)):
-        B.box((0.7, 0.6, h), (wx + dx, cy + 1.4, G + h / 2), stone_col, jitter=0.06)
-    B.box((0.7, 0.6, 0.9), (wx, cy + 1.4, G + 3.4), stone_col)
-    B.cone(0.35, 0.35, 0.62, (wx, cy + 1.4, G + 2.7), (0.08, 0.07, 0.06), segs=10, rot=(D(90), 0, 0))
-    B.box((0.7, 0.64, 2.4), (wx, cy + 1.4, G + 1.2), (0.08, 0.07, 0.06), jitter=0)
-    for k in range(5):
-        h = r.uniform(0.8, 2.4)
-        B.box((0.55, 1.2, h), (wx + 1.9, cy - 0.4 - k * 1.25, G + h / 2), stone_col, jitter=0.07)
-        h = r.uniform(0.6, 1.8)
-        B.box((0.55, 1.2, h), (wx - 1.9, cy - 0.4 - k * 1.25, G + h / 2), stone_col, jitter=0.07)
-    for k in range(9):
-        B.box((r.uniform(0.3, 0.6), r.uniform(0.3, 0.6), r.uniform(0.2, 0.4)), (wx + r.uniform(-1.6, 1.6), cy - r.uniform(0, 5.5), G + 0.15), stone_col)
-    for k in range(7):
-        B.box((0.9, 0.7, 0.05), (cx + 0.4 + k * 0.15, cy + 2.0 + k * 0.85, G + 0.1), (0.62, 0.58, 0.5))
-    for (bx, by) in ((cx - 2.5, cy + 2.4), (cx + 6.7, cy + 2.6), (cx - 3.2, cy - 2.0)):
-        bush(bx, by, 1.0, flowers=(0.85, 0.2, 0.45), r=r)
-    # rice paddies, carabao, farmers, huts, road with jeepneys
-    paddy_grid(-46, -46, 46, -10.5, seed=21, skip=lambda x, y: abs(x - (cx + 2)) < 6 and abs(y - cy) < 5)
-    for (x, y, a) in ((4.5, -15.5, 0.6), (-21, -30, -0.4), (16, -26, 2.2)):
+        if in_view(x, y, 10) and y > MY - R * 0.3:
+            tree(x, y, r.uniform(1.4, 2.0), r=r)
+    return smoke_plume(MX, MY, G + H, r)
+
+def theme_mayon():
+    """Golden-hour Albay: the board set into a stone terrace with bamboo railings, fieldstone
+    posts, benches and potted heliconias; beyond, a path down to the Cagsawa ruins (the belfry and
+    broken church walls), people strolling, rice paddies and winding streams, nipa huts, coconut
+    palms, and the perfect cone of Mayon trailing a wisp of smoke."""
+    r = random.Random(11)
+    def grass(x, y):
+        if y < -50:
+            return (0.3, 0.46, 0.18)
+        return mix((0.34, 0.52, 0.18), (0.28, 0.48, 0.15), (math.sin(x * 0.21) * math.cos(y * 0.17) + 1) / 2)
+    ground(grass, var=0.05, extent=110)
+    # ---- the terrace: flagstones around the inlaid board, mortar showing between them
+    TX, TY0, TY1 = 9.4, -9.6, 9.2
+    B.box((TX * 2, TY1 - TY0, 0.004), (0, (TY0 + TY1) / 2, G + 0.002), (0.3, 0.28, 0.25), jitter=0)
+    cobbles(-TX, TY0, TX, TY1, r, size=1.1, base=(0.47, 0.46, 0.43), z=0.006)
+    for (w, d, x, y) in ((10.3, 0.42, 0, 4.24), (10.3, 0.42, 0, -4.24), (0.42, 8.9, 4.74, 0), (0.42, 8.9, -4.74, 0)):
+        B.box((w, d, 0.01), (x, y, G + 0.008), (0.3, 0.27, 0.23), jitter=0)  # dark stone kerb framing the board
+    for k in range(40):  # a few cracked or mossy flags and grass in the joints
+        x, y = r.uniform(-TX, TX), r.uniform(TY0, TY1)
+        if abs(x) < 5.2 and abs(y) < 4.7:
+            continue
+        B.box((r.uniform(0.15, 0.4), r.uniform(0.15, 0.4), 0.02), (x, y, G + 0.012), jit((0.3, 0.45, 0.16), 0.15, r))
+    # ---- side railings: fieldstone posts, low stone wall, bamboo rails
+    for sx in (-1, 1):
+        x = sx * (TX + 0.25)
+        posts = [9.0, 4.4, -0.2, -4.8, -9.4]
+        fieldstone_wall(x, posts[0], x, posts[-1], 0.55, 0.62, r)
+        for py in posts:
+            stone_pillar(x, py, 1.55, 0.86, r)
+        for p0, p1 in zip(posts, posts[1:]):
+            bamboo_railing(x, p0 - 0.48, x, p1 + 0.48, G + 0.55, r)
+        bench(sx * 7.3, 1.4, 0, L=2.8)
+        heliconia_pot(sx * 7.9, -8.3, r)
+        heliconia_pot(sx * 8.1, 6.6, r)
+    # ---- far wall with a gap where the path leads down to the ruins
+    for sx in (-1, 1):
+        fieldstone_wall(sx * 1.9, TY0 - 0.1, sx * (TX + 0.25), TY0 - 0.1, 0.95, 0.75, r)
+        stone_pillar(sx * 1.9, TY0 - 0.1, 1.45, 0.95, r)
+    for k in range(3):  # steps down off the terrace
+        B.box((3.0, 0.55, 0.12), (0, TY0 - 0.35 - k * 0.55, G + 0.06 - k * 0.0), jit(M_STONE_LT, 0.04, r))
+    # ---- stone path from the terrace to the ruins, then fanning into the park
+    path = [(0, -11.0), (0.6, -14.0), (-0.4, -17.5), (-2.5, -20.0)]
+    for (x0, y0), (x1, y1) in zip(path, path[1:]):
+        L = math.hypot(x1 - x0, y1 - y0); a = math.atan2(y1 - y0, x1 - x0)
+        B.box((L + 0.4, 2.2, 0.02), ((x0 + x1) / 2, (y0 + y1) / 2, G + 0.01), (0.58, 0.52, 0.42), rot=(0, 0, a), jitter=0.02)
+        for k in range(int(L / 0.7)):
+            t = (k + 0.5) / int(L / 0.7)
+            B.box((r.uniform(0.5, 0.8), r.uniform(0.4, 0.6), 0.02), (x0 + (x1 - x0) * t + r.uniform(-0.6, 0.6), y0 + (y1 - y0) * t, G + 0.022),
+                  jit((0.66, 0.61, 0.52), 0.06, r))
+    # ---- Cagsawa ruins park: belfry on the left, broken church walls to the right, low walls
+    B.box((30, 15, 0.03), (2, -24.5, G + 0.008), (0.38, 0.55, 0.2), jitter=0.02)  # mown lawn
+    cagsawa_tower(-8.0, -24.0, r)
+    ruin_wall(-1.5, -26.0, 4.5, -26.0, [(0, 0.8), (0.25, 2.6), (0.45, 3.2), (0.6, 2.2), (1, 1.0)], 0.7, r, arches=[(0.42, 1.2, 2.2)])
+    ruin_wall(6.5, -27.5, 14.5, -27.5, [(0, 1.4), (0.2, 3.8), (0.35, 4.6), (0.5, 4.2), (0.65, 3.9), (0.8, 2.4), (1, 1.6)], 0.8, r,
+              arches=[(0.42, 1.8, 3.2), (0.78, 1.0, 1.8)])
+    ruin_wall(6.5, -27.5, 6.5, -33.0, [(0, 2.4), (0.5, 1.6), (1, 0.7)], 0.7, r)
+    ruin_wall(14.5, -27.5, 14.5, -32.0, [(0, 1.6), (0.6, 1.0), (1, 0.5)], 0.7, r)
+    for k in range(22):  # fallen blocks
+        x = r.choice([r.uniform(-2, 5), r.uniform(6, 15)]); y = r.uniform(-25.2, -31.5)
+        B.box((r.uniform(0.3, 0.7), r.uniform(0.3, 0.6), r.uniform(0.2, 0.45)), (x, y, G + 0.15), ruin_stone(r), rot=(0, 0, r.uniform(0, 1)))
+    fieldstone_wall(-15, -18.5, -4.5, -18.5, 0.75, 0.6, r)  # low walls of the park
+    fieldstone_wall(3.5, -18.5, 17, -18.5, 0.75, 0.6, r)
+    for x in (-4.5, 3.5):
+        stone_pillar(x, -18.5, 1.1, 0.7, r)
+    for (x, y, a, sh, hat) in ((-1.6, -21.5, 0.3, (0.9, 0.88, 0.82), None), (-1.0, -21.9, 2.8, (0.82, 0.3, 0.28), None),
+                               (2.0, -23.0, 1.2, (0.3, 0.45, 0.75), None), (-5.2, -22.0, -0.5, (0.95, 0.8, 0.3), None),
+                               (9.8, -25.0, 0.2, (0.88, 0.88, 0.85), (0.9, 0.9, 0.88)), (10.6, -25.4, 3.0, (0.45, 0.65, 0.4), None),
+                               (-9.8, -21.5, 1.6, (0.75, 0.25, 0.4), None), (0.6, -16.0, 0.0, (0.95, 0.95, 0.9), "salakot")):
+        person(x, y, a, shirt=sh, hat=hat, s=0.7)
+    for (x, y) in ((-11, -20.5), (-4.0, -27.5), (16.5, -24.5), (5.5, -21)):
+        bush(x, y, 1.3, flowers=(0.9, 0.25, 0.45), r=r)
+    for (x, y, s_) in ((-12.5, -28.5, 1.5), (-15.5, -24.5, 1.3), (19.5, -30.0, 1.5), (17.5, -22.0, 1.2)):
+        tree(x, y, s_, r=r)
+    # ---- streams winding through the fields
+    left = [(-13.5, -2.0), (-14.5, -6.5), (-18.0, -10.5), (-17.0, -15.0), (-22.0, -19.0), (-30.0, -21.0), (-38.0, -27.0), (-52.0, -30.0)]
+    right = [(13.5, 3.0), (15.5, -2.5), (19.5, -6.5), (18.5, -12.0), (24.0, -16.0), (32.0, -18.5), (40.0, -25.0), (56.0, -28.0)]
+    river(left, 1.6, r)
+    river(right, 1.8, r)
+    def busy(x, y):
+        return (abs(x - 2) < 19 and -36 < y < -8.0) or near_poly(x, y, left, 2.2) or near_poly(x, y, right, 2.4)
+    paddy_grid(-58, -46, 58, -9.5, cell=(4.2, 3.0), seed=21, states=("water", "young", "green", "green", "young"), skip=busy)
+    paddy_grid(-40, -9.5, -12.5, 8, seed=22, states=("young", "green", "water"), skip=busy)
+    paddy_grid(12.5, -9.5, 40, 8, seed=23, states=("young", "green", "water"), skip=busy)
+    for (x, y, a) in ((-24, -13.0, 0.6), (27, -11.0, 2.2), (-33, -33, -0.4)):
         carabao(x, y, a, s=0.9)
-    for (x, y, a, sh) in ((3.2, -14.6, 0.4, (0.85, 0.85, 0.8)), (-19.5, -29, 0.2, (0.6, 0.15, 0.15)), (12, -22, 1.0, (0.2, 0.35, 0.7))):
+    for (x, y, a, sh) in ((-22.5, -12.5, 0.4, (0.85, 0.85, 0.8)), (25.5, -10.0, 1.0, (0.2, 0.35, 0.7)), (-31, -32, 0.2, (0.6, 0.15, 0.15)),
+                          (30, -30, 2.0, (0.9, 0.85, 0.75))):
         person(x, y, a, shirt=sh, hat="salakot")
-    road([(-60, -8.6), (-20, -8.6), (0, -8.9), (25, -8.6), (60, -8.4)])
-    jeepney(10.5, -8.3, D(90), body=(0.1, 0.32, 0.7))
-    jeepney(-15, -9.2, D(-90), body=(0.78, 0.13, 0.1))
-    tricycle(-24, -8.0, 0, body=(0.9, 0.75, 0.1))
-    for (x, y, a) in ((-17, -13.5, 0.3), (19, -13.2, -0.2), (27, -17, 0.1)):
+    for (x, y, a) in ((-28, -36, 0.3), (-40, -14, 0.2), (30, -38, -0.2), (44, -12, 0.4), (-15.5, -38, 0.1)):
         nipa_hut(x, y, a, 1.0, r=r)
         banana(x + 2.2, y + 0.8, 1.0, r=r)
-    scatter(lambda x, y, rr: palm(x, y, r=rr) if (y < -11 or abs(x) > 15) else None, 26, 9, 40, 31, pad=1.5, view=6)
-    scatter(lambda x, y, rr: palm(x, y, r=rr, s=1.15), 10, 40, 60, 32, view=4)
-    scatter(lambda x, y, rr: bush(x, y, rr.uniform(0.8, 1.3), r=rr), 40, 8, 30, 33)
-    scatter(lambda x, y, rr: banana(x, y, rr.uniform(0.8, 1.1), r=rr), 14, 8, 26, 34)
-    grass_tufts(50, 7, 20, 35)
-    for (x, y, z, s) in ((-38, -80, 22, 2.0), (-14, -90, 26, 1.6), (40, -85, 21, 2.2), (22, -95, 28, 1.4)):
-        cloud(x, y, z, s=s, r=r)
-    return dict(sky="#8fcbf0", fog="#bfe0f0", sun="#fff1d8", hideTable=True)
+    # ---- tree lines and palms
+    for k in range(80):  # band of trees and palms at the foot of the volcano, low in front of it
+        x = r.uniform(-70, 70); y = r.uniform(-54, -44)
+        if not in_view(x, y, 8):
+            continue
+        if r.random() < 0.3:
+            palm(x, y, r=r, s=r.uniform(0.9, 1.15))
+        else:
+            tree(x, y, r.uniform(0.9, 1.3) if abs(x - 8) < 22 else r.uniform(1.1, 1.6), r=r)
+    for k in range(18):  # palms dotting the fields
+        x = r.uniform(-50, 50); y = r.uniform(-40, -10)
+        if busy(x, y) or not in_view(x, y, 6):
+            continue
+        palm(x, y, r=r, s=r.uniform(1.0, 1.25))
+    for (x, y, lean, ang, s_) in ((-12.0, 4.0, 0.3, D(10), 1.55), (-11.2, -4.5, 0.2, D(-20), 1.35), (12.2, 5.0, 0.32, D(170), 1.6),
+                                  (11.4, -3.6, 0.22, D(200), 1.4), (-12.5, -11.5, 0.2, D(60), 1.3), (13.0, -12.5, 0.25, D(110), 1.35),
+                                  (-17.5, 9.0, 0.3, 0, 1.4),
+                                  (17.0, 9.5, 0.3, D(180), 1.4)):
+        palm(x, y, lean=lean, ang=ang, s=s_, r=r)
+    for k in range(40):  # tropical undergrowth outside the railings
+        sx = r.choice([-1, 1]); x = sx * r.uniform(10.3, 15); y = r.uniform(-10, 12)
+        if near_poly(x, y, left if sx < 0 else right, 1.6):
+            continue
+        if r.random() < 0.3:
+            banana(x, y, r.uniform(0.8, 1.1), r=r)
+        else:
+            bush(x, y, r.uniform(1.0, 1.6), palette=((0.12, 0.36, 0.1), (0.2, 0.46, 0.13), (0.16, 0.42, 0.12)), r=r)
+    scatter(lambda x, y, rr: tree(x, y, rr.uniform(1.3, 2.0), r=rr), 14, 16, 40, 41, arc=(0, math.pi))  # behind the camera
+    scatter(lambda x, y, rr: palm(x, y, r=rr, s=1.2), 6, 16, 40, 42, arc=(0, math.pi))
+    # ---- the volcano and the hills
+    mayon_cone(24.0, -62.0, 11.5, 28.0, r)
+    for (hx, hy, hr, hh) in ((-40, -66, 16, 5.5), (-24, -62, 9, 3.4), (-58, -70, 14, 4.2), (50, -66, 12, 4.0)):
+        lump(hx, hy, hr, hh, r, color=(0.27, 0.45, 0.18))
+    far_ridge(-100, -130, 130, 4, 8, (0.5, 0.55, 0.6), 7, step=7)
+    for (x, y, z, s_) in ((-28, -80, 16, 2.0), (-50, -74, 13, 1.5), (-6, -92, 20, 1.6), (34, -88, 19, 1.8), (54, -76, 14, 1.4)):
+        lowpoly_cloud(x, y, z, s_, r)
+    # Laid out as seen from the player's seat (screen right = +x); the game turns the scenery
+    # half a turn, which would swap left and right, so the build mirrors it back.
+    return dict(sky="#92bfe2", fog="#f2d4ae", sun="#ffcf8c", fill=0.6, skyLight="#ffecd2", hideTable=True, mirror=True,
+                board=dict(light="#e3d5b3", dark="#a48a63", line="#f6f0e2", corner="#d9a73c"))
 
 # ------------------------------------------------------------------ CHOCOLATE HILLS (Bohol)
 # The board is set into the plank floor of a hilltop viewing deck (bamboo railings, a nipa
