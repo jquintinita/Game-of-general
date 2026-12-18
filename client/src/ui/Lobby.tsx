@@ -3,6 +3,7 @@ import { useGame } from '../store.ts';
 import { themeInfo } from '../scene/themes.ts';
 import { useViewMode } from '../scene/viewMode.ts';
 import { ThemePicker } from './common.tsx';
+import { AvatarPicker } from './AvatarPicker.tsx';
 
 /** The `?room=CODE` invite param is consumed once per page load. */
 let inviteConsumed = false;
@@ -101,6 +102,8 @@ export function Lobby({ onRules }: { onRules: () => void }) {
             disabled={queued}
           />
         </label>
+
+        <AvatarPicker disabled={queued} />
 
         {!queued && (
           <div className="field">

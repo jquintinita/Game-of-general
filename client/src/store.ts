@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import {
+  AVATAR_IDS,
+  cleanAvatar,
   randomPlacement,
   Room,
   aiPlacement,
@@ -11,6 +13,7 @@ import {
   type ApiRequest,
   type RoomData,
   type ApiResponse,
+  type AvatarId,
   type MapId,
   type Placement,
   type RoomView,
@@ -19,6 +22,7 @@ import {
 
 const SESSION_KEY = 'gog-session';
 const NAME_KEY = 'gog-name';
+const AVATAR_KEY = 'gog-avatar';
 const POLL_MS = 1000;
 const POLL_HIDDEN_MS = 4000;
 
@@ -31,6 +35,8 @@ export interface Notice {
 export interface GameStore {
   connected: boolean;
   name: string;
+  /** The commander this player picked in the lobby. */
+  avatar: AvatarId;
   /** Latest filtered view of the room from the server. Null when in the lobby. */
   view: RoomView | null;
   /** The view before `view`, so the scene can animate pieces that just disappeared. */
@@ -45,6 +51,7 @@ export interface GameStore {
   setupSubmitted: boolean;
 
   setName(name: string): void;
+  setAvatar(avatar: AvatarId): void;
   /** The map is used only if this player ends up creating the room. */
   quickMatch(map: MapId): void;
   /** Starts a game against the computer, played entirely in this browser. */
@@ -277,6 +284,7 @@ export const useGame = create<GameStore>((set, get) => {
   return {
     connected: false,
     name: localStorage.getItem(NAME_KEY) ?? '',
+    avatar: cleanAvatar(localStorage.getItem(AVATAR_KEY)),
     view: null,
     prevView: null,
     queued: false,
@@ -290,21 +298,27 @@ export const useGame = create<GameStore>((set, get) => {
       localStorage.setItem(NAME_KEY, name);
       set({ name });
     },
+    setAvatar(avatar) {
+      localStorage.setItem(AVATAR_KEY, avatar);
+      set({ avatar });
+    },
 
     playComputer(map) {
       if (session) void act('leave');
       clearSession();
       const now = Date.now();
       const room = Room.newRoom('VS-CPU', false, map);
-      Room.join(room, get().name, now);
-      Room.join(room, 'Computer', now);
+      Room.join(room, get().name, now, get().avatar);
+      // The computer commands a different service, picked at random.
+      const others = AVATAR_IDS.filter((a) => a !== get().avatar);
+      Room.join(room, 'Computer', now, others[Math.floor(Math.random() * others.length)]);
       local = { room, memory: newMemory() };
       set({ view: null, prevView: null, queued: false });
       cpuSetup();
       showLocal();
     },
     quickMatch(map) {
-      void request({ action: 'quickMatch', name: get().name, map });
+      void request({ action: 'quickMatch', name: get().name, map, avatar: get().avatar });
     },
     cancelQueue() {
       void act('leave');
@@ -312,10 +326,10 @@ export const useGame = create<GameStore>((set, get) => {
       set({ queued: false });
     },
     createRoom(map) {
-      void request({ action: 'createRoom', name: get().name, map });
+      void request({ action: 'createRoom', name: get().name, map, avatar: get().avatar });
     },
     joinRoom(code) {
-      void request({ action: 'joinRoom', code, name: get().name });
+      void request({ action: 'joinRoom', code, name: get().name, avatar: get().avatar });
     },
     leave() {
       void act('leave');

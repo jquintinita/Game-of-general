@@ -7,6 +7,7 @@ import { useGame } from '../store.ts';
 import { anim, now } from './anim.ts';
 import { Board } from './Board.tsx';
 import { Pieces } from './Pieces.tsx';
+import { Commanders } from './Commanders.tsx';
 import { Particles } from './Particles.tsx';
 import { LOW_QUALITY } from './quality.ts';
 import { useViewMode } from './viewMode.ts';
@@ -288,6 +289,7 @@ function World() {
       <Shaker>
         <Board themed={!!look?.hideTable} inlaid={look?.board ?? null} />
         <Pieces />
+        <Commanders />
         <Particles celebrate={won} />
       </Shaker>
     </>

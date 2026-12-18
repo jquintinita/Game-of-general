@@ -4,6 +4,7 @@ import {
   RECONNECT_SECONDS,
   SETUP_SECONDS,
   agreeDraw,
+  cleanAvatar,
   cleanMap,
   applyMove,
   createGame,
@@ -16,6 +17,7 @@ import {
   type GameState,
   type LastMove,
   type LogEntry,
+  type AvatarId,
   type MapId,
   type Placement,
   type Player,
@@ -31,6 +33,8 @@ import {
  */
 export interface Seat {
   name: string;
+  /** Picked commander (missing on rooms saved before avatars existed). */
+  avatar?: AvatarId;
   token: string;
   setup: Placement[] | null;
   left: boolean;
@@ -107,12 +111,17 @@ export function seatOfToken(room: RoomData, token: string): Player | null {
 }
 
 /** Adds a player to the first free seat. */
-export function join(room: RoomData, name: string, now: number): { player: Player; token: string } | null {
+export function join(
+  room: RoomData,
+  name: string,
+  now: number,
+  avatar?: AvatarId,
+): { player: Player; token: string } | null {
   if (room.phase !== 'waiting') return null;
   const player: Player | null = room.seats[0] === null ? 0 : room.seats[1] === null ? 1 : null;
   if (player === null) return null;
   const token = newToken();
-  room.seats[player] = { name: cleanName(name), token, setup: null, left: false };
+  room.seats[player] = { name: cleanName(name), avatar: cleanAvatar(avatar), token, setup: null, left: false };
   if (room.seats[0] && room.seats[1]) startSetup(room, now);
   return { player, token };
 }
@@ -223,7 +232,12 @@ export function roomView(room: RoomData, player: Player, now: number, seen: Seen
   const seat = (p: Player) => {
     const s = room.seats[p];
     if (!s) return null;
-    return { name: s.name, connected: !s.left && now - seen[p] < ONLINE_SECONDS * 1000, ready: s.setup !== null };
+    return {
+      name: s.name,
+      avatar: cleanAvatar(s.avatar),
+      connected: !s.left && now - seen[p] < ONLINE_SECONDS * 1000,
+      ready: s.setup !== null,
+    };
   };
   return {
     code: room.code,

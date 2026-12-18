@@ -1668,3 +1668,58 @@ body,
     max-height: 34vh;
   }
 }
+
+/* ---------- Commander (avatar) picker ---------- */
+
+.avatar-pick {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.ui-root .avatar-opt {
+  appearance: none;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 4px 2px 6px;
+  color: inherit;
+  font: 600 11.5px var(--font-ui);
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid var(--glass-edge);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.ui-root .avatar-opt img {
+  width: 100%;
+  max-width: 76px;
+  aspect-ratio: 256 / 272;
+  object-fit: cover;
+  border-radius: 7px;
+}
+.ui-root .avatar-opt.is-on {
+  border-color: var(--brass-hi);
+  background: rgba(214, 178, 94, 0.16);
+  box-shadow: 0 0 0 1px var(--brass-hi) inset;
+}
+.ui-root .avatar-opt:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.chip-avatar {
+  width: 34px;
+  height: 36px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex: none;
+}
+@media (max-width: 700px) {
+  /* Narrow screens: the draw and resign buttons fill the bottom row, so the camera button sits left. */
+  .cam-dock {
+    left: 10px;
+    transform: none;
+  }
+  .actions {
+    left: 66px;
+    justify-content: flex-end;
+  }
+}
