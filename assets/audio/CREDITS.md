@@ -10,5 +10,5 @@ that are made by us or released under CC0.
 | boracay.mp3 | Synthesised by `assets/audio/gen_boracay.py` (made by us): surf, breeze, gulls and a soft Karplus-Strong guitar, 64 s seamless loop |
 | chocolate_hills.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
 | banaue.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
-| mayon.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
+| mayon.mp3 | Synthesised by `assets/audio/make_mayon_ambience.py` (made by us): breeze, stream, cicadas, birdsong, carabao bell and an original plucked pentatonic melody |
 | rizal_park.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
