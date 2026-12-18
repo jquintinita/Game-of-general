@@ -1561,13 +1561,28 @@ body,
   padding: 8px 12px;
   color: inherit;
   font: inherit;
-  background: none;
-  border: 0;
-  cursor: pointer;
 }
 .move-log-count {
+  margin-left: auto;
   font: 700 0.75rem var(--font-ui);
   opacity: 0.7;
+}
+.ui-root .move-log-close {
+  width: 24px;
+  height: 24px;
+  margin: -4px -6px -4px 0;
+  padding: 0;
+  color: inherit;
+  font: 400 20px/1 var(--font-ui);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.ui-root .move-log-close:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.08);
 }
 .move-log-list {
   list-style: none;

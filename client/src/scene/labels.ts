@@ -45,7 +45,7 @@ function labelTexture(rank: Rank, owner: Player) {
 }
 
 /** Height of a label on screen, as a fraction of the viewport height. */
-const LABEL_H = 0.03;
+const LABEL_H = 0.021;
 
 /** A label sprite for one piece; the caller fades it through `material.opacity`. */
 export function makeLabelSprite(rank: Rank, owner: Player): THREE.Sprite {
