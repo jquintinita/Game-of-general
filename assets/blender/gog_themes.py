@@ -961,18 +961,18 @@ def plant_pot(x, y, r, s=1.0):
         ang = k * TAU / 9 + r.uniform(-0.2, 0.2)
         dv = V((math.cos(ang) * 0.7, math.sin(ang) * 0.7, r.uniform(0.6, 1.1))).normalized()
         q = dv.to_track_quat("Y", "Z").to_matrix()
-        B.box((0.2 * s, 0.85 * s, 0.03), V((x, y, G + 0.7 * s)) + dv * 0.4 * s, jit((0.2, 0.46, 0.13), 0.12, r), mat=q)
+        B.box((0.2 * s, 0.85 * s, 0.03), V((x, y, G + 0.7 * s)) + dv * 0.4 * s, jit((0.2, 0.46, 0.13), 0.12, r), mat=q, kind=_k("leaf"))
 
 def binocular(x, y):
     """Coin-operated viewer on a post, lenses toward the hills."""
     steel, dark = (0.5, 0.53, 0.56), (0.08, 0.08, 0.09)
     B.cone(0.4, 0.45, 0.14, (x, y, G + 0.07), steel, segs=10)
     B.cone(0.12, 0.12, 1.3, (x, y, G + 0.75), steel, segs=8)
-    B.box((0.75, 0.46, 0.42), (x, y, G + 1.55), steel, kind="gloss")
+    B.box((0.75, 0.46, 0.42), (x, y, G + 1.55), steel, kind=_k("metal"))
     B.box((0.3, 0.3, 0.32), (x, y + 0.05, G + 1.25), (0.42, 0.45, 0.48))
     for dx in (-0.18, 0.18):
-        B.cone(0.15, 0.15, 0.35, (x + dx, y - 0.38, G + 1.58), steel, segs=10, rot=(D(90), 0, 0), kind="gloss")
-        B.cone(0.11, 0.11, 0.04, (x + dx, y - 0.56, G + 1.58), (0.25, 0.38, 0.5), segs=10, rot=(D(90), 0, 0), kind="water")
+        B.cone(0.15, 0.15, 0.35, (x + dx, y - 0.38, G + 1.58), steel, segs=10, rot=(D(90), 0, 0), kind=_k("metal"))
+        B.cone(0.11, 0.11, 0.04, (x + dx, y - 0.56, G + 1.58), (0.25, 0.38, 0.5), segs=10, rot=(D(90), 0, 0), kind=_k("glass"))
         B.cone(0.08, 0.08, 0.14, (x + dx, y + 0.28, G + 1.6), dark, segs=8, rot=(D(90), 0, 0))
     B.box((0.8, 0.5, 0.08), (x, y, G + 1.8), steel)
 
@@ -1044,6 +1044,98 @@ def hilltop_mound(r):
         rings.append(ring)
     B.loft(rings, lambda f: jit(mix((0.2, 0.38, 0.1), (0.26, 0.42, 0.12), r.random()), 0.08, r), jitter=0.04)
 
+def _k(kind):
+    """Material kind if this build of the shared builder has it, else plain matte."""
+    return kind if kind in KINDS else "matte"
+
+RIVER = [(-80, -52), (-50, -46), (-30, -50), (-12, -47), (4, -52), (20, -50), (34, -58), (60, -64), (90, -70)]
+
+def river_dist(x, y):
+    best = 1e9
+    for (x0, y0), (x1, y1) in zip(RIVER, RIVER[1:]):
+        dx, dy = x1 - x0, y1 - y0
+        u = max(0.0, min(1.0, ((x - x0) * dx + (y - y0) * dy) / (dx * dx + dy * dy)))
+        best = min(best, math.hypot(x - x0 - dx * u, y - y0 - dy * u))
+    return best
+
+def river(r):
+    """Slow green river winding across the valley, sandy banks, a few reeds."""
+    for (x0, y0), (x1, y1) in zip(RIVER, RIVER[1:]):
+        L = math.hypot(x1 - x0, y1 - y0); a = math.atan2(y1 - y0, x1 - x0)
+        c = ((x0 + x1) / 2, (y0 + y1) / 2)
+        B.box((L + 0.6, 4.2, 0.03), (c[0], c[1], G + 0.015), (0.5, 0.44, 0.3), rot=(0, 0, a), jitter=0.03)
+        B.box((L + 0.6, 2.8, 0.03), (c[0], c[1], G + 0.05), (0.16, 0.34, 0.32), rot=(0, 0, a), kind="water", jitter=0.02)
+    for (x, y) in RIVER[1:-1]:
+        B.cone(2.1, 2.1, 0.03, (x, y, G + 0.015), (0.5, 0.44, 0.3), segs=10)
+        B.cone(1.4, 1.4, 0.03, (x, y, G + 0.051), (0.16, 0.34, 0.32), segs=10, kind="water")
+    for k in range(60):
+        seg = r.randrange(len(RIVER) - 1)
+        (x0, y0), (x1, y1) = RIVER[seg], RIVER[seg + 1]
+        u = r.random(); a = math.atan2(y1 - y0, x1 - x0) + math.pi / 2
+        side = r.choice([-1, 1]) * r.uniform(1.5, 2.0)
+        x, y = x0 + (x1 - x0) * u + math.cos(a) * side, y0 + (y1 - y0) * u + math.sin(a) * side
+        for j in range(3):
+            B.box((0.06, 0.06, r.uniform(0.5, 0.9)), (x + r.uniform(-0.2, 0.2), y + r.uniform(-0.2, 0.2), G + 0.35),
+                  jit((0.36, 0.5, 0.18), 0.12, r), rot=(r.uniform(-0.25, 0.25), r.uniform(-0.25, 0.25), 0), kind=_k("leaf"))
+
+def bamboo_bridge(x, y, a):
+    for k in range(-5, 6):
+        B.box((0.36, 3.2, 0.08), at(x, y, a, k * 0.38, 0, G + 0.42), jit(BAMBOO, 0.06), rot=(0, 0, a))
+    for sy in (-1.5, 1.5):
+        B.box((4.4, 0.1, 0.1), at(x, y, a, 0, sy, G + 1.0), BAMBOO, rot=(0, 0, a))
+        for k in (-2, 0, 2):
+            B.box((0.12, 0.12, 0.9), at(x, y, a, k, sy, G + 0.5), BAMBOO_DK, rot=(0, 0, a))
+
+def capiz_lantern(x, y, z, s=1.0):
+    """Hanging capiz-shell lantern: warm pearly glow in a dark frame."""
+    B.box((0.03, 0.03, 0.35 * s), (x, y, z + 0.32 * s), (0.08, 0.06, 0.04))
+    B.cone(0.24 * s, 0.24 * s, 0.34 * s, (x, y, z), (1.0, 0.86, 0.62), segs=6, kind="glow")
+    B.cone(0.28 * s, 0.05 * s, 0.14 * s, (x, y, z + 0.24 * s), (0.25, 0.16, 0.08), segs=6)
+    B.cone(0.05 * s, 0.26 * s, 0.1 * s, (x, y, z - 0.22 * s), (0.25, 0.16, 0.08), segs=6)
+
+def banderitas(p0, p1, r, sag=0.5, n=None):
+    """Fiesta bunting: a string of little triangle flags hung between two points."""
+    p0, p1 = V(p0), V(p1)
+    L = (p1 - p0).length
+    n = n or int(L / 0.55)
+    d = (p1 - p0).normalized()
+    side = V((-d.y, d.x, 0)).normalized() if abs(d.z) < 0.99 else V((1, 0, 0))
+    cols = [(0.85, 0.12, 0.12), (0.98, 0.8, 0.12), (0.1, 0.3, 0.75), (0.95, 0.95, 0.92), (0.2, 0.6, 0.25)]
+    prev = p0
+    for k in range(1, n + 1):
+        u = k / n
+        p = p0 + (p1 - p0) * u - V((0, 0, sag * 4 * u * (1 - u)))
+        seg = p - prev
+        q = seg.normalized().to_track_quat("X", "Z").to_matrix()
+        B.box((seg.length, 0.02, 0.02), (prev + p) / 2, (0.85, 0.82, 0.72), mat=q, jitter=0)
+        if k < n:
+            c = cols[k % len(cols)]
+            w = 0.22
+            B.tri([tuple(p - seg.normalized() * w), tuple(p + seg.normalized() * w), tuple(p - V((0, 0, 0.38)) + side * 0.01)],
+                  jit(c, 0.06, r), kind=_k("cloth"))
+            B.tri([tuple(p + seg.normalized() * w), tuple(p - seg.normalized() * w), tuple(p - V((0, 0, 0.38)) - side * 0.01)],
+                  jit(c, 0.06, r), kind=_k("cloth"))
+        prev = p
+
+def ph_flag(x, y, h=5.2):
+    """Philippine flag on a white pole: blue over red, white hoist triangle with the golden sun."""
+    B.box((0.12, 0.12, h), (x, y, G + h / 2), (0.92, 0.92, 0.9), kind=_k("metal"))
+    B.cone(0.1, 0.1, 0.1, (x, y, G + h + 0.05), (0.85, 0.7, 0.2), segs=8, kind=_k("metal"))
+    W, H = 1.9, 0.95
+    z0 = G + h - 0.1 - H
+    for z1, z2, c in ((z0 + H / 2, z0 + H, (0.05, 0.2, 0.6)), (z0, z0 + H / 2, (0.78, 0.08, 0.12))):
+        for sgn in (1, -1):
+            B.quad([(x - 0.06, y + 0.012 * sgn, z1), (x - 0.06 - W, y + 0.012 * sgn, z1), (x - 0.06 - W, y + 0.012 * sgn, z2),
+                    (x - 0.06, y + 0.012 * sgn, z2)][::sgn], c, kind=_k("cloth"))
+    for sgn in (1, -1):
+        B.tri([(x - 0.06, y + 0.02 * sgn, z0), (x - 0.06, y + 0.02 * sgn, z0 + H), (x - 0.06 - H * 0.87, y + 0.02 * sgn, z0 + H / 2)][::sgn],
+              (0.96, 0.96, 0.94), kind=_k("cloth"))
+        B.cone(0.11, 0.11, 0.02, (x - 0.06 - H * 0.3, y + 0.03 * sgn, z0 + H / 2), (0.98, 0.8, 0.15), segs=8, rot=(D(90), 0, 0), kind=_k("cloth"))
+
+def bird(x, y, z, s, a):
+    for sx in (-1, 1):
+        B.box((0.7 * s, 0.12 * s, 0.05 * s), at(x, y, a, sx * 0.3 * s, 0, z), (0.12, 0.1, 0.1), rot=(0, sx * D(20), a), jitter=0)
+
 def theme_chocolate():
     """Golden-morning Chocolate Hills from a hilltop viewing deck: the board set into the planks, bamboo
     railings, a nipa pavilion, a coin binocular and a tarsier on a post; below, a green valley of
@@ -1067,6 +1159,18 @@ def theme_chocolate():
         plant_pot(x, y, r, s_)
     bamboo_post(-6.6, DECK_Y0 + 0.25, 3.4, w=0.3)
     tarsier(-6.6, DECK_Y0 + 0.5, G0 + 2.25, 0.62, D(10))
+    bamboo_post(-DECK_X, DECK_Y0 + 0.25, 3.4, w=0.3)
+    top = G0 + 0.22 + 2.6
+    banderitas((-DECK_X, DECK_Y0 + 0.25, G0 + 3.3), (-6.6, DECK_Y0 + 0.25, G0 + 3.3), r, sag=0.45)
+    banderitas((-6.6, DECK_Y0 + 0.25, G0 + 3.3), (7.9 - 2.2, -8.6 + 2.0, top), r, sag=0.7)
+    for dx in (-1, 1):
+        for dy in (-1, 1):
+            capiz_lantern(7.9 + dx * 1.4, -8.6 + dy * 1.2, top - 0.45)
+    for (x, y) in ((-DECK_X, 2.0), (DECK_X, 2.0), (-DECK_X, DECK_Y0 + 0.25)):
+        capiz_lantern(x, y, G0 + 1.95, 1.1)
+    ph_flag(DECK_X - 0.2, DECK_Y0 + 0.4)
+    for (x, a, sh) in ((-3.6, 0.0, (0.85, 0.25, 0.25)), (-4.4, 0.3, (0.95, 0.85, 0.3)), (3.8, -0.2, (0.3, 0.5, 0.8))):
+        person(x, DECK_Y0 + 1.1, a, shirt=sh, s=0.75)
     # ---- the hill under the deck, with trees and bushes on its slopes
     hilltop_mound(r)
     placed = 0
@@ -1104,6 +1208,8 @@ def theme_chocolate():
         R = r.uniform(2.4, 3.8) * (1 + (-y) / 90)
         if (x / (MOUND_BOT[0] + R)) ** 2 + ((y - MOUND_C) / (MOUND_BOT[1] + R)) ** 2 < 1:
             continue
+        if river_dist(x, y) < R + 2.2:
+            continue
         if any((x - hx) ** 2 + (y - hy) ** 2 < (R + hr) ** 2 * 1.5 for hx, hy, hr in hills):
             continue
         hills.append((x, y, R))
@@ -1122,6 +1228,12 @@ def theme_chocolate():
         if not near_hill(x, y, 1.6):
             nipa_hut(x, y, a, 1.0, r=r)
     carabao(-22, -30, 1.2, 0.9)
+    carabao(9.0, -44.0, -0.6, 0.85)
+    river(r)
+    bamboo_bridge(18.3, -50.3, math.atan2(-12, -10) + D(90))
+    tricycle(-12.0, -31.6, D(10))
+    for (x, y) in ((-26.0, -28.6), (-7.5, -32.0), (5.0, -35.0)):
+        person(x, y, r.uniform(0, TAU), shirt=jit(r.choice([(0.9, 0.9, 0.85), (0.8, 0.3, 0.25), (0.3, 0.45, 0.75)]), 0.1, r), hat="salakot", s=0.8)
     # forest between the hills
     placed = 0
     for _ in range(4000):
@@ -1129,7 +1241,7 @@ def theme_chocolate():
             break
         y = -r.uniform(12, 70)
         x = r.uniform(-1, 1) * (0.72 * (14.4 - y) + 10)
-        if not off_mound(x, y) or near_hill(x, y, 0.3) or abs(y + 33) < 5 and abs(x) < 28:
+        if not off_mound(x, y) or near_hill(x, y, 0.3) or river_dist(x, y) < 2.4 or abs(y + 33) < 5 and abs(x) < 28:
             continue
         if r.random() < 0.08:
             palm(x, y, s=r.uniform(0.8, 1.1), r=r)
@@ -1146,6 +1258,8 @@ def theme_chocolate():
     G = G0
     for (x, y, z, s_) in ((-34, -88, 16, 1.9), (-6, -100, 20, 1.5), (22, -92, 15, 2.0), (46, -80, 18, 1.6), (-56, -76, 14, 1.4)):
         lowpoly_cloud(x, y, z, s_, r)
+    for k in range(9):
+        bird(r.uniform(-30, 30), r.uniform(-60, -28), r.uniform(7, 12), r.uniform(0.6, 0.9), r.uniform(-0.5, 0.5))
     # Laid out as seen from the player's seat (screen right = +x); the build mirrors it for the game.
     return dict(sky="#8fbfe0", fog="#ece8d0", sun="#ffe0b4", fill=0.6, skyLight="#fff0d8", hideTable=True, mirror=True,
                 board=dict(light="#ecc994", dark="#b27c4a", line="#fbefd2", corner="#e0b23a"))
