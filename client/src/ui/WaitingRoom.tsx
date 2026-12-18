@@ -1,5 +1,6 @@
 import type { RoomView } from '@gog/shared';
 import { useGame } from '../store.ts';
+import { themeInfo } from '../scene/themes.ts';
 
 async function copyText(text: string) {
   try {
@@ -45,6 +46,9 @@ export function WaitingRoom({ view }: { view: RoomView }) {
           ))}
         </div>
         <p className="muted">Send this code or the invite link to your opponent.</p>
+        <p className="muted">
+          Map: <strong>{themeInfo(view.map).name}</strong>
+        </p>
         <div className="lobby-actions">
           <button className="btn btn-primary" onClick={copy}>
             Copy invite link

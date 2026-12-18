@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useGame } from '../store.ts';
+import { themeInfo } from '../scene/themes.ts';
+import { useViewMode } from '../scene/viewMode.ts';
+import { ThemePicker } from './common.tsx';
 
 /** The `?room=CODE` invite param is consumed once per page load. */
 let inviteConsumed = false;
@@ -36,6 +39,9 @@ export function Lobby({ onRules }: { onRules: () => void }) {
   const createRoom = useGame((s) => s.createRoom);
   const playComputer = useGame((s) => s.playComputer);
   const joinRoom = useGame((s) => s.joinRoom);
+  const map = useViewMode((s) => s.theme);
+  const [picking, setPicking] = useState(false);
+  const mapInfo = themeInfo(map);
 
   const [invite] = useState(readInviteCode);
   const [code, setCode] = useState(invite ?? '');
@@ -68,6 +74,7 @@ export function Lobby({ onRules }: { onRules: () => void }) {
 
   return (
     <div className="screen lobby">
+      {picking && <ThemePicker onClose={() => setPicking(false)} />}
       <div className="panel lobby-card rise-in">
         <div className="crest" aria-hidden="true">
           <svg viewBox="0 0 64 64" width="56" height="56">
@@ -95,6 +102,24 @@ export function Lobby({ onRules }: { onRules: () => void }) {
           />
         </label>
 
+        {!queued && (
+          <div className="field">
+            <span className="field-label">Map for your game</span>
+            <button className="map-pick" onClick={() => setPicking(true)} aria-label={`Map: ${mapInfo.name}. Change map`}>
+              {map === 'classic' ? (
+                <span className="map-pick-thumb theme-thumb-classic" aria-hidden="true" />
+              ) : (
+                <img className="map-pick-thumb" src={`${import.meta.env.BASE_URL}themes/thumbs/${map}.webp`} alt="" />
+              )}
+              <span className="map-pick-text">
+                <span className="map-pick-name">{mapInfo.name}</span>
+                <span className="map-pick-place">{mapInfo.place}</span>
+              </span>
+              <span className="map-pick-change">Change</span>
+            </button>
+          </div>
+        )}
+
         {queued ? (
           <div className="queue">
             <div className="radar" aria-hidden="true">
@@ -107,13 +132,13 @@ export function Lobby({ onRules }: { onRules: () => void }) {
           </div>
         ) : (
           <div className="lobby-actions">
-            <button className="btn btn-primary btn-lg" onClick={quickMatch} disabled={!connected}>
+            <button className="btn btn-primary btn-lg" onClick={() => quickMatch(map)} disabled={!connected}>
               Quick match
             </button>
-            <button className="btn" onClick={createRoom} disabled={!connected}>
+            <button className="btn" onClick={() => createRoom(map)} disabled={!connected}>
               Create private room
             </button>
-            <button className="btn" onClick={playComputer}>
+            <button className="btn" onClick={() => playComputer(map)}>
               Play vs computer
             </button>
             {joinOpen ? (

@@ -1473,3 +1473,51 @@ body,
   font-size: 12px;
   opacity: 0.7;
 }
+
+/* Lobby: the map the creator picks for the game. */
+.ui-root .map-pick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  background: rgba(20, 22, 16, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.ui-root .map-pick:hover {
+  border-color: rgba(232, 189, 79, 0.6);
+}
+.map-pick-thumb {
+  display: block;
+  flex: none;
+  width: 72px;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 6px;
+}
+.map-pick-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.map-pick-name {
+  font-weight: 700;
+  font-size: 14px;
+}
+.map-pick-place {
+  font-size: 12px;
+  opacity: 0.7;
+}
+.map-pick-change {
+  flex: none;
+  padding-right: 6px;
+  font: 700 0.7rem var(--font-ui);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brass);
+}

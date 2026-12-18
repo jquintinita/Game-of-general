@@ -4,6 +4,7 @@ import {
   RECONNECT_SECONDS,
   SETUP_SECONDS,
   agreeDraw,
+  cleanMap,
   applyMove,
   createGame,
   other,
@@ -14,6 +15,7 @@ import {
   type EndReason,
   type GameState,
   type LastMove,
+  type MapId,
   type Placement,
   type Player,
   type RoomPhase,
@@ -37,6 +39,8 @@ export interface RoomData {
   code: string;
   version: number;
   isPublic: boolean;
+  /** Battlefield picked by the creator (missing on rooms saved before maps existed). */
+  map?: MapId;
   phase: RoomPhase;
   seats: [Seat | null, Seat | null];
   game: GameState | null;
@@ -77,11 +81,12 @@ export function cleanName(name: unknown): string {
   return s || 'Soldier';
 }
 
-export function newRoom(code: string, isPublic: boolean): RoomData {
+export function newRoom(code: string, isPublic: boolean, map: MapId = 'classic'): RoomData {
   return {
     code,
     version: 0,
     isPublic,
+    map,
     phase: 'waiting',
     seats: [null, null],
     game: null,
@@ -214,6 +219,7 @@ export function roomView(room: RoomData, player: Player, now: number, seen: Seen
     code: room.code,
     version: room.version,
     isPublic: room.isPublic,
+    map: cleanMap(room.map),
     you: player,
     seats: [seat(0), seat(1)],
     phase: room.phase,

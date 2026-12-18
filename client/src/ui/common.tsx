@@ -77,10 +77,8 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
   const [muted, setMuted] = useMuted();
   const inGame = useGame((s) => !!s.view && s.view.phase !== 'waiting');
   const { freeCam, labels, toggleFreeCam, toggleLabels } = useViewMode();
-  const [picker, setPicker] = useState(false);
   return (
     <>
-      {picker && <ThemePicker onClose={() => setPicker(false)} />}
       <div className="utility">
         <button
           className="icon-btn panel-btn"
@@ -92,14 +90,6 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
         </button>
         <button className="icon-btn panel-btn" onClick={onRules} aria-label="How to play" title="How to play">
           ?
-        </button>
-        <button
-          className="icon-btn panel-btn"
-          onClick={() => setPicker(true)}
-          aria-label="Board theme"
-          title="Board theme"
-        >
-          <MountainIcon />
         </button>
         {inGame && (
           <>
@@ -128,12 +118,12 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
   );
 }
 
-/** Grid of board themes: the classic table or a Philippine landmark. */
+/** Grid of maps: the classic table or a Philippine landmark. Sets the map for games you create. */
 export function ThemePicker({ onClose }: { onClose: () => void }) {
   const theme = useViewMode((s) => s.theme);
   const setTheme = useViewMode((s) => s.setTheme);
   return (
-    <Modal title="Board theme" onClose={onClose} wide>
+    <Modal title="Choose the map" onClose={onClose} wide>
       <div className="theme-grid">
         {THEMES.map((t) => (
           <button
@@ -156,15 +146,6 @@ export function ThemePicker({ onClose }: { onClose: () => void }) {
         ))}
       </div>
     </Modal>
-  );
-}
-
-function MountainIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-      <path d="M2 20l7-12 4 6 3-4 6 10z" fill="currentColor" />
-      <circle cx="17" cy="6" r="2" fill="currentColor" />
-    </svg>
   );
 }
 

@@ -34,6 +34,16 @@ async function startGame(t: ReturnType<typeof setup>) {
 }
 
 describe('game API', () => {
+  it("gives the joiner the creator's map, and ignores unknown maps", async () => {
+    const t = setup();
+    const a = (await t.ok({ action: 'createRoom', name: 'Alice', map: 'intramuros' })).session as Session;
+    const joined = await t.ok({ action: 'joinRoom', code: a.code, name: 'Bob', map: 'boracay' });
+    expect(joined.view!.map).toBe('intramuros');
+    expect((await t.ok({ action: 'poll', ...a })).view!.map).toBe('intramuros');
+    const odd = await t.ok({ action: 'createRoom', name: 'Cara', map: '../etc' });
+    expect(odd.view!.map).toBe('classic');
+  });
+
   it('plays a whole game; enemy ranks never leak before the end', async () => {
     const t = setup();
     const { a, b, pa, pb } = await startGame(t);

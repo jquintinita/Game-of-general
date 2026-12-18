@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { MapId } from '@gog/shared';
 import { LOW_QUALITY } from './quality.ts';
 
 /** Board themes: the classic war-room table, or a blocky Philippine landmark around the board. */
-export type ThemeId = 'classic' | 'mayon' | 'chocolate_hills' | 'banaue' | 'intramuros' | 'rizal_park' | 'boracay';
+export type ThemeId = MapId;
 
 export interface ThemeInfo {
   id: ThemeId;
@@ -20,6 +21,9 @@ export const THEMES: ThemeInfo[] = [
   { id: 'rizal_park', name: 'Rizal Park', place: 'Manila' },
   { id: 'boracay', name: 'Boracay', place: 'Aklan' },
 ];
+
+/** Name and place of a map, for labels. */
+export const themeInfo = (id: ThemeId): ThemeInfo => THEMES.find((t) => t.id === id) ?? THEMES[0];
 
 export const isThemeId = (v: unknown): v is ThemeId => THEMES.some((t) => t.id === v);
 
