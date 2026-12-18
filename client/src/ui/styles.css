@@ -1539,3 +1539,104 @@ body,
   width: 100%;
   accent-color: var(--brass);
 }
+
+/* Move list, right side under the utility buttons' column. */
+.move-log {
+  position: absolute;
+  top: calc(84px + var(--safe-top));
+  right: 62px;
+  width: 250px;
+  max-height: min(52vh, 440px);
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  z-index: 4;
+}
+.ui-root .move-log-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.move-log-count {
+  font: 700 0.75rem var(--font-ui);
+  opacity: 0.7;
+}
+.move-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 6px 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.move-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 6px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  border-radius: 6px;
+}
+.move-line:first-child {
+  background: rgba(255, 255, 255, 0.06);
+}
+.move-line .team-dot {
+  flex: none;
+  align-self: center;
+}
+.move-n {
+  flex: none;
+  width: 22px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.5;
+}
+.move-text b {
+  font-weight: 700;
+  margin-right: 4px;
+}
+.move-piece {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 4px;
+  font: 700 11px var(--font-ui);
+  border-radius: 4px;
+  background: rgba(214, 178, 94, 0.22);
+  color: var(--brass);
+}
+.move-line.good .move-result {
+  color: #9be28a;
+}
+.move-line.bad .move-result {
+  color: #ff8f80;
+}
+.move-line.even .move-result {
+  color: #f1d27a;
+}
+.move-line.late .move-result {
+  animation: fade-in 0.3s ease 2.2s both;
+}
+.move-log-empty {
+  padding: 8px 6px;
+  font-size: 12.5px;
+  opacity: 0.6;
+}
+@media (max-width: 700px) {
+  .move-log {
+    top: auto;
+    bottom: calc(76px + var(--safe-bottom));
+    right: 10px;
+    width: min(240px, 62vw);
+    max-height: 34vh;
+  }
+}

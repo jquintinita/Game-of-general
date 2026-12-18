@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useGame } from '../store.ts';
 import { isMuted, setMuted, sfx, subscribeMuted } from './sound.ts';
+import { T_END } from '../scene/anim.ts';
 
 /** Current time, refreshed every `ms` while `active`. */
 export function useNow(active: boolean, ms = 250) {
@@ -32,6 +33,11 @@ export function useMuted(): [boolean, (v: boolean) => void] {
   return [muted, setMuted];
 }
 
+/** How long the game-over sound and screen wait, so the last move or fight is seen first. */
+export function resultDelayMs(challenged: boolean): number {
+  return challenged ? (T_END + 0.2) * 1000 : 650;
+}
+
 /** Plays sounds in response to store changes: moves, challenges, turn changes and the game result. */
 export function useSoundEffects() {
   const view = useGame((s) => s.view);
@@ -45,8 +51,8 @@ export function useSoundEffects() {
   const prevSeq = useRef(seq);
   useEffect(() => {
     if (seq != null && prevSeq.current != null && seq !== prevSeq.current) {
-      if (challenged) sfx.clash();
-      else sfx.step();
+      // A challenge's shots and clash are timed with its animation (see Pieces.tsx).
+      if (!challenged) sfx.step();
     }
     prevSeq.current = seq;
   }, [seq, challenged]);
@@ -54,17 +60,17 @@ export function useSoundEffects() {
   const prevPhase = useRef(phase);
   useEffect(() => {
     if (phase !== prevPhase.current && phase === 'finished' && prevPhase.current === 'playing') {
-      // Let the final move/clash ring out first.
+      // Let the final move, or the final fight, play out first.
       const t = setTimeout(() => {
         if (result === 'win') sfx.victory();
         else if (result === 'loss') sfx.defeat();
         else sfx.draw();
-      }, 450);
+      }, resultDelayMs(challenged));
       prevPhase.current = phase;
       return () => clearTimeout(t);
     }
     prevPhase.current = phase;
-  }, [phase, result]);
+  }, [phase, result, challenged]);
 
   const prevTurn = useRef(myTurn);
   useEffect(() => {

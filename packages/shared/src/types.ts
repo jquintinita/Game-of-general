@@ -96,10 +96,14 @@ export interface MoveRecord {
   pieceId: string;
   from: Square;
   to: Square;
+  /** Rank of the moving piece. Secret: never sent to the other player before the game ends. */
+  rank?: Rank;
   /** Present when the move was a challenge. */
   challenge?: {
     defenderId: string;
     outcome: ChallengeOutcome;
+    /** Rank of the defending piece. Secret, like `rank`. */
+    defenderRank?: Rank;
   };
 }
 

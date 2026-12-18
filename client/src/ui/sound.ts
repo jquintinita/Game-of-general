@@ -133,6 +133,15 @@ export const sfx = {
     tone(a.ac, a.out, { freq: 1244, to: 900, type: 'sawtooth', dur: 0.5, gain: 0.09, filter: 5000, detune: 12 });
     tone(a.ac, a.out, { freq: 110, to: 55, type: 'sine', dur: 0.3, gain: 0.5 });
   },
+  /** A rifle shot; `far` makes it the enemy's (quieter, duller). */
+  shot(far = false) {
+    const a = audio();
+    if (!a) return;
+    const k = far ? 0.65 : 1;
+    noise(a.ac, a.out, { dur: 0.18, freq: far ? 1400 : 2000, q: 0.7, gain: 0.55 * k });
+    noise(a.ac, a.out, { dur: 0.06, freq: 5200, q: 0.9, gain: 0.35 * k });
+    tone(a.ac, a.out, { freq: 160, to: 45, type: 'sine', dur: 0.16, gain: 0.5 * k });
+  },
   turn() {
     const a = audio();
     if (!a) return;
@@ -142,33 +151,53 @@ export const sfx = {
   victory() {
     const a = audio();
     if (!a) return;
-    // Brass-like fanfare: G C E G ... C
-    const notes: [number, number, number][] = [
-      [392, 0, 0.16],
-      [523.25, 0.16, 0.16],
-      [659.25, 0.32, 0.16],
-      [783.99, 0.48, 0.3],
-      [659.25, 0.8, 0.14],
-      [1046.5, 0.96, 0.8],
+    // Snare roll building up, then a brass fanfare over a timpani hit and a cymbal crash.
+    for (let i = 0; i < 14; i++)
+      noise(a.ac, a.out, { start: i * 0.045, dur: 0.06, freq: 3200, q: 1.2, gain: 0.06 + i * 0.012 });
+    const T = 0.66;
+    tone(a.ac, a.out, { freq: 98, to: 82, start: T, dur: 0.9, type: 'sine', gain: 0.55 });
+    noise(a.ac, a.out, { start: T, dur: 1.6, freq: 7000, q: 0.4, gain: 0.16 });
+    const fan: [number, number, number][] = [
+      [392, 0, 0.14],
+      [392, 0.15, 0.08],
+      [523.25, 0.25, 0.22],
+      [659.25, 0.5, 0.22],
+      [783.99, 0.75, 0.5],
+      [659.25, 1.28, 0.14],
+      [783.99, 1.44, 0.14],
+      [1046.5, 1.6, 1.2],
     ];
-    for (const [freq, start, dur] of notes) {
-      tone(a.ac, a.out, { freq, start, dur: dur + 0.1, type: 'sawtooth', gain: 0.16, filter: 2200, attack: 0.02 });
-      tone(a.ac, a.out, { freq: freq / 2, start, dur: dur + 0.1, type: 'triangle', gain: 0.12, attack: 0.02 });
+    for (const [freq, start, dur] of fan) {
+      for (const d of [-6, 6]) {
+        tone(a.ac, a.out, { freq, start: T + start, dur: dur + 0.12, type: 'sawtooth', gain: 0.1, filter: 2600, attack: 0.025, detune: d });
+      }
+      tone(a.ac, a.out, { freq: freq / 2, start: T + start, dur: dur + 0.12, type: 'triangle', gain: 0.12, attack: 0.025 });
     }
-    noise(a.ac, a.out, { start: 0.96, dur: 0.6, freq: 6000, q: 0.5, gain: 0.12 });
+    // Final chord: C major, held.
+    for (const f of [261.63, 329.63, 392, 523.25])
+      tone(a.ac, a.out, { freq: f, start: T + 1.6, dur: 1.6, type: 'sawtooth', gain: 0.05, filter: 1800, attack: 0.05 });
+    tone(a.ac, a.out, { freq: 65.4, start: T + 1.6, dur: 1.2, type: 'sine', gain: 0.5 });
+    noise(a.ac, a.out, { start: T + 1.6, dur: 1.8, freq: 6500, q: 0.4, gain: 0.18 });
   },
   defeat() {
     const a = audio();
     if (!a) return;
-    const notes: [number, number, number][] = [
-      [392, 0, 0.35],
-      [311.13, 0.38, 0.35],
-      [261.63, 0.76, 0.35],
-      [196, 1.14, 1.0],
+    // A lone bugle, slow and falling in a minor key, over a muffled funeral drum.
+    const bugle: [number, number, number][] = [
+      [392, 0, 0.55],
+      [392, 0.6, 0.25],
+      [311.13, 0.9, 0.7],
+      [293.66, 1.7, 0.5],
+      [261.63, 2.25, 0.5],
+      [196, 2.8, 1.6],
     ];
-    for (const [freq, start, dur] of notes) {
-      tone(a.ac, a.out, { freq, start, dur, type: 'triangle', gain: 0.2, filter: 1400, attack: 0.04 });
-      tone(a.ac, a.out, { freq: freq / 2, start, dur, type: 'sine', gain: 0.15, attack: 0.04 });
+    for (const [freq, start, dur] of bugle) {
+      tone(a.ac, a.out, { freq, start, dur, type: 'sawtooth', gain: 0.09, filter: 1300, attack: 0.08 });
+      tone(a.ac, a.out, { freq, start, dur, type: 'triangle', gain: 0.12, attack: 0.08, detune: 4 });
+    }
+    for (const t of [0, 0.9, 1.7, 2.8]) {
+      tone(a.ac, a.out, { freq: 70, to: 48, start: t, dur: 0.7, type: 'sine', gain: 0.5 });
+      noise(a.ac, a.out, { start: t, dur: 0.25, freq: 300, q: 0.8, gain: 0.25 });
     }
   },
   draw() {

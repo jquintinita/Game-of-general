@@ -270,7 +270,8 @@ export const useGame = create<GameStore>((set, get) => {
     fetch('/api/game', { method: 'POST', body: '{}' })
       .then(() => set({ connected: true }))
       .catch(() => set({ connected: false }));
-    void loop();
+    // Start after the store exists: a saved session polls at once, and get() is empty until then.
+    setTimeout(() => void loop(), 0);
   }
 
   return {
@@ -394,4 +395,6 @@ export function squareToWorld(x: number, y: number): [number, number, number] {
 // Test hook: `?debug` exposes the store for automated end-to-end checks.
 if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug')) {
   (window as unknown as { __gog: typeof useGame }).__gog = useGame;
+  // The vs-computer room, so tests can set up a position.
+  (window as unknown as { __gogLocal: () => typeof local }).__gogLocal = () => local;
 }
