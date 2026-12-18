@@ -11,4 +11,4 @@ that are made by us or released under CC0.
 | chocolate_hills.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
 | banaue.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
 | mayon.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
-| rizal_park.mp3 | Synthesised by `assets/audio/ambience.py` (made by us) |
+| rizal_park.mp3 | Synthesised by `assets/audio/gen_rizal_park.py` (made by us): fountain, sparrows, bulbul and doves, breeze, strollers, distant traffic and jeepney horns |
