@@ -255,9 +255,16 @@ function World() {
         </Environment>
       )}
       <CameraRig side={side} themed={!!look} />
-      {scenery && <primitive object={scenery.scene} rotation-y={side === 1 ? 0 : Math.PI} />}
+      {scenery && (
+        <primitive
+          object={scenery.scene}
+          rotation-y={side === 1 ? 0 : Math.PI}
+          // A board set into the floor needs the scenery's ground level with the squares.
+          position-y={look?.board ? -(look.ground ?? -0.3) - 0.008 : 0}
+        />
+      )}
       <Shaker>
-        <Board themed={!!look?.hideTable} />
+        <Board themed={!!look?.hideTable} inlaid={look?.board ?? null} />
         <Pieces />
         <Particles celebrate={won} />
       </Shaker>

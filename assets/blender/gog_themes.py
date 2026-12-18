@@ -1193,7 +1193,8 @@ def theme_intramuros():
         lowpoly_cloud(x, y, z, s_, r)
     # Laid out as seen from the player's seat (screen right = +x); the game turns the scenery
     # half a turn, which would swap left and right, so the build mirrors it back.
-    return dict(sky="#8fb8d6", fog="#f0c89a", sun="#ffc678", fill=0.55, skyLight="#ffe6c8", hideTable=True, mirror=True)
+    return dict(sky="#8fb8d6", fog="#f0c89a", sun="#ffc678", fill=0.55, skyLight="#ffe6c8", hideTable=True, mirror=True,
+                board=dict(light="#cdbb9c", dark="#a8977b", line="#f2ece0", corner="#e0b23a"))
 
 # ------------------------------------------------------------------ BORACAY (Aklan)
 def banca(x, y, a=0.0, trim=(0.1, 0.4, 0.8)):

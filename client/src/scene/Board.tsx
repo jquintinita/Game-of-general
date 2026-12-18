@@ -14,8 +14,13 @@ const SQUARE_H = 0.12;
 const FRAME_W = 0.45;
 const FRAME_H = 0.34;
 
+/** Colours for a board set into the floor (landmark themes); null for the wooden table. */
+export type InlaidBoard = { light: string; dark: string; line: string; corner?: string } | null;
+
+const INLAY_H = 0.02;
+
 /** 72 board squares in one instanced draw call, tinted per phase. */
-function Squares() {
+function Squares({ inlaid }: { inlaid: InlaidBoard }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const hoverRef = useRef<THREE.Mesh>(null);
   const phase = useGame((s) => s.view?.phase ?? null);
@@ -28,13 +33,16 @@ function Squares() {
     const mine = you === null ? [] : homeRows(you);
     const theirs = you === null ? [] : homeRows((1 - you) as Player);
     const team = you === null ? null : new THREE.Color(TEAM_COLOR[you]);
+    const light = inlaid ? new THREE.Color(inlaid.light) : KHAKI;
+    const dark = inlaid ? new THREE.Color(inlaid.dark) : OLIVE;
+    const h = inlaid ? INLAY_H : SQUARE_H;
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
         const i = y * COLS + x;
         const [wx, , wz] = squareToWorld(x, y);
-        m.makeTranslation(wx, -SQUARE_H / 2, wz);
+        m.makeTranslation(wx, -h / 2, wz);
         mesh.setMatrixAt(i, m);
-        c.copy((x + y) % 2 ? KHAKI : OLIVE);
+        c.copy((x + y) % 2 ? light : dark);
         // During setup: warm your home rows, cloak the enemy's as unknown ground.
         if (phase === 'setup' && team) {
           if (mine.includes(y)) c.lerp(team, 0.12).multiplyScalar(1.08);
@@ -46,7 +54,7 @@ function Squares() {
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
-  }, [phase, you]);
+  }, [phase, you, inlaid]);
 
   const squareOf = (e: ThreeEvent<PointerEvent | MouseEvent>): Square | null => {
     if (e.instanceId === undefined) return null;
@@ -84,7 +92,7 @@ function Squares() {
         onPointerOut={onOut}
         onClick={onClick}
       >
-        <boxGeometry args={[0.965, SQUARE_H, 0.965]} />
+        {inlaid ? <boxGeometry args={[1, INLAY_H, 1]} key="inlay" /> : <boxGeometry args={[0.965, SQUARE_H, 0.965]} key="table" />}
         <meshStandardMaterial roughness={0.88} metalness={0.02} />
       </instancedMesh>
       <mesh ref={hoverRef} geometry={geo.flat()} visible={false} raycast={() => null} scale={0.96}>
@@ -192,6 +200,39 @@ function Markers() {
   );
 }
 
+/** Painted grid lines and corner marks for a board set into the floor. */
+function InlayLines({ inlaid }: { inlaid: NonNullable<InlaidBoard> }) {
+  const halfW = COLS / 2;
+  const halfD = ROWS / 2;
+  const lineMat = useMemo(() => new THREE.MeshStandardMaterial({ color: inlaid.line, roughness: 0.7 }), [inlaid.line]);
+  const cornerMat = useMemo(
+    () => new THREE.MeshStandardMaterial({ color: inlaid.corner ?? '#e2b43c', roughness: 0.6 }),
+    [inlaid.corner],
+  );
+  const y = 0.003;
+  const W = 0.045;
+  const bars: [number, number, number, number, THREE.Material][] = [];
+  for (let i = 0; i <= COLS; i++) bars.push([i - halfW, 0, i === 0 || i === COLS ? W * 2 : W, ROWS + W * 2, lineMat]);
+  for (let j = 0; j <= ROWS; j++) bars.push([0, j - halfD, COLS + W * 2, j === 0 || j === ROWS ? W * 2 : W, lineMat]);
+  bars.push([0, 0, COLS, W * 2.2, lineMat]); // the centre line between the two halves
+  const o = 0.32; // corner marks just outside the border
+  const L = 0.7;
+  const T = 0.1;
+  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+    bars.push([sx * (halfW + o), sz * (halfD + o - L / 2 + T / 2), T, L, cornerMat]);
+    bars.push([sx * (halfW + o - L / 2 + T / 2), sz * (halfD + o), L, T, cornerMat]);
+  }
+  return (
+    <group>
+      {bars.map(([x, z, w, d, mat], i) => (
+        <mesh key={i} position={[x, y, z]} material={mat} receiveShadow raycast={() => null}>
+          <boxGeometry args={[w, 0.006, d]} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 /** Small team pennant on a pole, swaying. */
 function Pennant({ position, color }: { position: [number, number, number]; color: string }) {
   const cloth = useRef<THREE.Mesh>(null);
@@ -289,12 +330,12 @@ function Diorama({ themed }: { themed: boolean }) {
   );
 }
 
-export function Board({ themed = false }: { themed?: boolean }) {
+export function Board({ themed = false, inlaid = null }: { themed?: boolean; inlaid?: InlaidBoard }) {
   return (
     <group>
-      <Squares />
+      <Squares inlaid={inlaid} />
       <Markers />
-      <Diorama themed={themed} />
+      {inlaid ? <InlayLines inlaid={inlaid} /> : <Diorama themed={themed} />}
     </group>
   );
 }

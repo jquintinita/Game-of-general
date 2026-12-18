@@ -32,6 +32,13 @@ export interface ThemeLook {
   fill?: number;
   /** Optional: colour of the sky fill light. */
   skyLight?: string;
+  /** Height of the scenery's ground (model units); the scenery is lifted so it sits at y = 0. */
+  ground?: number;
+  /**
+   * Optional: set the board into the floor instead of the wooden table. The squares become flush
+   * stone tiles with painted lines, and the scenery is lifted so its ground is level with them.
+   */
+  board?: { light: string; dark: string; line: string; corner?: string };
 }
 
 export interface LoadedTheme {
