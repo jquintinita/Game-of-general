@@ -9,10 +9,12 @@ import { Board } from './Board.tsx';
 import { Pieces } from './Pieces.tsx';
 import { Particles } from './Particles.tsx';
 import { LOW_QUALITY } from './quality.ts';
+import { useViewMode } from './viewMode.ts';
 
 const SKY_TOP = '#141a26';
 const SKY_HORIZON = '#7a5a3e';
 const FOG = '#2a2522';
+const ORIGIN = new THREE.Vector3();
 
 /** Procedural gradient dome (no network assets). */
 function Sky() {
@@ -93,44 +95,79 @@ function Lights() {
   );
 }
 
-/** Positions the camera behind the local player (rotated 180° for player 1); orbits in the lobby. */
+/**
+ * Positions the camera behind the local player (rotated 180° for player 1); orbits in the lobby.
+ * In a game the view is fixed unless the player turns on free view, and it glides back when they
+ * turn it off.
+ */
 function CameraRig({ side }: { side: Player | null }) {
   const camera = useThree((s) => s.camera);
   const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update(): void } | null;
   const size = useThree((s) => s.size);
   const aspect = size.width / Math.max(1, size.height);
+  const freeCam = useViewMode((s) => s.freeCam);
+  const fixed = side !== null && !freeCam;
+  const home = useRef(new THREE.Vector3());
+  const returning = useRef(false);
+
+  // Fit the 9-wide board (about 10.6 units with frame) into the horizontal field of view.
+  // Portrait screens get a steeper, more top-down view so the board fills the tall screen.
+  const vfov = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 180;
+  const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
+  const dist = Math.max(11.5, 5.6 / Math.tan(hfov / 2));
+  const elev = ((aspect < 1 ? 62 : 47) * Math.PI) / 180;
+  const sign = side === 1 ? -1 : 1;
+  if (side === null) home.current.set(dist * 0.55, dist * 0.62, dist * 0.55);
+  else home.current.set(0, Math.sin(elev) * dist, sign * Math.cos(elev) * dist);
 
   useEffect(() => {
-    // Fit the 9-wide board (about 10.6 units with frame) into the horizontal field of view.
-    // Portrait screens get a steeper, more top-down view so the board fills the tall screen.
-    const vfov = ((camera as THREE.PerspectiveCamera).fov * Math.PI) / 180;
-    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
-    const dist = Math.max(11.5, 5.6 / Math.tan(hfov / 2));
-    const elev = ((aspect < 1 ? 62 : 47) * Math.PI) / 180;
-    const sign = side === 1 ? -1 : 1;
-    if (side === null) camera.position.set(dist * 0.55, dist * 0.62, dist * 0.55);
-    else camera.position.set(0, Math.sin(elev) * dist, sign * Math.cos(elev) * dist);
+    // Snap on side change (new game) and when the controls are ready; each game starts fixed.
+    useViewMode.setState({ freeCam: false });
+    camera.position.copy(home.current);
     camera.lookAt(0, 0, 0);
     if (controls) {
       controls.target.set(0, 0, 0);
       controls.update();
     }
-    // Only on side change / controls ready: don't fight the player's own orbiting on resize.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [side, controls, camera, aspect < 1]);
+    returning.current = false;
+  }, [side, controls, camera]);
+
+  useEffect(() => {
+    // Leaving free view, or resizing while fixed: glide back to the fixed view.
+    if (fixed) returning.current = true;
+  }, [fixed, dist, elev]);
+
+  useFrame((_, dt) => {
+    if (!returning.current) return;
+    const k = 1 - Math.exp(-dt * 6);
+    camera.position.lerp(home.current, k);
+    if (controls) {
+      controls.target.lerp(ORIGIN, k);
+      camera.lookAt(controls.target);
+    } else camera.lookAt(0, 0, 0);
+    if (camera.position.distanceToSquared(home.current) < 1e-4) {
+      camera.position.copy(home.current);
+      if (controls) controls.target.set(0, 0, 0);
+      camera.lookAt(0, 0, 0);
+      returning.current = false;
+    }
+  });
 
   return (
     <OrbitControls
       makeDefault
-      enablePan={false}
+      enabled={!fixed}
+      enablePan={freeCam && side !== null}
       enableDamping
       dampingFactor={0.08}
-      minDistance={6}
+      minDistance={4}
       maxDistance={40}
       minPolarAngle={0.15}
       maxPolarAngle={1.32}
       rotateSpeed={0.6}
       zoomSpeed={0.8}
+      panSpeed={0.8}
+      screenSpacePanning={false}
       autoRotate={side === null}
       autoRotateSpeed={0.35}
     />

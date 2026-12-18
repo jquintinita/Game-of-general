@@ -33,6 +33,9 @@ import {
   variantCount,
   waveCloth,
 } from './models.ts';
+import { Html } from '@react-three/drei';
+import { rankInfo } from '@gog/shared';
+import { useViewMode } from './viewMode.ts';
 import { preloadGlbPieces, useGlbPiece, type ClipName } from './glbPieces.ts';
 
 preloadGlbPieces();
@@ -121,6 +124,10 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
   const glbRef = useRef(glb);
   glbRef.current = glb;
   const teamRingRef = useRef<THREE.Mesh>(null);
+  // Floating rank label: only for pieces whose rank this player can see (never hidden enemies).
+  const labelsOn = useViewMode((s) => s.labels);
+  const labelRef = useRef<HTMLDivElement>(null);
+  const label = rank === null || !labelsOn ? null : rankInfo(rank);
 
   const hiddenGeo = useMemo(() => pieceGeometry(null, owner), [owner]);
   const realGeo = useMemo(
@@ -301,7 +308,10 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     } else {
       r.visible = fade > 0.001;
     }
-    if (!r.visible) return;
+    if (!r.visible) {
+      if (labelRef.current) labelRef.current.style.opacity = '0';
+      return;
+    }
 
     // Selection lift and hover nudge.
     const sel = selRef.current;
@@ -348,6 +358,11 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
       }
     }
     if (teamRingRef.current) teamRingRef.current.visible = useGlb;
+    const lab = labelRef.current;
+    if (lab) {
+      const o = showHidden ? '0' : fade.toFixed(2);
+      if (lab.style.opacity !== o) lab.style.opacity = o;
+    }
     const cl = clothRef.current;
     if (cl) cl.visible = !showHidden && !g;
 
@@ -435,6 +450,18 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
           renderOrder={1}
           raycast={noRay}
         />
+      )}
+      {label && (
+        <Html
+          position={[0, MODEL.height + 0.22, 0]}
+          center
+          zIndexRange={[4, 0]}
+          style={{ pointerEvents: 'none' }}
+        >
+          <div ref={labelRef} className={`piece-label team-${owner}`} title={label.name}>
+            {label.short}
+          </div>
+        </Html>
       )}
       <mesh ref={ringRef} geometry={geo.flat()} material={mats.ring} visible={false} renderOrder={3} raycast={noRay} />
       <group ref={face}>

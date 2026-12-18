@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { useGame } from '../store.ts';
 import { useMuted } from './hooks.ts';
+import { useViewMode } from '../scene/viewMode.ts';
 
 export const TEAM = ['gold', 'crimson'] as const;
 
@@ -73,6 +74,8 @@ export function ConfirmDialog({
 
 export function UtilityButtons({ onRules }: { onRules: () => void }) {
   const [muted, setMuted] = useMuted();
+  const inGame = useGame((s) => !!s.view && s.view.phase !== 'waiting');
+  const { freeCam, labels, toggleFreeCam, toggleLabels } = useViewMode();
   return (
     <div className="utility">
       <button
@@ -86,7 +89,59 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
       <button className="icon-btn panel-btn" onClick={onRules} aria-label="How to play" title="How to play">
         ?
       </button>
+      {inGame && (
+        <>
+          <button
+            className={`icon-btn panel-btn ${freeCam ? 'is-on' : ''}`}
+            onClick={toggleFreeCam}
+            aria-pressed={freeCam}
+            aria-label={freeCam ? 'Back to fixed view' : 'Move the camera'}
+            title={freeCam ? 'Back to fixed view' : 'Move the camera (drag to turn, pinch or scroll to zoom)'}
+          >
+            {freeCam ? <LockIcon /> : <CameraIcon />}
+          </button>
+          <button
+            className={`icon-btn panel-btn ${labels ? 'is-on' : ''}`}
+            onClick={toggleLabels}
+            aria-pressed={labels}
+            aria-label={labels ? 'Hide rank labels' : 'Show rank labels'}
+            title={labels ? 'Hide rank labels' : 'Show rank labels'}
+          >
+            <TagIcon />
+          </button>
+        </>
+      )}
     </div>
+  );
+}
+
+function CameraIcon() {
+  // Four-way arrows: drag to look around.
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path
+        d="M12 2l3 3h-2v5h5V8l3 3-3 3v-2h-5v5h2l-3 3-3-3h2v-5H6v2l-3-3 3-3v2h5V5H9z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+function LockIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M7 10V7a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" strokeWidth="2" />
+      <rect x="5" y="10" width="14" height="10" rx="2" fill="currentColor" />
+    </svg>
+  );
+}
+
+function TagIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M3 12V4h8l10 10-8 8z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+      <circle cx="7.5" cy="8.5" r="1.6" fill="currentColor" />
+    </svg>
   );
 }
 
