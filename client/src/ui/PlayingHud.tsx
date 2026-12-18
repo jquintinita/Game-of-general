@@ -4,6 +4,8 @@ import { useGame } from '../store.ts';
 import { ConfirmDialog, TEAM } from './common.tsx';
 import { useSecondsLeft } from './hooks.ts';
 import { sfx } from './sound.ts';
+import { T_DEATH } from '../scene/anim.ts';
+import { MoveLog } from './MoveLog.tsx';
 
 function PlayerChip({ view, player, side }: { view: RoomView; player: Player; side: 'left' | 'right' }) {
   const seat = view.seats[player];
@@ -68,6 +70,7 @@ function useChallengeToast(view: RoomView): Toast | null {
   const seq = lm?.seq ?? null;
   const prevSeq = useRef(seq);
   const [toast, setToast] = useState<Toast | null>(null);
+  const [pending, setPending] = useState<Toast | null>(null);
 
   useEffect(() => {
     if (seq === prevSeq.current) return;
@@ -80,8 +83,15 @@ function useChallengeToast(view: RoomView): Toast | null {
     else if ((outcome === 'attacker') === iAttacked)
       t = { key: lm.seq, text: 'Your piece won the challenge', tone: 'good' };
     else t = { key: lm.seq, text: 'Your piece was eliminated', tone: 'bad' };
-    setToast(t);
+    setPending(t);
   }, [seq, lm, view.you]);
+
+  // Announce the result once the fight on the board has decided it.
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => setToast(pending), T_DEATH * 1000);
+    return () => clearTimeout(timer);
+  }, [pending]);
 
   const key = toast?.key;
   useEffect(() => {
@@ -151,6 +161,8 @@ export function PlayingHud({ view }: { view: RoomView }) {
           </div>
         </div>
       )}
+
+      <MoveLog view={view} delayLast />
 
       <div className="actions slide-up">
         <button className="btn panel-btn" onClick={offerDraw} disabled={outgoingDraw || incomingDraw}>

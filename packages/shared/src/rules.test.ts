@@ -126,7 +126,8 @@ describe('moves', () => {
     ]);
     const r = applyMove(s, 0, 'id0', { x: 4, y: 4 });
     if (typeof r === 'string') throw new Error(r);
-    expect(r.record.challenge).toEqual({ defenderId: 'id1', outcome: 'attacker' });
+    expect(r.record.challenge).toEqual({ defenderId: 'id1', outcome: 'attacker', defenderRank: Rank.Captain });
+    expect(r.record.rank).toBe(Rank.Colonel);
     expect(r.state.pieces.map((p) => p.id)).not.toContain('id1');
     expect(r.state.pieces.find((p) => p.id === 'id0')).toMatchObject({ x: 4, y: 4 });
   });

@@ -15,6 +15,7 @@ import {
   type EndReason,
   type GameState,
   type LastMove,
+  type LogEntry,
   type MapId,
   type Placement,
   type Player,
@@ -137,7 +138,16 @@ export function move(room: RoomData, player: Player, pieceId: string, to: Square
   if (typeof result === 'string') return result;
   room.game = result.state;
   room.seq += 1;
-  room.lastMove = { seq: room.seq, ...result.record };
+  // Only what both players may see: no ranks.
+  const { player: by, pieceId: moved, from, to: dest, challenge } = result.record;
+  room.lastMove = {
+    seq: room.seq,
+    player: by,
+    pieceId: moved,
+    from,
+    to: dest,
+    ...(challenge ? { challenge: { defenderId: challenge.defenderId, outcome: challenge.outcome } } : {}),
+  };
   room.drawOfferFrom = null;
   if (room.game.phase === 'finished') finish(room);
   else room.deadline = now + MOVE_SECONDS * 1000;
@@ -233,7 +243,29 @@ export function roomView(room: RoomData, player: Player, now: number, seen: Seen
     rematchFrom: room.rematchFrom,
     yourFlagPending: g?.pendingFlag?.player === player,
     moveCount: g?.history.length ?? 0,
+    log: g ? moveLog(g, player) : [],
   };
+}
+
+/** The move list for one player: ranks of your own pieces, everyone's once the game is over. */
+function moveLog(g: GameState, viewer: Player): LogEntry[] {
+  const open = g.phase === 'finished';
+  return g.history.map((m) => {
+    const mine = m.player === viewer;
+    const entry: LogEntry = {
+      player: m.player,
+      from: m.from,
+      to: m.to,
+      rank: open || mine ? (m.rank ?? null) : null,
+    };
+    if (m.challenge) {
+      entry.challenge = {
+        outcome: m.challenge.outcome,
+        defenderRank: open || !mine ? (m.challenge.defenderRank ?? null) : null,
+      };
+    }
+    return entry;
+  });
 }
 
 function startSetup(room: RoomData, now: number): void {

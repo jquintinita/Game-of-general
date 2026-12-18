@@ -1,7 +1,9 @@
 import { useMemo, useReducer, useRef } from 'react';
 import { Rank, type LastMove, type RoomView } from '@gog/shared';
 import { squareToWorld, useGame } from '../store.ts';
-import { anim, now, T_DEATH, T_END, T_IMPACT, HOP_DUR, CLASH_FRAC } from './anim.ts';
+import { anim, now, T_DEATH, T_END, T_IMPACT, HOP_DUR, CLASH_FRAC, SHOTS } from './anim.ts';
+import { sfx } from '../ui/sound.ts';
+import { capturedBy } from '../ui/battleLog.ts';
 import { TEAM_COLOR } from './assets.ts';
 import { clearScheduled, fx, schedule } from './Particles.tsx';
 import { Piece, type PieceItem } from './Piece.tsx';
@@ -47,6 +49,24 @@ function startMoveEvents(lm: LastMove, prev: RoomView): PieceItem[] {
   anim.events.set(lm.pieceId, { ...base, kind: 'attack', survives: atkLives });
   anim.events.set(defenderId, { ...base, kind: 'defend', survives: defLives });
 
+  // Firefight: each shot flies from the shooter's rifle to the other piece.
+  const dx = tx - fx0;
+  const dz = tz - fz0;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len;
+  const uz = dz / len;
+  const ax = fx0 + dx * 0.12;
+  const az = fz0 + dz * 0.12;
+  const mineAttacks = lm.player === useGame.getState().view?.you;
+  for (const [at, byAttacker] of SHOTS) {
+    schedule(at, () => {
+      if (byAttacker) fx.shot(ax + ux * 0.34, 0.62, az + uz * 0.34, tx - ux * 0.15, tz - uz * 0.15);
+      else fx.shot(tx - ux * 0.34, 0.62, tz - uz * 0.34, ax + ux * 0.15, az + uz * 0.15);
+      sfx.shot(byAttacker !== mineAttacks);
+    });
+  }
+  schedule(T_IMPACT, () => sfx.clash());
+
   // Clash point, a bit short of the defender.
   const ix = fx0 + (tx - fx0) * (CLASH_FRAC + 0.2);
   const iz = fz0 + (tz - fz0) * (CLASH_FRAC + 0.2);
@@ -87,6 +107,34 @@ function startMoveEvents(lm: LastMove, prev: RoomView): PieceItem[] {
     });
   }
   return ghosts;
+}
+
+/**
+ * Pieces each player has taken stand in rows beside the board, on the taker's left: player 0's
+ * on the -x side (left as player 0 sees it), player 1's on the +x side. Nearest the taker first.
+ */
+const TROPHY_ROWS = 11;
+function trophies(log: RoomView['log']): PieceItem[] {
+  const items: PieceItem[] = [];
+  capturedBy(log).forEach((ranks, taker) => {
+    const side = taker === 0 ? -1 : 1;
+    ranks.forEach((rank, i) => {
+      const col = Math.floor(i / TROPHY_ROWS);
+      const row = i % TROPHY_ROWS;
+      const wx = side * (5.3 + col * 0.72);
+      const wz = (taker === 0 ? 1 : -1) * (3.1 - row * 0.7);
+      items.push({
+        key: `trophy-${taker}-${i}`,
+        owner: (1 - taker) as 0 | 1,
+        rank,
+        // Board coordinates of that world spot (see squareToWorld).
+        x: wx + 4,
+        y: 3.5 - wz,
+        interactive: false,
+      });
+    });
+  });
+  return items;
 }
 
 export function Pieces() {
@@ -163,7 +211,9 @@ export function Pieces() {
       interactive: view.phase === 'playing',
     }));
     const ids = new Set(live.map((p) => p.key));
-    return [...live, ...seen.current.ghosts.filter((g) => !ids.has(g.key))];
+    // While the last fight is still playing, its casualties aren't in the trophy rows yet.
+    const log = seen.current.ghosts.length ? view.log.slice(0, -1) : view.log;
+    return [...live, ...seen.current.ghosts.filter((g) => !ids.has(g.key)), ...trophies(log)];
     // seen.current.ghosts changes are signalled via `rerender`, which the deps can't see.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, setup, setupSubmitted, seen.current.ghosts]);

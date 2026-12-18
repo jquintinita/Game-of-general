@@ -6,6 +6,8 @@ import { geo, ringTexture, blobTexture } from './assets.ts';
 import {
   anim,
   CLASH_FRAC,
+  FIRE_DUR,
+  SHOTS,
   HOP_DUR,
   T_DEATH,
   T_END,
@@ -239,18 +241,35 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
         if (e < HOP_DUR) clip = 'Move';
       } else {
         flash = Math.max(0, 1 - Math.abs(e - T_IMPACT) / 0.16);
-        if (ev.kind === 'attack') {
+        // Recoil kick for each shot this piece fires during the firefight.
+        let kick = 0;
+        for (const [at, byAttacker] of SHOTS) {
+          if (byAttacker !== (ev.kind === 'attack')) continue;
+          const d = e - at;
+          if (d >= 0 && d < 0.12) kick = Math.max(kick, 1 - d / 0.12);
+        }
+        if (e < FIRE_DUR) {
+          // Firefight: both stand their ground facing each other, rifles up, trading shots.
+          const self = ev.kind === 'attack';
+          const step = self ? 0.12 * easeOut(clamp01(e / 0.25)) : 0;
+          st.cx = (self ? ev.fx : ev.tx) + (ev.tx - ev.fx) * (self ? step : 0);
+          st.cz = (self ? ev.fz : ev.tz) + (ev.tz - ev.fz) * (self ? step : 0);
+          tilt = -kick * 0.09;
+          yawTarget = self ? moveYaw : moveYaw + Math.PI;
+          clip = 'Attack';
+        } else if (ev.kind === 'attack') {
           // Charge in leaning forward, recoil, then either take the square or fall where it stands.
           let f: number;
-          if (e < T_IMPACT) f = CLASH_FRAC * easeIn(e / T_IMPACT);
+          const charge = clamp01((e - FIRE_DUR) / (T_IMPACT - FIRE_DUR));
+          if (e < T_IMPACT) f = 0.12 + (CLASH_FRAC - 0.12) * easeIn(charge);
           else if (e < T_DEATH) f = CLASH_FRAC - 0.08 * easeOut(clamp01((e - T_IMPACT) / 0.15));
           else if (ev.survives)
             f = CLASH_FRAC - 0.08 + (1 - CLASH_FRAC + 0.08) * easeInOut(clamp01((e - T_DEATH) / 0.4));
           else f = CLASH_FRAC - 0.08;
           st.cx = ev.fx + (ev.tx - ev.fx) * f;
           st.cz = ev.fz + (ev.tz - ev.fz) * f;
-          y = e < T_IMPACT ? Math.sin(Math.PI * clamp01(e / T_IMPACT)) * 0.16 : 0;
-          if (e < T_IMPACT) tilt = easeIn(clamp01(e / T_IMPACT)) * 0.42;
+          y = e < T_IMPACT ? Math.sin(Math.PI * charge) * 0.16 : 0;
+          if (e < T_IMPACT) tilt = easeIn(charge) * 0.42;
           else
             tilt =
               0.42 * (1 - easeOut(clamp01((e - T_IMPACT) / 0.3))) -

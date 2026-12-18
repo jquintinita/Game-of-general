@@ -1,4 +1,4 @@
-import type { ChallengeOutcome, EndReason, Placement, Player, Square, VisiblePiece } from './types.ts';
+import type { ChallengeOutcome, EndReason, Placement, Player, Rank, Square, VisiblePiece } from './types.ts';
 
 /** Seconds a player has for each move before losing on time. */
 export const MOVE_SECONDS = 60;
@@ -22,6 +22,20 @@ export interface SeatView {
   name: string;
   connected: boolean;
   ready: boolean;
+}
+
+/** One line of the move list, as one player may see it. */
+export interface LogEntry {
+  player: Player;
+  from: Square;
+  to: Square;
+  /** Moving piece's rank: known for your own pieces, and for everyone's once the game ends. */
+  rank: Rank | null;
+  challenge?: {
+    outcome: ChallengeOutcome;
+    /** Defender's rank, under the same rule as `rank`. */
+    defenderRank: Rank | null;
+  };
 }
 
 export interface LastMove {
@@ -57,6 +71,8 @@ export interface RoomView {
   /** Your own Flag waiting on the far row (never sent to the opponent). */
   yourFlagPending: boolean;
   moveCount: number;
+  /** Every move of this game, oldest first, with ranks only where you may know them. */
+  log: LogEntry[];
 }
 
 /**

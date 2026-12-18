@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { resultDelayMs } from './hooks.ts';
+import { MoveLog } from './MoveLog.tsx';
 import type { EndReason, RoomView } from '@gog/shared';
 import { useGame } from '../store.ts';
 
@@ -27,6 +29,13 @@ export function GameOver({ view }: { view: RoomView }) {
   const rematch = useGame((s) => s.rematch);
   const leave = useGame((s) => s.leave);
   const [collapsed, setCollapsed] = useState(false);
+  // Hold the result card back until the final move or fight has played out on the board.
+  const [shown, setShown] = useState(false);
+  const challenged = !!view.lastMove?.challenge;
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), resultDelayMs(challenged));
+    return () => clearTimeout(t);
+  }, [challenged]);
 
   const them = view.you === 0 ? 1 : 0;
   const won = view.winner == null ? null : view.winner === view.you;
@@ -37,14 +46,19 @@ export function GameOver({ view }: { view: RoomView }) {
   const requested = view.rematchFrom === view.you;
   const offered = view.rematchFrom === them;
 
+  if (!shown) return null;
+
   if (collapsed) {
     return (
+      <>
+      <MoveLog view={view} />
       <div className="actions slide-up">
         <span className={`result-pill ${outcome}`}>{title}</span>
         <button className="btn btn-primary panel-btn" onClick={() => setCollapsed(false)}>
           Show result
         </button>
       </div>
+      </>
     );
   }
 

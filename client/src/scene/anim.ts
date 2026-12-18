@@ -18,10 +18,24 @@ export interface PieceEvent {
   survives: boolean;
 }
 
-/** Challenge timeline in seconds from event start. */
-export const T_IMPACT = 0.5;
-export const T_DEATH = 0.85;
-export const T_END = 1.6;
+/**
+ * Challenge timeline in seconds from event start. First a short firefight (both pieces face each
+ * other and trade shots), then the attacker charges in, the pieces clash and the loser falls.
+ */
+export const FIRE_DUR = 1.3;
+/** Shots of the firefight: [seconds from start, shooter is the attacker]. */
+export const SHOTS: [number, boolean][] = [
+  [0.3, true],
+  [0.45, false],
+  [0.6, true],
+  [0.72, false],
+  [0.86, true],
+  [1.0, false],
+  [1.1, true],
+];
+export const T_IMPACT = FIRE_DUR + 0.5;
+export const T_DEATH = FIRE_DUR + 0.85;
+export const T_END = FIRE_DUR + 1.6;
 export const HOP_DUR = 0.45;
 /** How far along from -> to the attacker gets before the clash. */
 export const CLASH_FRAC = 0.6;

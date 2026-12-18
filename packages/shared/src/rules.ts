@@ -156,12 +156,12 @@ export function applyMove(state: GameState, player: Player, pieceId: string, to:
   const from = { x: piece.x, y: piece.y };
   let pieces = state.pieces.map((p) => ({ ...p }));
   const mover = pieces.find((p) => p.id === pieceId)!;
-  const record: MoveRecord = { player, pieceId, from, to: { ...to } };
+  const record: MoveRecord = { player, pieceId, from, to: { ...to }, rank: piece.rank };
   let next: GameState = { ...state, pieces, history: [...state.history, record] };
 
   if (target) {
     const outcome = resolveChallenge(mover.rank, target.rank);
-    record.challenge = { defenderId: target.id, outcome };
+    record.challenge = { defenderId: target.id, outcome, defenderRank: target.rank };
     if (outcome === 'attacker') {
       pieces = pieces.filter((p) => p.id !== target.id);
       mover.x = to.x;

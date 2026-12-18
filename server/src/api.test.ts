@@ -80,8 +80,16 @@ describe('game API', () => {
       view = (await t.ok({ action: 'move', ...me, ...pick })).view!;
       t.advance(500);
     }
-    for (const v of seenViews)
+    for (const v of seenViews) {
       expect(v.pieces.filter((p) => p.owner !== v.you).every((p) => p.rank === null)).toBe(true);
+      // The move list names only your own pieces' ranks.
+      for (const m of v.log) {
+        if (m.player !== v.you) expect(m.rank).toBeNull();
+        if (m.player === v.you && m.challenge) expect(m.challenge.defenderRank).toBeNull();
+      }
+      expect(JSON.stringify(v.lastMove ?? {})).not.toMatch(/rank/i);
+    }
+    expect(seenViews.at(-1)!.log.length).toBeGreaterThan(0);
     if (view.phase === 'playing') view = (await t.ok({ action: 'resign', ...a })).view!;
     expect(view.phase).toBe('finished');
     expect(view.pieces.every((p) => p.rank !== null)).toBe(true);
