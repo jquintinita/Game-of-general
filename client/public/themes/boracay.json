@@ -1,0 +1,13 @@
+{
+  "sky": "#ffc59a",
+  "fog": "#ffd7b5",
+  "sun": "#ffd3a0",
+  "hideTable": true,
+  "id": "boracay",
+  "ground": -0.3,
+  "clearZone": [
+    7.2,
+    6.6
+  ],
+  "tris": 11534
+}

@@ -1,0 +1,13 @@
+{
+  "sky": "#b6d6e2",
+  "fog": "#cfe0e4",
+  "sun": "#fff6e8",
+  "hideTable": true,
+  "id": "banaue",
+  "ground": -0.3,
+  "clearZone": [
+    7.2,
+    6.6
+  ],
+  "tris": 13418
+}
