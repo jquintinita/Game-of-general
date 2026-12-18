@@ -477,6 +477,18 @@ body,
 
 /* ---------- Utility cluster (mute, rules) ---------- */
 
+.cam-dock {
+  position: absolute;
+  left: 50%;
+  bottom: calc(10px + var(--safe-bottom));
+  transform: translateX(-50%);
+  z-index: 5;
+}
+.cam-dock .icon-btn {
+  width: 46px;
+  height: 46px;
+}
+
 .utility {
   position: absolute;
   top: calc(10px + var(--safe-top));
@@ -1542,11 +1554,12 @@ body,
 
 /* Move list, right side under the utility buttons' column. */
 .move-log {
+  /* Under the column of round buttons on the right (5 buttons of 40px with 8px gaps). */
   position: absolute;
-  top: calc(84px + var(--safe-top));
-  right: 62px;
+  top: calc(254px + var(--safe-top));
+  right: 10px;
   width: 250px;
-  max-height: min(52vh, 440px);
+  max-height: min(calc(100vh - 254px - 90px - var(--safe-top)), 440px);
   display: flex;
   flex-direction: column;
   padding: 0;

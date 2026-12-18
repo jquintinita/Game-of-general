@@ -68,7 +68,17 @@ function Sky({ top, horizon, bottom }: { top: string; horizon: string; bottom: s
 }
 
 /** Warm key light with soft shadows, cool rim, hemisphere fill. Intensities follow the mood. */
-function Lights({ sun, daylight, fill = 1, skyLight }: { sun: string; daylight: boolean; fill?: number; skyLight?: string }) {
+function Lights({
+  sun,
+  daylight,
+  fill = 1,
+  skyLight,
+}: {
+  sun: string;
+  daylight: boolean;
+  fill?: number;
+  skyLight?: string;
+}) {
   const key = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
   useFrame((_, dt) => {

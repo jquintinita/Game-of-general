@@ -51,13 +51,13 @@ export function GameOver({ view }: { view: RoomView }) {
   if (collapsed) {
     return (
       <>
-      <MoveLog view={view} />
-      <div className="actions slide-up">
-        <span className={`result-pill ${outcome}`}>{title}</span>
-        <button className="btn btn-primary panel-btn" onClick={() => setCollapsed(false)}>
-          Show result
-        </button>
-      </div>
+        <MoveLog view={view} />
+        <div className="actions slide-up">
+          <span className={`result-pill ${outcome}`}>{title}</span>
+          <button className="btn btn-primary panel-btn" onClick={() => setCollapsed(false)}>
+            Show result
+          </button>
+        </div>
       </>
     );
   }

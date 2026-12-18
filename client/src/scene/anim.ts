@@ -5,6 +5,11 @@
 
 export type PieceEventKind = 'hop' | 'attack' | 'defend';
 
+/** How a challenge is fought before the decisive blow. Picked at random per challenge. */
+export type FightStyle = 'shoot' | 'box' | 'kick' | 'brawl' | 'knife';
+/** Styles picked at random when no Spy is involved (a Spy always uses its knife). */
+export const RANDOM_STYLES: FightStyle[] = ['shoot', 'box', 'kick', 'brawl'];
+
 export interface PieceEvent {
   kind: PieceEventKind;
   /** World-space start / end (x, z). */
@@ -16,6 +21,8 @@ export interface PieceEvent {
   start: number;
   /** Attacker survives (attack) / defender survives (defend). */
   survives: boolean;
+  /** Fight style of a challenge (hops ignore it). */
+  style?: FightStyle;
 }
 
 /**
@@ -33,6 +40,29 @@ export const SHOTS: [number, boolean][] = [
   [1.0, false],
   [1.1, true],
 ];
+/** Melee: the attacker walks up for this long, then both fight. */
+export const WALK_IN = 0.35;
+/** Melee: the defender starts swinging this much after the attacker. */
+export const DEFENDER_DELAY = 0.25;
+/** Melee: how far along from -> to the attacker stands while fighting. */
+export const MELEE_FRAC = 0.3;
+/** Blows in each fight clip, in seconds from the clip start (Blender frames at 24 fps). */
+const CLIP_BLOWS: Record<Exclude<FightStyle, 'shoot'>, number[]> = {
+  box: [5, 13, 21, 31].map((f) => f / 24),
+  kick: [8, 24].map((f) => f / 24),
+  brawl: [6, 15, 23].map((f) => f / 24),
+  knife: [6, 20].map((f) => f / 24),
+};
+/** Close-combat blows during the first FIRE_DUR seconds: [seconds from start, by the attacker]. */
+export function meleeBlows(style: Exclude<FightStyle, 'shoot'>): [number, boolean][] {
+  const out: [number, boolean][] = [];
+  for (const c of CLIP_BLOWS[style]) {
+    out.push([WALK_IN + c, true]);
+    out.push([WALK_IN + DEFENDER_DELAY + c, false]);
+  }
+  return out.filter(([t]) => t < FIRE_DUR - 0.05).sort((x, y) => x[0] - y[0]);
+}
+
 export const T_IMPACT = FIRE_DUR + 0.5;
 export const T_DEATH = FIRE_DUR + 0.85;
 export const T_END = FIRE_DUR + 1.6;
@@ -49,6 +79,8 @@ export const anim = {
   shakeStart: -10,
   shakeDur: 0.35,
   shakeAmp: 0,
+  /** Debug/testing: fight every challenge in this style (null = random). */
+  forceStyle: null as FightStyle | null,
   /** Setup drop-in start time (or -10 when none). */
   dropStart: -10,
   /** Mood 1 = normal, >1 victory, <1 defeat. Lights lerp toward it. */
@@ -89,4 +121,9 @@ export function setHover(key: string, on: boolean): void {
   if (on) hovered.add(key);
   else hovered.delete(key);
   document.body.style.cursor = hovered.size ? 'pointer' : '';
+}
+
+// Test hook: `?debug` exposes the animation state (e.g. to force a fight style).
+if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug')) {
+  (window as unknown as { __gogAnim: typeof anim }).__gogAnim = anim;
 }

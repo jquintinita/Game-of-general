@@ -142,6 +142,31 @@ export const sfx = {
     noise(a.ac, a.out, { dur: 0.06, freq: 5200, q: 0.9, gain: 0.35 * k });
     tone(a.ac, a.out, { freq: 160, to: 45, type: 'sine', dur: 0.16, gain: 0.5 * k });
   },
+  /** A punch or a brawling blow landing. */
+  punch(far = false) {
+    const a = audio();
+    if (!a) return;
+    const k = far ? 0.7 : 1;
+    noise(a.ac, a.out, { dur: 0.09, freq: 900, q: 0.9, gain: 0.5 * k });
+    tone(a.ac, a.out, { freq: 130, to: 60, type: 'sine', dur: 0.12, gain: 0.55 * k });
+  },
+  /** A swishing kick and its heavier thump. */
+  kick(far = false) {
+    const a = audio();
+    if (!a) return;
+    const k = far ? 0.7 : 1;
+    noise(a.ac, a.out, { dur: 0.16, freq: 2400, q: 1.6, gain: 0.18 * k });
+    noise(a.ac, a.out, { start: 0.08, dur: 0.1, freq: 700, q: 0.9, gain: 0.55 * k });
+    tone(a.ac, a.out, { start: 0.08, freq: 110, to: 48, type: 'sine', dur: 0.16, gain: 0.6 * k });
+  },
+  /** A knife slash: a quick high swish and a metallic glint. */
+  slash(far = false) {
+    const a = audio();
+    if (!a) return;
+    const k = far ? 0.7 : 1;
+    noise(a.ac, a.out, { dur: 0.14, freq: 4200, q: 2.2, gain: 0.32 * k });
+    tone(a.ac, a.out, { start: 0.04, freq: 2600, to: 1900, type: 'triangle', dur: 0.18, gain: 0.06 * k });
+  },
   turn() {
     const a = audio();
     if (!a) return;
@@ -169,13 +194,37 @@ export const sfx = {
     ];
     for (const [freq, start, dur] of fan) {
       for (const d of [-6, 6]) {
-        tone(a.ac, a.out, { freq, start: T + start, dur: dur + 0.12, type: 'sawtooth', gain: 0.1, filter: 2600, attack: 0.025, detune: d });
+        tone(a.ac, a.out, {
+          freq,
+          start: T + start,
+          dur: dur + 0.12,
+          type: 'sawtooth',
+          gain: 0.1,
+          filter: 2600,
+          attack: 0.025,
+          detune: d,
+        });
       }
-      tone(a.ac, a.out, { freq: freq / 2, start: T + start, dur: dur + 0.12, type: 'triangle', gain: 0.12, attack: 0.025 });
+      tone(a.ac, a.out, {
+        freq: freq / 2,
+        start: T + start,
+        dur: dur + 0.12,
+        type: 'triangle',
+        gain: 0.12,
+        attack: 0.025,
+      });
     }
     // Final chord: C major, held.
     for (const f of [261.63, 329.63, 392, 523.25])
-      tone(a.ac, a.out, { freq: f, start: T + 1.6, dur: 1.6, type: 'sawtooth', gain: 0.05, filter: 1800, attack: 0.05 });
+      tone(a.ac, a.out, {
+        freq: f,
+        start: T + 1.6,
+        dur: 1.6,
+        type: 'sawtooth',
+        gain: 0.05,
+        filter: 1800,
+        attack: 0.05,
+      });
     tone(a.ac, a.out, { freq: 65.4, start: T + 1.6, dur: 1.2, type: 'sine', gain: 0.5 });
     noise(a.ac, a.out, { start: T + 1.6, dur: 1.8, freq: 6500, q: 0.4, gain: 0.18 });
   },

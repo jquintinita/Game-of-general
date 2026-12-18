@@ -1,7 +1,21 @@
 import { useMemo, useReducer, useRef } from 'react';
 import { Rank, type LastMove, type RoomView } from '@gog/shared';
 import { squareToWorld, useGame } from '../store.ts';
-import { anim, now, T_DEATH, T_END, T_IMPACT, HOP_DUR, CLASH_FRAC, SHOTS } from './anim.ts';
+import {
+  anim,
+  now,
+  hash01,
+  meleeBlows,
+  T_DEATH,
+  T_END,
+  T_IMPACT,
+  HOP_DUR,
+  CLASH_FRAC,
+  MELEE_FRAC,
+  RANDOM_STYLES,
+  SHOTS,
+  type FightStyle,
+} from './anim.ts';
 import { sfx } from '../ui/sound.ts';
 import { capturedBy } from '../ui/battleLog.ts';
 import { TEAM_COLOR } from './assets.ts';
@@ -46,24 +60,50 @@ function startMoveEvents(lm: LastMove, prev: RoomView): PieceItem[] {
   const { defenderId, outcome } = lm.challenge;
   const atkLives = outcome === 'attacker';
   const defLives = outcome === 'defender';
-  anim.events.set(lm.pieceId, { ...base, kind: 'attack', survives: atkLives });
-  anim.events.set(defenderId, { ...base, kind: 'defend', survives: defLives });
+  const attacker = prev.pieces.find((p) => p.id === lm.pieceId);
+  const defender = prev.pieces.find((p) => p.id === defenderId);
+  // A Spy always fights with its knife; otherwise a random style, the same for this move on replays.
+  const spy = attacker?.rank === Rank.Spy || defender?.rank === Rank.Spy;
+  const style: FightStyle = anim.forceStyle
+    ? anim.forceStyle
+    : spy
+      ? 'knife'
+      : RANDOM_STYLES[
+          Math.floor(hash01(`${lm.pieceId}:${lm.to.x},${lm.to.y}:${prev.log.length}`) * RANDOM_STYLES.length)
+        ];
+  anim.events.set(lm.pieceId, { ...base, kind: 'attack', survives: atkLives, style });
+  anim.events.set(defenderId, { ...base, kind: 'defend', survives: defLives, style });
 
-  // Firefight: each shot flies from the shooter's rifle to the other piece.
   const dx = tx - fx0;
   const dz = tz - fz0;
-  const len = Math.hypot(dx, dz) || 1;
-  const ux = dx / len;
-  const uz = dz / len;
-  const ax = fx0 + dx * 0.12;
-  const az = fz0 + dz * 0.12;
   const mineAttacks = lm.player === useGame.getState().view?.you;
-  for (const [at, byAttacker] of SHOTS) {
-    schedule(at, () => {
-      if (byAttacker) fx.shot(ax + ux * 0.34, 0.62, az + uz * 0.34, tx - ux * 0.15, tz - uz * 0.15);
-      else fx.shot(tx - ux * 0.34, 0.62, tz - uz * 0.34, ax + ux * 0.15, az + uz * 0.15);
-      sfx.shot(byAttacker !== mineAttacks);
-    });
+  if (style === 'shoot') {
+    // Firefight: each shot flies from the shooter's rifle to the other piece.
+    const len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len;
+    const uz = dz / len;
+    const ax = fx0 + dx * 0.12;
+    const az = fz0 + dz * 0.12;
+    for (const [at, byAttacker] of SHOTS) {
+      schedule(at, () => {
+        if (byAttacker) fx.shot(ax + ux * 0.34, 0.62, az + uz * 0.34, tx - ux * 0.15, tz - uz * 0.15);
+        else fx.shot(tx - ux * 0.34, 0.62, tz - uz * 0.34, ax + ux * 0.15, az + uz * 0.15);
+        sfx.shot(byAttacker !== mineAttacks);
+      });
+    }
+  } else {
+    // Close combat: a thud (or a blade swish) and a puff of dust where each blow lands.
+    const mx = fx0 + dx * (MELEE_FRAC + 1) * 0.5;
+    const mz = fz0 + dz * (MELEE_FRAC + 1) * 0.5;
+    for (const [at, byAttacker] of meleeBlows(style)) {
+      schedule(at, () => {
+        const far = byAttacker !== mineAttacks;
+        if (style === 'knife') sfx.slash(far);
+        else if (style === 'kick') sfx.kick(far);
+        else sfx.punch(far);
+        fx.dust(mx + (byAttacker ? 1 : -1) * dx * 0.12, mz + (byAttacker ? 1 : -1) * dz * 0.12);
+      });
+    }
   }
   schedule(T_IMPACT, () => sfx.clash());
 
@@ -77,8 +117,6 @@ function startMoveEvents(lm: LastMove, prev: RoomView): PieceItem[] {
   });
 
   const ghosts: PieceItem[] = [];
-  const attacker = prev.pieces.find((p) => p.id === lm.pieceId);
-  const defender = prev.pieces.find((p) => p.id === defenderId);
   if (!atkLives && attacker) {
     const stop = CLASH_FRAC - 0.08;
     schedule(T_DEATH + SHATTER_DELAY, () =>

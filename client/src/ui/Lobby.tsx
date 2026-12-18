@@ -105,7 +105,11 @@ export function Lobby({ onRules }: { onRules: () => void }) {
         {!queued && (
           <div className="field">
             <span className="field-label">Map for your game</span>
-            <button className="map-pick" onClick={() => setPicking(true)} aria-label={`Map: ${mapInfo.name}. Change map`}>
+            <button
+              className="map-pick"
+              onClick={() => setPicking(true)}
+              aria-label={`Map: ${mapInfo.name}. Change map`}
+            >
               {map === 'classic' ? (
                 <span className="map-pick-thumb theme-thumb-classic" aria-hidden="true" />
               ) : (

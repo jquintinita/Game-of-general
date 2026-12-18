@@ -75,6 +75,7 @@ def build(rank_key, out_dir, do_render):
     )
 
     PARTS = []
+    ANCHORS = []  # (name, bone, world location): empties the game attaches things to
 
     def reg(o, m, bone, bevel=0.0):
         o.data.materials.append(M[m])
@@ -256,17 +257,13 @@ def build(rank_key, out_dir, do_render):
             rod("arm.L", "gunmetal", P(-0.45), P(-0.72), 0.018)                              # barrel
             box("arm.L", "gunmetal", (0.02, 0.03, 0.05), P(-0.66, 0.05), rot=(D(-8.5), 0, 0))  # front sight
         elif prop == "flag":
-            bot = hand + V((0, -0.05, -0.45)); top = hand + V((0, -0.05, 1.45))
-            rod("arm.L", "wood", bot, top, 0.025)
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=4, radius=0.05, location=top + V((0, 0, 0.04)))
+            # Tall pole. The cloth is not modelled: the game adds a waving cloth at the "FlagCloth"
+            # anchor (its top-left corner, next to the pole top).
+            bot = hand + V((0, -0.05, -0.45)); top = hand + V((0, -0.05, 2.6))
+            rod("arm.L", "wood", bot, top, 0.028)
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=8, ring_count=4, radius=0.055, location=top + V((0, 0, 0.045)))
             reg(bpy.context.object, "gold", "arm.L")
-            fz = top.z - 0.25
-            box("arm.L", "white", (0.7, 0.02, 0.44), (ARM_X + 0.37, -0.05, fz))
-            for dz in (0.2, -0.2):
-                box("arm.L", "coat", (0.7, 0.026, 0.05), (ARM_X + 0.37, -0.05, fz + dz))
-            box("arm.L", "gold", (0.04, 0.026, 0.44), (ARM_X + 0.72, -0.05, fz))
-            star("arm.L", "gold", (ARM_X + 0.37, -0.064, fz), 0.11)
-            star("arm.L", "gold", (ARM_X + 0.37, -0.036, fz), 0.11, normal=(0, 1, 0))
+            ANCHORS.append(("FlagCloth", "arm.L", V((ARM_X + 0.03, -0.05, top.z - 0.04))))
 
     def build_head():
         c = HEAD_C
@@ -377,6 +374,38 @@ def build(rank_key, out_dir, do_render):
     body.parent = rig
     body.modifiers.new("Armature", "ARMATURE").object = rig
 
+    def attach(o, bone):
+        """Parent an object to a bone, keeping its rest-pose world transform."""
+        mw = o.matrix_world.copy()
+        o.parent = rig; o.parent_type = "BONE"; o.parent_bone = bone
+        bpy.context.view_layer.update()
+        o.matrix_world = mw
+
+    for name, bone, loc in ANCHORS:
+        e = bpy.data.objects.new(name, None); bpy.context.collection.objects.link(e)
+        e.location = loc
+        bpy.context.view_layer.update()
+        attach(e, bone)
+
+    if spy:
+        # Knife in the right hand, blade along the arm; hidden in game except during a knife fight.
+        hz = LEG_TOP + 0.04
+        bits = []
+        for m, size, loc in (("wood", (0.05, 0.05, 0.13), (-ARM_X, -0.02, hz)),
+                             ("silver", (0.1, 0.06, 0.02), (-ARM_X, -0.02, hz - 0.075)),
+                             ("silver", (0.016, 0.055, 0.26), (-ARM_X, -0.02, hz - 0.21))):
+            bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+            o = bpy.context.object; o.scale = size
+            bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+            o.data.materials.append(M[m]); bits.append(o)
+        bpy.ops.object.select_all(action="DESELECT")
+        for o in bits:
+            o.select_set(True)
+        bpy.context.view_layer.objects.active = bits[0]
+        bpy.ops.object.join()
+        knife = bpy.context.object; knife.name = knife.data.name = "Knife"
+        attach(knife, "arm.R")
+
     # ------------------------------------------------------------ animation
     rig.animation_data_create()
     for pb in rig.pose.bones:
@@ -441,6 +470,60 @@ def build(rank_key, out_dir, do_render):
         strike = dict(lunge, **{"arm.R": POINT, "arm.L": A(-20)})
         attack = [(1, {}), (8, {"arm.L": LEFT_UP, "torso": (-4, 0, -10)}), (14, strike), (24, strike), (34, {})]
     make_action("Attack", attack)
+
+    # Close-combat clips for takedowns (loop while two pieces fight). Fronts face -Y.
+    GUARD_R = aim_euler("arm.R", (-0.2, -0.55, SH + 0.05))
+    GUARD_L = aim_euler("arm.L", (0.2, -0.55, SH + 0.05))
+    JAB_R = aim_euler("arm.R", (-0.08, -1.3, SH + 0.12))
+    JAB_L = aim_euler("arm.L", (0.08, -1.3, SH + 0.12))
+    HOOK_R = aim_euler("arm.R", (0.25, -0.9, SH + 0.25))
+    guard = {"arm.R": GUARD_R, "arm.L": GUARD_L, "torso": (6, 0, 0), "leg.L": A(-12), "leg.R": A(10)}
+    make_action("Punch", [
+        (1, guard),
+        (5, dict(guard, **{"arm.R": JAB_R, "torso": (12, -14, 0)})),
+        (9, guard),
+        (13, dict(guard, **{"arm.L": JAB_L, "torso": (12, 14, 0)})),
+        (17, guard),
+        (21, dict(guard, **{"arm.R": HOOK_R, "torso": (10, 22, 0)})),
+        (26, guard),
+    ])
+    KICK = aim_euler("leg.R", (-0.15, -0.95, LEG_TOP + 0.15))
+    CHAMBER = aim_euler("leg.R", (-0.15, -0.5, LEG_TOP - 0.15))
+    make_action("Kick", [
+        (1, guard),
+        (5, dict(guard, **{"leg.R": CHAMBER, "torso": (-4, 0, 0)})),
+        (8, dict(guard, **{"leg.R": KICK, "torso": (-14, 0, 0)})),
+        (12, dict(guard, **{"leg.R": KICK, "torso": (-14, 0, 0)})),
+        (16, dict(guard, **{"leg.R": CHAMBER})),
+        (20, guard),
+        (24, dict(guard, **{"arm.R": JAB_R, "torso": (12, -14, 0)})),
+        (28, guard),
+    ])
+    RAISE = aim_euler("arm.R", (-0.35, 0.15, SH + 0.65))
+    THRUST = aim_euler("arm.R", (-0.05, -1.3, SH - 0.05))
+    stance = {"arm.L": GUARD_L, "torso": (4, 0, 0), "leg.L": A(-12), "leg.R": A(10)}
+    make_action("Stab", [
+        (1, dict(stance, **{"arm.R": RAISE, "torso": (-4, -10, 0)})),
+        (6, dict(stance, **{"arm.R": THRUST, "torso": (16, 10, 0)})),
+        (10, dict(stance, **{"arm.R": THRUST, "torso": (14, 8, 0)})),
+        (15, dict(stance, **{"arm.R": RAISE, "torso": (-4, -10, 0)})),
+        (20, dict(stance, **{"arm.R": THRUST, "torso": (16, 10, 0)})),
+        (26, dict(stance, **{"arm.R": RAISE, "torso": (-4, -10, 0)})),
+    ])
+    WIND_R = aim_euler("arm.R", (-0.7, 0.25, SH + 0.45))
+    SWING_R = aim_euler("arm.R", (0.35, -0.95, SH + 0.05))
+    WIND_L = aim_euler("arm.L", (0.7, 0.25, SH + 0.45))
+    SWING_L = aim_euler("arm.L", (-0.35, -0.95, SH + 0.05))
+    brawl = {"leg.L": A(-15), "leg.R": A(12)}
+    make_action("Brawl", [
+        (1, dict(brawl, **{"arm.R": WIND_R, "arm.L": GUARD_L, "torso": (-2, -25, 0)})),
+        (6, dict(brawl, **{"arm.R": SWING_R, "arm.L": GUARD_L, "torso": (14, 25, 0)})),
+        (10, dict(brawl, **{"arm.L": WIND_L, "arm.R": GUARD_R, "torso": (-2, 25, 0)})),
+        (15, dict(brawl, **{"arm.L": SWING_L, "arm.R": GUARD_R, "torso": (14, -25, 0)})),
+        (19, dict(brawl, **{"arm.R": GUARD_R, "arm.L": GUARD_L, "torso": (-8, 0, 0), "head": (-15, 0, 0)})),
+        (23, dict(brawl, **{"arm.R": GUARD_R, "arm.L": GUARD_L, "torso": (22, 0, 0), "head": (25, 0, 0)})),
+        (28, dict(brawl, **{"arm.R": WIND_R, "arm.L": GUARD_L, "torso": (-2, -25, 0)})),
+    ])
     make_action("Salute", [(1, {}), (8, {"arm.R": SALUTE}), (30, {"arm.R": SALUTE}), (38, {})])
     fallen = {"torso": {"rot": (-85, 0, 0), "loc": (0, -0.55, 0)}, "arm.L": (-40, 0, 40), "arm.R": (-40, 0, -40),
               "head": (-10, 0, 15), "leg.L": A(-10), "leg.R": A(8)}

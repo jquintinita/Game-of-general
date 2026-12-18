@@ -8,6 +8,11 @@ import {
   CLASH_FRAC,
   FIRE_DUR,
   SHOTS,
+  DEFENDER_DELAY,
+  MELEE_FRAC,
+  WALK_IN,
+  meleeBlows,
+  type FightStyle,
   HOP_DUR,
   T_DEATH,
   T_END,
@@ -89,6 +94,30 @@ const teamRingMat: Record<Player, THREE.MeshBasicMaterial> = {
   1: new THREE.MeshBasicMaterial({ color: TEAM_ACCENT[1], transparent: true, opacity: 0.85, depthWrite: false }),
 };
 
+type Melee = Exclude<FightStyle, 'shoot'>;
+const BLOWS: Record<Melee, [number, boolean][]> = {
+  box: meleeBlows('box'),
+  kick: meleeBlows('kick'),
+  brawl: meleeBlows('brawl'),
+  knife: meleeBlows('knife'),
+};
+
+/** The close-combat clip a piece plays: a Spy stabs, its opponent boxes back. */
+function fightClip(style: Melee, rank: Rank | null): ClipName {
+  if (style === 'knife') return rank === Rank.Spy ? 'Stab' : 'Punch';
+  return style === 'box' ? 'Punch' : style === 'kick' ? 'Kick' : 'Brawl';
+}
+
+/** Small things idle soldiers do now and then, so the armies feel alive. */
+type Fidget = 'look' | 'salute' | 'hop' | 'march';
+const FIDGETS: [Fidget, number, number][] = [
+  // kind, weight, seconds
+  ['look', 0.35, 2.4],
+  ['salute', 0.25, 1.6],
+  ['hop', 0.2, 0.7],
+  ['march', 0.2, 1.2],
+];
+
 /** 3D toy-soldier piece on a bronze base, animated from shared `anim` state. */
 export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
   const { key, owner, rank } = item;
@@ -123,7 +152,10 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
   const teamRingRef = useRef<THREE.Mesh>(null);
   // Floating rank label: only for pieces whose rank this player can see (never hidden enemies).
   const labelsOn = useViewMode((s) => s.labels);
-  const label = useMemo(() => (rank === null || !labelsOn ? null : makeLabelSprite(rank, owner)), [rank, owner, labelsOn]);
+  const label = useMemo(
+    () => (rank === null || !labelsOn ? null : makeLabelSprite(rank, owner)),
+    [rank, owner, labelsOn],
+  );
   useEffect(() => () => label?.material.dispose(), [label]);
   const labelRef = useRef(label);
   labelRef.current = label;
@@ -177,6 +209,9 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     landed: false,
     hovered: false,
     transparent: false,
+    /** Next idle fidget time (0 = not scheduled yet), and the one playing now. */
+    fidgetAt: 0,
+    fidget: null as null | { kind: Fidget; start: number; dur: number; dir: number },
   }).current;
 
   // Hidden token becoming a known rank (game over): spin-reveal, staggered per piece.
@@ -241,27 +276,48 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
         if (e < HOP_DUR) clip = 'Move';
       } else {
         flash = Math.max(0, 1 - Math.abs(e - T_IMPACT) / 0.16);
-        // Recoil kick for each shot this piece fires during the firefight.
+        const style = ev.style ?? 'shoot';
+        const melee = style === 'shoot' ? null : style;
+        const self = ev.kind === 'attack';
+        // Recoil for each shot this piece fires, or a lunge for each blow it throws; a jolt when hit.
         let kick = 0;
-        for (const [at, byAttacker] of SHOTS) {
-          if (byAttacker !== (ev.kind === 'attack')) continue;
+        let hit = 0;
+        for (const [at, byAttacker] of melee ? BLOWS[melee] : SHOTS) {
           const d = e - at;
-          if (d >= 0 && d < 0.12) kick = Math.max(kick, 1 - d / 0.12);
+          if (d < 0 || d >= 0.2) continue;
+          if (byAttacker === self) kick = Math.max(kick, 1 - d / 0.2);
+          else if (melee) hit = Math.max(hit, Math.sin((Math.PI * d) / 0.2));
         }
-        if (e < FIRE_DUR) {
+        if (e < FIRE_DUR && !melee) {
           // Firefight: both stand their ground facing each other, rifles up, trading shots.
-          const self = ev.kind === 'attack';
           const step = self ? 0.12 * easeOut(clamp01(e / 0.25)) : 0;
           st.cx = (self ? ev.fx : ev.tx) + (ev.tx - ev.fx) * (self ? step : 0);
           st.cz = (self ? ev.fz : ev.tz) + (ev.tz - ev.fz) * (self ? step : 0);
           tilt = -kick * 0.09;
           yawTarget = self ? moveYaw : moveYaw + Math.PI;
           clip = 'Attack';
+        } else if (e < FIRE_DUR && melee) {
+          // Close combat: the attacker walks up, then both trade blows face to face.
+          const f = self ? MELEE_FRAC * easeInOut(clamp01(e / WALK_IN)) : 0;
+          const bx = self ? ev.fx : ev.tx;
+          const bz = self ? ev.fz : ev.tz;
+          const sgn = self ? 1 : -1;
+          // Step into each blow, rock back when hit.
+          const shove = (kick * 0.06 - hit * 0.07) * sgn;
+          st.cx = bx + (ev.tx - ev.fx) * (f + shove);
+          st.cz = bz + (ev.tz - ev.fz) * (f + shove);
+          tilt = kick * 0.16 - hit * 0.16;
+          if (e > WALK_IN) y = Math.abs(Math.sin(e * 8 + (self ? 0 : 1))) * 0.025;
+          yawTarget = self ? moveYaw : moveYaw + Math.PI;
+          if (self && e < WALK_IN) clip = 'Move';
+          else if (!self && e < WALK_IN + DEFENDER_DELAY) clip = 'Idle';
+          else clip = fightClip(melee, it.rank);
         } else if (ev.kind === 'attack') {
           // Charge in leaning forward, recoil, then either take the square or fall where it stands.
           let f: number;
           const charge = clamp01((e - FIRE_DUR) / (T_IMPACT - FIRE_DUR));
-          if (e < T_IMPACT) f = 0.12 + (CLASH_FRAC - 0.12) * easeIn(charge);
+          const f0 = melee ? MELEE_FRAC : 0.12;
+          if (e < T_IMPACT) f = f0 + (CLASH_FRAC - f0) * easeIn(charge);
           else if (e < T_DEATH) f = CLASH_FRAC - 0.08 * easeOut(clamp01((e - T_IMPACT) / 0.15));
           else if (ev.survives)
             f = CLASH_FRAC - 0.08 + (1 - CLASH_FRAC + 0.08) * easeInOut(clamp01((e - T_DEATH) / 0.4));
@@ -275,7 +331,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
               0.42 * (1 - easeOut(clamp01((e - T_IMPACT) / 0.3))) -
               Math.sin(Math.PI * clamp01((e - T_IMPACT) / 0.3)) * 0.1;
           if (e < T_END + 0.3) yawTarget = moveYaw;
-          if (e < T_END) clip = 'Attack';
+          if (e < T_END) clip = melee ? fightClip(melee, it.rank) : 'Attack';
         } else {
           // Defender: turns to face the attacker, braces, knocked back slightly at impact.
           const kb = e > T_IMPACT ? Math.sin(Math.PI * clamp01((e - T_IMPACT) / 0.3)) * 0.12 : 0;
@@ -308,6 +364,38 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
       const dist = Math.hypot(dxs, dzs);
       y = Math.min(dist, 1.2) * 0.45;
       if (dist > 0.05) roll = Math.sin(t * 22) * Math.min(dist, 1) * 0.12;
+
+      // Now and then an idle soldier looks around, salutes, hops or marks time.
+      if (st.fidgetAt === 0) st.fidgetAt = t + 2 + Math.random() * 10;
+      const busy = dist > 0.05 || selRef.current || st.hovered;
+      if (!st.fidget && !busy && t >= st.fidgetAt) {
+        let r = Math.random();
+        let pick = FIDGETS[0];
+        for (const fdg of FIDGETS) {
+          pick = fdg;
+          if ((r -= fdg[1]) < 0) break;
+        }
+        st.fidget = { kind: pick[0], start: t, dur: pick[2], dir: Math.random() < 0.5 ? -1 : 1 };
+      }
+      const fg = st.fidget;
+      if (fg) {
+        const u = clamp01((t - fg.start) / fg.dur);
+        if (busy || u >= 1) {
+          st.fidget = null;
+          st.fidgetAt = t + 5 + Math.random() * 12;
+        } else if (fg.kind === 'look') {
+          yawTarget = home + Math.sin(Math.PI * u) * 0.75 * fg.dir;
+        } else if (fg.kind === 'salute') {
+          clip = 'Salute';
+          if (!glbRef.current) tilt = Math.sin(Math.PI * u) * 0.08;
+        } else if (fg.kind === 'hop') {
+          y += Math.abs(Math.sin(u * Math.PI * 2)) * 0.12;
+        } else {
+          clip = 'Move';
+          y += Math.abs(Math.sin(u * Math.PI * 4)) * 0.03;
+          roll = Math.sin(u * Math.PI * 4) * 0.05;
+        }
+      }
     }
 
     // Setup drop-in from above with a bounce.
@@ -371,6 +459,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
         if (clip === 'Idle' && sel && !ev) clip = 'Salute';
         g.play(clip, { once: clip === 'Attack' || clip === 'Salute' });
         g.mixer.update(dt);
+        g.tick(t, variant.phase);
       }
     }
     if (teamRingRef.current) teamRingRef.current.visible = useGlb;

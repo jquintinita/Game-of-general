@@ -80,6 +80,18 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
   const { freeCam, labels, moves, toggleFreeCam, toggleLabels, toggleMoves } = useViewMode();
   const hasMoves = useGame((s) => s.view?.phase === 'playing' || s.view?.phase === 'finished');
   const [mixer, setMixer] = useState(false);
+  // Camera button: in the right column during setup, at the bottom centre once the battle starts.
+  const camera = (
+    <button
+      className={`icon-btn panel-btn ${freeCam ? 'is-on' : ''}`}
+      onClick={toggleFreeCam}
+      aria-pressed={freeCam}
+      aria-label={freeCam ? 'Back to fixed view' : 'Move the camera'}
+      title={freeCam ? 'Back to fixed view' : 'Move the camera (drag to turn, pinch or scroll to zoom)'}
+    >
+      {freeCam ? <LockIcon /> : <CameraIcon />}
+    </button>
+  );
   const [ambience, setAmbienceVolume] = useAmbienceVolume();
   return (
     <>
@@ -125,15 +137,7 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
         </button>
         {inGame && (
           <>
-            <button
-              className={`icon-btn panel-btn ${freeCam ? 'is-on' : ''}`}
-              onClick={toggleFreeCam}
-              aria-pressed={freeCam}
-              aria-label={freeCam ? 'Back to fixed view' : 'Move the camera'}
-              title={freeCam ? 'Back to fixed view' : 'Move the camera (drag to turn, pinch or scroll to zoom)'}
-            >
-              {freeCam ? <LockIcon /> : <CameraIcon />}
-            </button>
+            {!hasMoves && camera}
             {hasMoves && (
               <button
                 className={`icon-btn panel-btn ${moves ? 'is-on' : ''}`}
@@ -157,6 +161,7 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
           </>
         )}
       </div>
+      {inGame && hasMoves && <div className="cam-dock">{camera}</div>}
     </>
   );
 }

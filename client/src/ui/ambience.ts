@@ -30,7 +30,8 @@ let volume = (() => {
 
 function context(): AudioContext | null {
   if (ctx) return ctx;
-  const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const AC =
+    window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!AC) return null;
   ctx = new AC();
   out = ctx.createGain();
@@ -129,12 +130,9 @@ export function setAmbienceVolume(v: number): void {
 }
 
 export function useAmbienceVolume(): [number, (v: number) => void] {
-  const v = useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    getAmbienceVolume,
-  );
+  const v = useSyncExternalStore((l) => {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  }, getAmbienceVolume);
   return [v, setAmbienceVolume];
 }
