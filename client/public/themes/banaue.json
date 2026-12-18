@@ -1,7 +1,7 @@
 {
-  "sky": "#b6d6e2",
-  "fog": "#cfe0e4",
-  "sun": "#fff6e8",
+  "sky": "#a6d0e4",
+  "fog": "#d4e4e8",
+  "sun": "#fff4e4",
   "hideTable": true,
   "id": "banaue",
   "ground": -0.3,
@@ -9,5 +9,5 @@
     7.2,
     6.6
   ],
-  "tris": 13418
+  "tris": 52638
 }

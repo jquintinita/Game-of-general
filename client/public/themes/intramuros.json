@@ -1,7 +1,7 @@
 {
-  "sky": "#9ccbe6",
-  "fog": "#bcd9e8",
-  "sun": "#ffefcf",
+  "sky": "#8ec6ea",
+  "fog": "#c3dcec",
+  "sun": "#ffefd0",
   "hideTable": true,
   "id": "intramuros",
   "ground": -0.3,
@@ -9,5 +9,5 @@
     7.2,
     6.6
   ],
-  "tris": 4642
+  "tris": 18510
 }

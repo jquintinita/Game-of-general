@@ -1,7 +1,7 @@
 {
-  "sky": "#ffc59a",
-  "fog": "#ffd7b5",
-  "sun": "#ffd3a0",
+  "sky": "#ff9f72",
+  "fog": "#ffc49f",
+  "sun": "#ffc690",
   "hideTable": true,
   "id": "boracay",
   "ground": -0.3,
@@ -9,5 +9,5 @@
     7.2,
     6.6
   ],
-  "tris": 11534
+  "tris": 31032
 }
