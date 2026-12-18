@@ -333,6 +333,26 @@ body,
 .lobby {
   background: radial-gradient(ellipse at center, rgba(10, 11, 8, 0.15) 0%, rgba(10, 11, 8, 0.65) 100%);
 }
+/* Wide screens: the card sits on the left so the map shows beside it. */
+@media (min-width: 900px) {
+  .lobby {
+    justify-items: start;
+    padding-left: max(32px, 5vw);
+    background: linear-gradient(90deg, rgba(10, 11, 8, 0.6) 0%, rgba(10, 11, 8, 0.15) 45%, rgba(10, 11, 8, 0) 70%);
+  }
+}
+/* Lobby buttons in two columns; the room-code form takes a whole row. */
+.lobby .lobby-actions {
+  grid-template-columns: 1fr 1fr;
+}
+.lobby .lobby-actions .btn {
+  min-width: 0;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+.lobby .lobby-actions .join-form {
+  grid-column: 1 / -1;
+}
 
 .lobby-card {
   position: relative;
@@ -1721,5 +1741,12 @@ body,
   .actions {
     left: 66px;
     justify-content: flex-end;
+  }
+}
+@media (max-width: 420px) {
+  .lobby .lobby-actions .btn {
+    font-size: 0.86rem;
+    padding-left: 6px;
+    padding-right: 6px;
   }
 }

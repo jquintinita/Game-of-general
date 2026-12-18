@@ -139,14 +139,14 @@ export function Lobby({ onRules }: { onRules: () => void }) {
           </div>
         ) : (
           <div className="lobby-actions">
-            <button className="btn btn-primary btn-lg" onClick={() => quickMatch(map)} disabled={!connected}>
+            <button className="btn btn-primary" onClick={() => quickMatch(map)} disabled={!connected}>
               Quick match
-            </button>
-            <button className="btn" onClick={() => createRoom(map)} disabled={!connected}>
-              Create private room
             </button>
             <button className="btn" onClick={() => playComputer(map)}>
               Play vs computer
+            </button>
+            <button className="btn" onClick={() => createRoom(map)} disabled={!connected}>
+              Create private room
             </button>
             {joinOpen ? (
               <form className="join-form" onSubmit={submitJoin}>
