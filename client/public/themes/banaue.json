@@ -1,13 +1,21 @@
 {
-  "sky": "#a6d0e4",
-  "fog": "#d4e4e8",
-  "sun": "#fff4e4",
+  "sky": "#93bfd8",
+  "fog": "#efd6ac",
+  "sun": "#ffcf8a",
+  "fill": 0.6,
+  "skyLight": "#ffe6c4",
   "hideTable": true,
+  "board": {
+    "light": "#cfc6b0",
+    "dark": "#a59a83",
+    "line": "#f5f0e4",
+    "corner": "#e0b23a"
+  },
   "id": "banaue",
   "ground": -0.3,
   "clearZone": [
     7.2,
     6.6
   ],
-  "tris": 52638
+  "tris": 70020
 }
