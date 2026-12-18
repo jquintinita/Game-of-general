@@ -1,31 +1,13 @@
 import { useMemo, useReducer, useRef } from 'react';
-import { useTexture } from '@react-three/drei';
-import * as THREE from 'three';
-import { RANKS, Rank, type LastMove, type RoomView } from '@gog/shared';
+import { Rank, type LastMove, type RoomView } from '@gog/shared';
 import { squareToWorld, useGame } from '../store.ts';
 import { anim, now, T_DEATH, T_END, T_IMPACT, HOP_DUR, CLASH_FRAC } from './anim.ts';
 import { TEAM_COLOR } from './assets.ts';
 import { clearScheduled, fx, schedule } from './Particles.tsx';
 import { Piece, type PieceItem } from './Piece.tsx';
-import { LOW_QUALITY } from './quality.ts';
 
-const URLS = RANKS.map((r) => `/pieces/${r.art}.webp`);
-useTexture.preload(URLS);
-
-/** Rank -> loaded figurine texture. Suspends until all 15 images are loaded. */
-function useFigurines(): Map<Rank, THREE.Texture> {
-  const list = useTexture(URLS);
-  return useMemo(() => {
-    const map = new Map<Rank, THREE.Texture>();
-    RANKS.forEach((r, i) => {
-      const t = list[i];
-      t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = LOW_QUALITY ? 2 : 8;
-      map.set(r.rank, t);
-    });
-    return map;
-  }, [list]);
-}
+/** Delay after T_DEATH until the toppling loser hits the board and shatters. */
+const SHATTER_DELAY = 0.36;
 
 /** A small static muster for the lobby backdrop. */
 const LOBBY: PieceItem[] = [
@@ -79,7 +61,7 @@ function startMoveEvents(lm: LastMove, prev: RoomView): PieceItem[] {
   const defender = prev.pieces.find((p) => p.id === defenderId);
   if (!atkLives && attacker) {
     const stop = CLASH_FRAC - 0.08;
-    schedule(T_DEATH, () =>
+    schedule(T_DEATH + SHATTER_DELAY, () =>
       fx.shards(fx0 + (tx - fx0) * stop, 0.1, fz0 + (tz - fz0) * stop, TEAM_COLOR[attacker.owner]),
     );
     ghosts.push({
@@ -93,7 +75,7 @@ function startMoveEvents(lm: LastMove, prev: RoomView): PieceItem[] {
     });
   }
   if (!defLives && defender) {
-    schedule(T_DEATH, () => fx.shards(tx, 0.1, tz, TEAM_COLOR[defender.owner]));
+    schedule(T_DEATH + SHATTER_DELAY, () => fx.shards(tx, 0.1, tz, TEAM_COLOR[defender.owner]));
     ghosts.push({
       key: defender.id,
       owner: defender.owner,
@@ -113,7 +95,6 @@ export function Pieces() {
   const setupSubmitted = useGame((s) => s.setupSubmitted);
   const selectedId = useGame((s) => s.selectedId);
   const selectedSquare = useGame((s) => s.selectedSquare);
-  const textures = useFigurines();
   const [, rerender] = useReducer((n: number) => n + 1, 0);
 
   // Own bookkeeping of the last view seen, so animations work regardless of store timing.
@@ -194,14 +175,7 @@ export function Pieces() {
           view?.phase === 'setup'
             ? !!selectedSquare && selectedSquare.x === it.x && selectedSquare.y === it.y && it.owner === view.you
             : it.key === selectedId;
-        return (
-          <Piece
-            key={it.key}
-            item={it}
-            texture={it.rank === null ? null : (textures.get(it.rank) ?? null)}
-            selected={selected}
-          />
-        );
+        return <Piece key={it.key} item={it} selected={selected} viewer={view?.you} />;
       })}
     </group>
   );

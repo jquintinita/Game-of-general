@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
-import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Rank, type Player } from '@gog/shared';
-import { emblemTexture, geo, ringTexture, TEAM_COLOR, TEAM_DARK, blobTexture } from './assets.ts';
+import { geo, ringTexture, blobTexture } from './assets.ts';
 import {
   anim,
   CLASH_FRAC,
@@ -22,6 +22,17 @@ import {
 import { clickSquare, isClickable } from './interaction.ts';
 import { LOW_QUALITY } from './quality.ts';
 import { fx } from './Particles.tsx';
+import {
+  FLAG_CLOTH,
+  MODEL,
+  TEAM_ACCENT,
+  flagTexture,
+  makeClothGeometry,
+  makePieceMaterial,
+  pieceGeometry,
+  variantCount,
+  waveCloth,
+} from './models.ts';
 
 export interface PieceItem {
   key: string;
@@ -38,73 +49,84 @@ export interface PieceItem {
 
 interface Props {
   item: PieceItem;
-  texture: THREE.Texture | null;
   selected: boolean;
+  /** The local player's side. At rest every figure turns to face this player's camera. */
+  viewer?: Player;
 }
 
-const FIG_H = 1.1;
-const BASE_TOP = 0.1;
 const FLIP_DUR = 0.9;
-/** Fraction of the camera pitch the sprite leans toward the camera. */
-const LEAN = 0.35;
+/** Pivot distance for leaning/toppling: the base rim. */
+const RIM = MODEL.baseR - 0.01;
+const TURN_SPEED = 11;
 
-/** Figurine billboard (or sealed token) on a team-colored base, animated from shared `anim` state. */
-export const Piece = memo(function Piece({ item, texture, selected }: Props) {
+/** Shortest signed angle from a to b. */
+function angleTo(a: number, b: number): number {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+/** Facing that looks toward the enemy side: player 0 advances toward -z, player 1 toward +z. */
+const homeYaw = (owner: Player): number => (owner === 0 ? Math.PI : 0);
+/**
+ * Resting facing. Figures face the local player's camera (like posed miniatures), so you see
+ * their faces and insignia instead of their backs; they still turn to face moves and fights.
+ */
+const restYaw = (owner: Player, viewer: Player | undefined): number =>
+  viewer === undefined ? homeYaw(owner) : homeYaw(viewer === 0 ? 1 : 0);
+
+// Shared hit cylinder for pointer picking (cheaper and steadier than raycasting the model).
+const hitGeo = new THREE.CylinderGeometry(0.36, 0.36, MODEL.height, 10).translate(0, MODEL.height / 2, 0);
+const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+
+/** 3D toy-soldier piece on a bronze base, animated from shared `anim` state. */
+export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
   const { key, owner, rank } = item;
-  const camera = useThree((s) => s.camera);
   const root = useRef<THREE.Group>(null);
-  const yaw = useRef<THREE.Group>(null);
+  const face = useRef<THREE.Group>(null);
+  const topple = useRef<THREE.Group>(null);
+  const inner = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
-  const figRef = useRef<THREE.Mesh>(null);
-  const tokenRef = useRef<THREE.Group>(null);
+  const bodyRef = useRef<THREE.Mesh>(null);
+  const clothRef = useRef<THREE.Mesh>(null);
   const ringRef = useRef<THREE.Mesh>(null);
+  const blobRef = useRef<THREE.Mesh>(null);
 
-  // Deterministic per-piece variation; only repeated ranks get tint/scale changes.
+  // Deterministic per-piece variation; only repeated ranks get tint/scale/pose changes.
   const variant = useMemo(() => {
     const h = hash01(key);
     const repeated = rank === Rank.Private || rank === Rank.Spy;
     const tint = new THREE.Color(1, 1, 1);
-    if (repeated) tint.lerp(new THREE.Color().setHSL(hash01(key + 't'), 0.5, 0.75), 0.14);
-    return { tint, scale: repeated ? 0.97 + h * 0.06 : 1, phase: h * Math.PI * 2 };
+    if (repeated) tint.lerp(new THREE.Color().setHSL(hash01(key + 't'), 0.45, 0.72), 0.12);
+    return {
+      tint,
+      scale: repeated ? 0.97 + h * 0.06 : 1,
+      phase: h * Math.PI * 2,
+      model: Math.floor(hash01(key + 'v') * variantCount(rank)),
+      yawJitter: (hash01(key + 'y') - 0.5) * 0.24,
+    };
   }, [key, rank]);
 
-  const aspect = useMemo(() => {
-    const img = texture?.image as { width: number; height: number } | undefined;
-    return img && img.height ? img.width / img.height : 0.45;
-  }, [texture]);
+  const hiddenGeo = useMemo(() => pieceGeometry(null, owner), [owner]);
+  const realGeo = useMemo(
+    () => (rank === null ? null : pieceGeometry(rank, owner, variant.model)),
+    [rank, owner, variant.model],
+  );
 
-  // Per-piece materials so each can flash and fade independently.
+  // Per-piece materials so each can tint, flash and fade independently (one shared shader program).
   const mats = useMemo(
     () => ({
-      fig: new THREE.MeshBasicMaterial({
-        transparent: true,
-        alphaTest: 0.35,
+      body: makePieceMaterial(),
+      cloth: new THREE.MeshStandardMaterial({
+        map: flagTexture(owner),
         side: THREE.DoubleSide,
-        toneMapped: false,
-      }),
-      base: new THREE.MeshStandardMaterial({
-        color: TEAM_COLOR[owner],
-        metalness: 0.45,
-        roughness: 0.45,
-        transparent: true,
-      }),
-      token: new THREE.MeshStandardMaterial({
-        color: TEAM_DARK[owner],
-        roughness: 0.6,
-        metalness: 0.2,
-        transparent: true,
-      }),
-      emblem: new THREE.MeshStandardMaterial({
-        map: emblemTexture(owner),
-        roughness: 0.55,
-        emissive: new THREE.Color(TEAM_COLOR[owner]),
-        emissiveIntensity: 0.08,
-        transparent: true,
+        roughness: 0.8,
       }),
       blob: new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false }),
       ring: new THREE.MeshBasicMaterial({
         map: ringTexture(),
-        color: TEAM_COLOR[owner],
+        color: TEAM_ACCENT[owner],
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
@@ -114,21 +136,27 @@ export const Piece = memo(function Piece({ item, texture, selected }: Props) {
     [owner],
   );
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
-  if (mats.fig.map !== texture) {
-    mats.fig.map = texture;
-    mats.fig.needsUpdate = true;
-  }
+
+  const isFlag = rank === Rank.Flag;
+  const cloth = useMemo(() => {
+    if (!isFlag) return null;
+    const g = makeClothGeometry();
+    return { g, rest: (g.attributes.position.array as Float32Array).slice() };
+  }, [isFlag]);
+  useEffect(() => () => cloth?.g.dispose(), [cloth]);
 
   // Animation bookkeeping (mutable, never triggers renders).
   const st = useRef({
     cx: NaN,
     cz: NaN,
+    yaw: NaN,
     lift: 0,
     epoch: anim.epoch,
     prevRank: rank,
     flipStart: -10,
     landed: false,
     hovered: false,
+    transparent: false,
   }).current;
 
   // Hidden token becoming a known rank (game over): spin-reveal, staggered per piece.
@@ -139,6 +167,8 @@ export const Piece = memo(function Piece({ item, texture, selected }: Props) {
   props.current = item;
   const selRef = useRef(selected);
   selRef.current = selected;
+  const geoRef = useRef({ hiddenGeo, realGeo });
+  geoRef.current = { hiddenGeo, realGeo };
 
   useFrame((_, delta) => {
     const r = root.current;
@@ -149,9 +179,11 @@ export const Piece = memo(function Piece({ item, texture, selected }: Props) {
     // Same mapping as squareToWorld, inlined to avoid a per-frame array allocation.
     const tx = it.x - 4;
     const tz = -(it.y - 3.5);
+    const home = restYaw(it.owner, viewer) + variant.yawJitter;
     if (Number.isNaN(st.cx)) {
       st.cx = tx;
       st.cz = tz;
+      st.yaw = home;
     }
 
     // A new event set replaced ours: snap to the authoritative square.
@@ -165,23 +197,30 @@ export const Piece = memo(function Piece({ item, texture, selected }: Props) {
     }
 
     let y = 0;
-    let tilt = 0;
+    let tilt = 0; // + leans forward, - falls backward
+    let roll = 0;
     let fade = 1;
     let flash = 0;
-    let shrink = 1;
+    let yawTarget = home;
 
     if (ev && t >= ev.start) {
       const e = t - ev.start;
+      const moveYaw = Math.atan2(ev.tx - ev.fx, ev.tz - ev.fz);
       if (ev.kind === 'hop') {
         const u = clamp01(e / HOP_DUR);
         const k = easeInOut(u);
         st.cx = ev.fx + (ev.tx - ev.fx) * k;
         st.cz = ev.fz + (ev.tz - ev.fz) * k;
-        y = Math.sin(Math.PI * u) * 0.38;
+        // Hop with a little marching waddle.
+        const s = Math.sin(Math.PI * u);
+        y = s * 0.34 + Math.abs(Math.sin(u * Math.PI * 3)) * 0.04 * s;
+        roll = Math.sin(u * Math.PI * 3) * 0.14 * s;
+        tilt = s * 0.12;
+        if (e < HOP_DUR + 0.2) yawTarget = moveYaw;
       } else {
         flash = Math.max(0, 1 - Math.abs(e - T_IMPACT) / 0.16);
         if (ev.kind === 'attack') {
-          // Charge in, recoil, then either take the square or fall where it stands.
+          // Charge in leaning forward, recoil, then either take the square or fall where it stands.
           let f: number;
           if (e < T_IMPACT) f = CLASH_FRAC * easeIn(e / T_IMPACT);
           else if (e < T_DEATH) f = CLASH_FRAC - 0.08 * easeOut(clamp01((e - T_IMPACT) / 0.15));
@@ -190,32 +229,45 @@ export const Piece = memo(function Piece({ item, texture, selected }: Props) {
           else f = CLASH_FRAC - 0.08;
           st.cx = ev.fx + (ev.tx - ev.fx) * f;
           st.cz = ev.fz + (ev.tz - ev.fz) * f;
-          y = e < T_IMPACT ? Math.sin(Math.PI * clamp01(e / T_IMPACT)) * 0.18 : 0;
+          y = e < T_IMPACT ? Math.sin(Math.PI * clamp01(e / T_IMPACT)) * 0.16 : 0;
+          if (e < T_IMPACT) tilt = easeIn(clamp01(e / T_IMPACT)) * 0.42;
+          else
+            tilt =
+              0.42 * (1 - easeOut(clamp01((e - T_IMPACT) / 0.3))) -
+              Math.sin(Math.PI * clamp01((e - T_IMPACT) / 0.3)) * 0.1;
+          if (e < T_END + 0.3) yawTarget = moveYaw;
         } else {
-          // Defender: brace, knocked back slightly at impact.
+          // Defender: turns to face the attacker, braces, knocked back slightly at impact.
           const kb = e > T_IMPACT ? Math.sin(Math.PI * clamp01((e - T_IMPACT) / 0.3)) * 0.12 : 0;
           const dx = ev.tx - ev.fx;
           const dz = ev.tz - ev.fz;
           st.cx = ev.tx + dx * kb;
           st.cz = ev.tz + dz * kb;
+          tilt = e > T_IMPACT ? -kb * 1.4 : Math.min(1, e / 0.3) * 0.08;
+          if (e < T_END + 0.3) yawTarget = moveYaw + Math.PI;
         }
         if (!ev.survives && e > T_DEATH) {
+          // Loser topples backward onto the board, then fades as it shatters.
           const d = clamp01((e - T_DEATH) / (T_END - T_DEATH));
-          tilt = -easeIn(Math.min(1, d * 1.6)) * 1.45;
-          fade = 1 - easeIn(d);
-          shrink = 1 - d * 0.35;
-          y = -d * 0.15;
+          const fall = clamp01(d * 1.9);
+          const bounce = fall >= 1 ? Math.sin(Math.PI * clamp01((d - 0.53) / 0.2)) * 0.12 : 0;
+          tilt = -(easeIn(fall) * (Math.PI / 2 - 0.08) - bounce);
+          fade = 1 - easeIn(clamp01((d - 0.45) / 0.55));
+          y = 0;
         }
       }
     } else if (it.ghost) {
       fade = 0; // dead and its event is gone
     } else {
       const k = Math.min(1, dt * 9);
-      st.cx += (tx - st.cx) * k;
-      st.cz += (tz - st.cz) * k;
-      // Arc over other pieces while sliding to a new square (setup swaps).
-      const dist = Math.hypot(tx - st.cx, tz - st.cz);
+      const dxs = tx - st.cx;
+      const dzs = tz - st.cz;
+      st.cx += dxs * k;
+      st.cz += dzs * k;
+      // Arc over other pieces while sliding to a new square (setup swaps), with a waddle.
+      const dist = Math.hypot(dxs, dzs);
       y = Math.min(dist, 1.2) * 0.45;
+      if (dist > 0.05) roll = Math.sin(t * 22) * Math.min(dist, 1) * 0.12;
     }
 
     // Setup drop-in from above with a bounce.
@@ -232,20 +284,27 @@ export const Piece = memo(function Piece({ item, texture, selected }: Props) {
     } else {
       r.visible = fade > 0.001;
     }
+    if (!r.visible) return;
 
     // Selection lift and hover nudge.
-    const targetLift = selRef.current ? 0.28 + Math.sin(t * 4) * 0.04 : st.hovered && it.interactive ? 0.08 : 0;
+    const sel = selRef.current;
+    const targetLift = sel ? 0.28 + Math.sin(t * 4) * 0.04 : st.hovered && it.interactive ? 0.08 : 0;
     st.lift += (targetLift - st.lift) * Math.min(1, dt * 10);
 
     r.position.set(st.cx, y + st.lift, st.cz);
 
-    // Yaw toward the camera (Y axis), then lean back (like an easel) so steep views don't flatten the sprite.
-    const yg = yaw.current!;
-    const dx = camera.position.x - st.cx;
-    const dz = camera.position.z - st.cz;
-    yg.rotation.set(Math.atan2(camera.position.y, Math.hypot(dx, dz)) * -LEAN, Math.atan2(dx, dz), 0, 'YXZ');
+    // Turn smoothly toward the target facing.
+    st.yaw += angleTo(st.yaw, yawTarget) * Math.min(1, dt * TURN_SPEED);
+    face.current!.rotation.y = st.yaw;
 
-    // Flip reveal at game over: hidden token shows until edge-on, then the figurine.
+    // Lean/topple about the base rim (front rim for leaning in, back rim for falling).
+    const pivot = tilt >= 0 ? RIM : -RIM;
+    const tp = topple.current!;
+    tp.position.z = pivot;
+    tp.rotation.set(tilt, 0, roll);
+    inner.current!.position.z = -pivot;
+
+    // Flip reveal at game over: the cloaked figure shows until edge-on, then the real soldier.
     const sg = spin.current!;
     let spinAngle = 0;
     let flipLift = 0;
@@ -255,32 +314,46 @@ export const Piece = memo(function Piece({ item, texture, selected }: Props) {
       flipLift = Math.sin(Math.PI * u) * 0.45;
       if (u >= 1) st.flipStart = -10;
     }
-    const showToken = it.rank === null || (st.flipStart > 0 && spinAngle < Math.PI / 2);
-    if (figRef.current) figRef.current.visible = !showToken;
-    if (tokenRef.current) tokenRef.current.visible = showToken;
-    sg.rotation.set(tilt, spinAngle, Math.sin(t * 1.3 + variant.phase) * 0.02);
-    sg.position.y = BASE_TOP + flipLift;
-    sg.scale.setScalar(variant.scale * shrink);
+    const { hiddenGeo: hg, realGeo: rg } = geoRef.current;
+    const showHidden = !rg || (st.flipStart > 0 && spinAngle < Math.PI / 2);
+    const body = bodyRef.current!;
+    const want = showHidden ? hg : rg!;
+    if (body.geometry !== want) body.geometry = want;
+    const cl = clothRef.current;
+    if (cl) cl.visible = !showHidden;
 
-    // Materials: mood-lit tint, impact flash, fade.
-    const L = anim.light;
-    mats.fig.color.setRGB(
-      variant.tint.r * L + flash * 2.5,
-      variant.tint.g * L + flash * 2.5,
-      variant.tint.b * L + flash * 2,
-    );
-    mats.fig.opacity = fade;
-    mats.base.opacity = fade;
-    mats.token.opacity = fade;
-    mats.emblem.opacity = fade;
-    mats.emblem.emissiveIntensity = 0.08 + flash * 3;
-    mats.token.emissiveIntensity = flash * 2;
-    mats.blob.opacity = fade * (1 - Math.min(0.6, (y + st.lift) * 0.5));
+    // Idle: gentle breathing and sway, desynced per piece.
+    const breathe = 1 + Math.sin(t * 2.2 + variant.phase) * 0.012;
+    sg.rotation.set(0, spinAngle, Math.sin(t * 1.3 + variant.phase) * 0.015);
+    sg.position.y = flipLift;
+    sg.scale.set(variant.scale, variant.scale * breathe, variant.scale);
+
+    // Flag cloth flutters (only when visible).
+    if (cloth && cl?.visible) waveCloth(cloth.g, cloth.rest, t, variant.phase, 1);
+
+    // Materials: tint, impact flash, selection glow, fade.
+    const m = mats.body;
+    m.color.copy(variant.tint);
+    const glow = sel ? 0.12 + 0.08 * Math.sin(t * 5) : 0;
+    const ec = TEAM_ACCENT_RGB[it.owner];
+    m.emissive.setRGB(flash * 0.4 + ec[0] * glow, flash * 0.36 + ec[1] * glow, flash * 0.28 + ec[2] * glow);
+    const wantTransparent = fade < 0.999;
+    if (wantTransparent !== st.transparent) {
+      st.transparent = wantTransparent;
+      m.transparent = wantTransparent;
+      mats.cloth.transparent = wantTransparent;
+      m.needsUpdate = true;
+      mats.cloth.needsUpdate = true;
+    }
+    m.opacity = fade;
+    mats.cloth.opacity = fade;
+    mats.cloth.emissive.setRGB(flash * 0.6, flash * 0.6, flash * 0.5);
+    if (blobRef.current) mats.blob.opacity = fade * (1 - Math.min(0.6, (y + st.lift) * 0.5));
 
     const ring = ringRef.current;
     if (ring) {
-      ring.visible = selRef.current;
-      if (selRef.current) {
+      ring.visible = sel;
+      if (sel) {
         const p = 0.5 + 0.5 * Math.sin(t * 5);
         ring.scale.setScalar(1.05 + p * 0.15);
         mats.ring.opacity = 0.6 + p * 0.4;
@@ -309,32 +382,53 @@ export const Piece = memo(function Piece({ item, texture, selected }: Props) {
     : {};
   useEffect(() => () => setHover(key, false), [key]);
 
-  const w = FIG_H * aspect;
+  const noRay = () => null;
   return (
-    <group ref={root} {...handlers}>
-      <mesh geometry={geo.flat()} material={mats.blob} position-y={0.008} scale={0.95} renderOrder={1} />
-      <mesh geometry={geo.base()} material={mats.base} position-y={0.05} castShadow={!LOW_QUALITY} receiveShadow />
-      <mesh ref={ringRef} geometry={geo.flat()} material={mats.ring} visible={false} renderOrder={3} />
-      <group ref={yaw}>
-        <group ref={spin} position-y={BASE_TOP}>
-          {texture && (
-            <mesh
-              ref={figRef}
-              geometry={geo.plane()}
-              material={mats.fig}
-              scale={[w, FIG_H, 1]}
-              position-y={FIG_H / 2}
-              castShadow={!LOW_QUALITY}
-            />
-          )}
-          {(rank === null || st.flipStart > 0 || !texture) && (
-            <group ref={tokenRef} position-y={0.45}>
-              <mesh geometry={geo.token()} material={mats.token} castShadow={!LOW_QUALITY} />
-              <mesh geometry={geo.plane()} material={mats.emblem} position-z={0.071} scale={[0.62, 0.82, 1]} />
+    <group ref={root}>
+      {item.interactive && <mesh geometry={hitGeo} material={hitMat} {...handlers} />}
+      {LOW_QUALITY && (
+        <mesh
+          ref={blobRef}
+          geometry={geo.flat()}
+          material={mats.blob}
+          position-y={0.008}
+          scale={0.95}
+          renderOrder={1}
+          raycast={noRay}
+        />
+      )}
+      <mesh ref={ringRef} geometry={geo.flat()} material={mats.ring} visible={false} renderOrder={3} raycast={noRay} />
+      <group ref={face}>
+        <group ref={topple}>
+          <group ref={inner}>
+            <group ref={spin}>
+              <mesh
+                ref={bodyRef}
+                geometry={realGeo ?? hiddenGeo}
+                material={mats.body}
+                castShadow={!LOW_QUALITY}
+                receiveShadow={!LOW_QUALITY}
+                raycast={noRay}
+              />
+              {cloth && (
+                <mesh
+                  ref={clothRef}
+                  geometry={cloth.g}
+                  material={mats.cloth}
+                  position={[FLAG_CLOTH.x, MODEL.baseH + FLAG_CLOTH.top, 0]}
+                  castShadow={!LOW_QUALITY}
+                  raycast={noRay}
+                />
+              )}
             </group>
-          )}
+          </group>
         </group>
       </group>
     </group>
   );
 });
+
+const TEAM_ACCENT_RGB: Record<Player, [number, number, number]> = {
+  0: new THREE.Color(TEAM_ACCENT[0]).toArray() as [number, number, number],
+  1: new THREE.Color(TEAM_ACCENT[1]).toArray() as [number, number, number],
+};
