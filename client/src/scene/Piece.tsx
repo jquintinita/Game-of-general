@@ -75,12 +75,8 @@ function angleTo(a: number, b: number): number {
 
 /** Facing that looks toward the enemy side: player 0 advances toward -z, player 1 toward +z. */
 const homeYaw = (owner: Player): number => (owner === 0 ? Math.PI : 0);
-/**
- * Resting facing. Figures face the local player's camera (like posed miniatures), so you see
- * their faces and insignia instead of their backs; they still turn to face moves and fights.
- */
-const restYaw = (owner: Player, viewer: Player | undefined): number =>
-  viewer === undefined ? homeYaw(owner) : homeYaw(viewer === 0 ? 1 : 0);
+/** Resting facing: every figure faces the opponent's side of the board. */
+const restYaw = (owner: Player, _viewer: Player | undefined): number => homeYaw(owner);
 
 // Shared hit cylinder for pointer picking (cheaper and steadier than raycasting the model).
 const hitGeo = new THREE.CylinderGeometry(0.36, 0.36, MODEL.height, 10).translate(0, MODEL.height / 2, 0);
