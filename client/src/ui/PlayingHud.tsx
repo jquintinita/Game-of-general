@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { MOVE_SECONDS, PIECES_PER_PLAYER, type Player, type RoomView } from '@gog/shared';
+import { MOVE_SECONDS, PIECES_PER_PLAYER, cleanAvatar, type Player, type RoomView } from '@gog/shared';
 import { useGame } from '../store.ts';
 import { ConfirmDialog, TEAM } from './common.tsx';
 import { useSecondsLeft } from './hooks.ts';
 import { sfx } from './sound.ts';
 import { T_DEATH } from '../scene/anim.ts';
 import { MoveLog } from './MoveLog.tsx';
+import { AVATAR_NAMES, avatarThumb } from './AvatarPicker.tsx';
 
 function PlayerChip({ view, player, side }: { view: RoomView; player: Player; side: 'left' | 'right' }) {
   const seat = view.seats[player];
@@ -16,6 +17,13 @@ function PlayerChip({ view, player, side }: { view: RoomView; player: Player; si
   return (
     <div className={`chip ${side} ${TEAM[player]} ${active ? 'active' : ''}`}>
       <span className={`team-dot ${TEAM[player]}`} />
+      {seat && (
+        <img
+          className="chip-avatar"
+          src={avatarThumb(cleanAvatar(seat.avatar))}
+          alt={`${AVATAR_NAMES[cleanAvatar(seat.avatar)]} commander`}
+        />
+      )}
       <div className="chip-text">
         <span className="chip-name">
           {seat?.name || (isYou ? 'You' : 'Opponent')}

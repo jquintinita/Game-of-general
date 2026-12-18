@@ -3,6 +3,7 @@ import { useGame } from '../store.ts';
 import { themeInfo } from '../scene/themes.ts';
 import { useViewMode } from '../scene/viewMode.ts';
 import { ThemePicker } from './common.tsx';
+import { AvatarPicker } from './AvatarPicker.tsx';
 
 /** The `?room=CODE` invite param is consumed once per page load. */
 let inviteConsumed = false;
@@ -102,10 +103,16 @@ export function Lobby({ onRules }: { onRules: () => void }) {
           />
         </label>
 
+        <AvatarPicker disabled={queued} />
+
         {!queued && (
           <div className="field">
             <span className="field-label">Map for your game</span>
-            <button className="map-pick" onClick={() => setPicking(true)} aria-label={`Map: ${mapInfo.name}. Change map`}>
+            <button
+              className="map-pick"
+              onClick={() => setPicking(true)}
+              aria-label={`Map: ${mapInfo.name}. Change map`}
+            >
               {map === 'classic' ? (
                 <span className="map-pick-thumb theme-thumb-classic" aria-hidden="true" />
               ) : (
@@ -132,14 +139,14 @@ export function Lobby({ onRules }: { onRules: () => void }) {
           </div>
         ) : (
           <div className="lobby-actions">
-            <button className="btn btn-primary btn-lg" onClick={() => quickMatch(map)} disabled={!connected}>
+            <button className="btn btn-primary" onClick={() => quickMatch(map)} disabled={!connected}>
               Quick match
-            </button>
-            <button className="btn" onClick={() => createRoom(map)} disabled={!connected}>
-              Create private room
             </button>
             <button className="btn" onClick={() => playComputer(map)}>
               Play vs computer
+            </button>
+            <button className="btn" onClick={() => createRoom(map)} disabled={!connected}>
+              Create private room
             </button>
             {joinOpen ? (
               <form className="join-form" onSubmit={submitJoin}>

@@ -10,16 +10,34 @@ export const RECONNECT_SECONDS = 60;
 export const ONLINE_SECONDS = 8;
 
 /** Battlefield maps. The room's creator picks one; both players see it. */
-export const MAP_IDS = ['classic', 'mayon', 'chocolate_hills', 'banaue', 'intramuros', 'rizal_park', 'boracay'] as const;
+export const MAP_IDS = [
+  'classic',
+  'mayon',
+  'chocolate_hills',
+  'banaue',
+  'intramuros',
+  'rizal_park',
+  'boracay',
+] as const;
 export type MapId = (typeof MAP_IDS)[number];
 export const isMapId = (v: unknown): v is MapId => typeof v === 'string' && (MAP_IDS as readonly string[]).includes(v);
 /** Any unknown or missing map falls back to the classic table. */
 export const cleanMap = (v: unknown): MapId => (isMapId(v) ? v : 'classic');
 
+/** Commander-in-chief avatars a player can pick (3D models in client/public/avatars). */
+export const AVATAR_IDS = ['army', 'navy', 'marines', 'airforce'] as const;
+export type AvatarId = (typeof AVATAR_IDS)[number];
+export const isAvatarId = (v: unknown): v is AvatarId =>
+  typeof v === 'string' && (AVATAR_IDS as readonly string[]).includes(v);
+/** Any unknown or missing avatar falls back to the Army commander. */
+export const cleanAvatar = (v: unknown): AvatarId => (isAvatarId(v) ? v : 'army');
+
 export type RoomPhase = 'waiting' | 'setup' | 'playing' | 'finished';
 
 export interface SeatView {
   name: string;
+  /** The commander this player picked. */
+  avatar: AvatarId;
   connected: boolean;
   ready: boolean;
 }
@@ -80,9 +98,9 @@ export interface RoomView {
  * code and the seat token the server issued, which is how the server knows who is asking.
  */
 export type ApiRequest =
-  | { action: 'createRoom'; name: string; map?: MapId }
-  | { action: 'joinRoom'; code: string; name: string }
-  | { action: 'quickMatch'; name: string; map?: MapId }
+  | { action: 'createRoom'; name: string; map?: MapId; avatar?: AvatarId }
+  | { action: 'joinRoom'; code: string; name: string; avatar?: AvatarId }
+  | { action: 'quickMatch'; name: string; map?: MapId; avatar?: AvatarId }
   | { action: 'poll'; code: string; token: string; since?: number }
   | { action: 'submitSetup'; code: string; token: string; placement: Placement[] }
   | { action: 'move'; code: string; token: string; pieceId: string; to: Square }

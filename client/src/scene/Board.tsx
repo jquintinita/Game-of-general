@@ -3,7 +3,7 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { COLS, ROWS, homeRows, type Player, type Square } from '@gog/shared';
 import { squareToWorld, useGame } from '../store.ts';
-import { geo, ringTexture, TEAM_COLOR, woodTexture } from './assets.ts';
+import { geo, squareTexture, TEAM_COLOR, woodTexture } from './assets.ts';
 import { clickSquare, isClickable, legalTargets } from './interaction.ts';
 import { setHover } from './anim.ts';
 
@@ -92,7 +92,11 @@ function Squares({ inlaid }: { inlaid: InlaidBoard }) {
         onPointerOut={onOut}
         onClick={onClick}
       >
-        {inlaid ? <boxGeometry args={[1, INLAY_H, 1]} key="inlay" /> : <boxGeometry args={[0.965, SQUARE_H, 0.965]} key="table" />}
+        {inlaid ? (
+          <boxGeometry args={[1, INLAY_H, 1]} key="inlay" />
+        ) : (
+          <boxGeometry args={[0.965, SQUARE_H, 0.965]} key="table" />
+        )}
         <meshStandardMaterial roughness={0.88} metalness={0.02} />
       </instancedMesh>
       <mesh ref={hoverRef} geometry={geo.flat()} visible={false} raycast={() => null} scale={0.96}>
@@ -114,7 +118,7 @@ function Markers() {
   const moveMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        map: ringTexture(),
+        map: squareTexture(),
         color: '#8dffa8',
         transparent: true,
         depthWrite: false,
@@ -125,7 +129,7 @@ function Markers() {
   const attackMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        map: ringTexture(),
+        map: squareTexture(),
         color: '#ff5040',
         transparent: true,
         depthWrite: false,
@@ -136,7 +140,7 @@ function Markers() {
   const selMat = useMemo(
     () =>
       new THREE.MeshBasicMaterial({
-        map: ringTexture(),
+        map: squareTexture(),
         color: '#ffd76a',
         transparent: true,
         depthWrite: false,
@@ -152,9 +156,6 @@ function Markers() {
     moveMat.opacity = 0.55 + 0.45 * pulse;
     attackMat.opacity = 0.6 + 0.4 * pulse;
     selMat.opacity = 0.7 + 0.3 * pulse;
-    const s = 0.82 + 0.1 * pulse;
-    const g = group.current;
-    if (g) for (const child of g.children) if (child.userData.pulse) child.scale.set(s, 1, s);
   });
 
   return (
@@ -167,7 +168,7 @@ function Markers() {
             geometry={geo.flat()}
             material={enemyAt(s) ? attackMat : moveMat}
             position={[x, 0.012, z]}
-            userData={{ pulse: true }}
+            scale={0.97}
             raycast={() => null}
             renderOrder={2}
           />
@@ -182,7 +183,7 @@ function Markers() {
             0.012,
             squareToWorld(selectedSquare.x, selectedSquare.y)[2],
           ]}
-          userData={{ pulse: true }}
+          scale={0.97}
           raycast={() => null}
           renderOrder={2}
         />
@@ -218,7 +219,12 @@ function InlayLines({ inlaid }: { inlaid: NonNullable<InlaidBoard> }) {
   const o = 0.32; // corner marks just outside the border
   const L = 0.7;
   const T = 0.1;
-  for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+  for (const [sx, sz] of [
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
+  ]) {
     bars.push([sx * (halfW + o), sz * (halfD + o - L / 2 + T / 2), T, L, cornerMat]);
     bars.push([sx * (halfW + o - L / 2 + T / 2), sz * (halfD + o), L, T, cornerMat]);
   }
@@ -306,24 +312,24 @@ function Diorama({ themed }: { themed: boolean }) {
       {/* Tabletop and props: only on the classic table; landmark themes bring their own ground. */}
       {!themed && (
         <>
-      <mesh rotation-x={-Math.PI / 2} position={[0, -FRAME_H + 0.06, 0]} receiveShadow raycast={() => null}>
-        <circleGeometry args={[40, 48]} />
-        <meshStandardMaterial color="#3a2a1e" roughness={0.92} />
-      </mesh>
-      {/* Props around the board. */}
-      {[
-        [-6.1, 2.6, 0.4, 0.5],
-        [-6.4, 1.9, -0.3, 0.38],
-        [6.3, -2.4, 0.9, 0.5],
-        [5.9, -3.2, 0.2, 0.34],
-      ].map(([x, z, r, s], i) => (
-        <mesh key={`crate${i}`} position={[x, -FRAME_H + 0.06 + s / 2, z]} rotation-y={r} castShadow receiveShadow>
-          <boxGeometry args={[s, s, s]} />
-          <meshStandardMaterial map={wood} color="#e8c08a" roughness={0.75} />
-        </mesh>
-      ))}
-      <Pennant position={[-halfW - FRAME_W - 0.5, -FRAME_H + 0.06, halfD - 0.2]} color={TEAM_COLOR[0]} />
-      <Pennant position={[halfW + FRAME_W + 0.5, -FRAME_H + 0.06, -halfD + 0.2]} color={TEAM_COLOR[1]} />
+          <mesh rotation-x={-Math.PI / 2} position={[0, -FRAME_H + 0.06, 0]} receiveShadow raycast={() => null}>
+            <circleGeometry args={[40, 48]} />
+            <meshStandardMaterial color="#3a2a1e" roughness={0.92} />
+          </mesh>
+          {/* Props around the board. */}
+          {[
+            [-6.1, 2.6, 0.4, 0.5],
+            [-6.4, 1.9, -0.3, 0.38],
+            [6.3, -2.4, 0.9, 0.5],
+            [5.9, -3.2, 0.2, 0.34],
+          ].map(([x, z, r, s], i) => (
+            <mesh key={`crate${i}`} position={[x, -FRAME_H + 0.06 + s / 2, z]} rotation-y={r} castShadow receiveShadow>
+              <boxGeometry args={[s, s, s]} />
+              <meshStandardMaterial map={wood} color="#e8c08a" roughness={0.75} />
+            </mesh>
+          ))}
+          <Pennant position={[-halfW - FRAME_W - 0.5, -FRAME_H + 0.06, halfD - 0.2]} color={TEAM_COLOR[0]} />
+          <Pennant position={[halfW + FRAME_W + 0.5, -FRAME_H + 0.06, -halfD + 0.2]} color={TEAM_COLOR[1]} />
         </>
       )}
     </group>

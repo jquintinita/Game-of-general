@@ -31,17 +31,17 @@ export const blobTexture = lazy(() =>
   }),
 );
 
-/** Glow ring for selection / markers. White so it can be tinted. */
-export const ringTexture = lazy(() =>
+/** Square tile highlight for move targets and selection: soft fill with a bright border. White so it can be tinted. */
+export const squareTexture = lazy(() =>
   canvasTexture(128, 128, (ctx) => {
-    const g = ctx.createRadialGradient(64, 64, 30, 64, 64, 64);
-    g.addColorStop(0, 'rgba(255,255,255,0)');
-    g.addColorStop(0.5, 'rgba(255,255,255,0.3)');
-    g.addColorStop(0.78, 'rgba(255,255,255,1)');
-    g.addColorStop(0.9, 'rgba(255,255,255,0.35)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(6, 6, 116, 116);
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(9, 9, 110, 110);
+    ctx.strokeStyle = 'rgba(255,255,255,1)';
+    ctx.lineWidth = 7;
+    ctx.strokeRect(9, 9, 110, 110);
   }),
 );
 

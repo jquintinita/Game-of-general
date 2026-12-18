@@ -7,6 +7,7 @@ import { useGame } from '../store.ts';
 import { anim, now } from './anim.ts';
 import { Board } from './Board.tsx';
 import { Pieces } from './Pieces.tsx';
+import { Commanders } from './Commanders.tsx';
 import { Particles } from './Particles.tsx';
 import { LOW_QUALITY } from './quality.ts';
 import { useViewMode } from './viewMode.ts';
@@ -68,7 +69,17 @@ function Sky({ top, horizon, bottom }: { top: string; horizon: string; bottom: s
 }
 
 /** Warm key light with soft shadows, cool rim, hemisphere fill. Intensities follow the mood. */
-function Lights({ sun, daylight, fill = 1, skyLight }: { sun: string; daylight: boolean; fill?: number; skyLight?: string }) {
+function Lights({
+  sun,
+  daylight,
+  fill = 1,
+  skyLight,
+}: {
+  sun: string;
+  daylight: boolean;
+  fill?: number;
+  skyLight?: string;
+}) {
   const key = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
   useFrame((_, dt) => {
@@ -130,7 +141,9 @@ function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
   // Landmark themes pull the camera back and lower, aimed past the board, so the landmark
   // on the far side shows above it. Portrait screens stay steeper so the board stays large.
   const portrait = aspect < 1;
-  const dist = themed && !portrait ? fit * 1.38 : fit;
+  // In a game the classic board backs off a little so the commanders and captured pieces
+  // beside the board stay in view.
+  const dist = portrait ? fit : themed ? fit * 1.38 : side !== null ? fit * 1.2 : fit;
   const elev = ((portrait ? (themed ? 54 : 62) : themed ? 25 : 47) * Math.PI) / 180;
   const sign = side === 1 ? -1 : 1;
   if (themed && side !== null) aim.current.set(0, portrait ? 0.2 : 1.6, -sign * (portrait ? 0.8 : 3.2));
@@ -278,6 +291,7 @@ function World() {
       <Shaker>
         <Board themed={!!look?.hideTable} inlaid={look?.board ?? null} />
         <Pieces />
+        <Commanders />
         <Particles celebrate={won} />
       </Shaker>
     </>

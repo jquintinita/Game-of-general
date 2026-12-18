@@ -281,20 +281,59 @@ export const fx = {
     // Muzzle flash: a bright pop and a few hot sparks thrown forward.
     glow.emit(x0, y, z0, 0, 0, 0, 1, 0.85, 0.45, 0.55, 0.07, 0, 0);
     for (let i = 0; i < (LOW_QUALITY ? 4 : 8); i++)
-      glow.emit(x0, y, z0, vx * rand(0.08, 0.2) + rand(-0.6, 0.6), rand(-0.3, 0.8), vz * rand(0.08, 0.2) + rand(-0.6, 0.6),
-        1, 0.7, 0.25, rand(0.04, 0.07), rand(0.08, 0.16), 0, 1);
+      glow.emit(
+        x0,
+        y,
+        z0,
+        vx * rand(0.08, 0.2) + rand(-0.6, 0.6),
+        rand(-0.3, 0.8),
+        vz * rand(0.08, 0.2) + rand(-0.6, 0.6),
+        1,
+        0.7,
+        0.25,
+        rand(0.04, 0.07),
+        rand(0.08, 0.16),
+        0,
+        1,
+      );
     // Tracer: a short streak of glowing points flying together.
     for (let i = 0; i < 5; i++) {
       const back = i * 0.07;
-      glow.emit(x0 - (dx / dist) * back, y, z0 - (dz / dist) * back, vx, 0, vz, 1, 0.9 - i * 0.1, 0.5 - i * 0.08,
-        0.09 - i * 0.012, life, 0, 0);
+      glow.emit(
+        x0 - (dx / dist) * back,
+        y,
+        z0 - (dz / dist) * back,
+        vx,
+        0,
+        vz,
+        1,
+        0.9 - i * 0.1,
+        0.5 - i * 0.08,
+        0.09 - i * 0.012,
+        life,
+        0,
+        0,
+      );
     }
     // Puff of smoke at the muzzle, and a small hit spark at the far end.
     soft.emit(x0, y, z0, vx * 0.03, 0.35, vz * 0.03, 0.75, 0.74, 0.7, 0.12, 0.6, -0.3, 2);
     schedule(life, () => {
       for (let i = 0; i < (LOW_QUALITY ? 5 : 10); i++)
-        glow.emit(x1, y, z1, rand(-1.5, 1.5) - vx * 0.05, rand(0, 1.8), rand(-1.5, 1.5) - vz * 0.05, 1, 0.75, 0.3,
-          rand(0.03, 0.06), rand(0.15, 0.3), -6, 2);
+        glow.emit(
+          x1,
+          y,
+          z1,
+          rand(-1.5, 1.5) - vx * 0.05,
+          rand(0, 1.8),
+          rand(-1.5, 1.5) - vz * 0.05,
+          1,
+          0.75,
+          0.3,
+          rand(0.03, 0.06),
+          rand(0.15, 0.3),
+          -6,
+          2,
+        );
     });
   },
   confetti(): void {

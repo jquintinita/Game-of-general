@@ -1,4 +1,13 @@
-import { Room as R, cleanMap, type ApiRequest, type ApiResponse, type MapId, type Player } from '@gog/shared';
+import {
+  Room as R,
+  cleanAvatar,
+  cleanMap,
+  type ApiRequest,
+  type ApiResponse,
+  type AvatarId,
+  type MapId,
+  type Player,
+} from '@gog/shared';
 import type { Store } from './store.ts';
 
 /** Rooms expire two hours after their last change. */
@@ -43,11 +52,11 @@ export class GameApi {
   private async dispatch(req: ApiRequest): Promise<ApiResponse> {
     switch (req.action) {
       case 'createRoom':
-        return this.create(req.name, false, req.map);
+        return this.create(req.name, false, req.map, req.avatar);
       case 'quickMatch':
-        return this.quickMatch(req.name, req.map);
+        return this.quickMatch(req.name, req.map, req.avatar);
       case 'joinRoom':
-        return this.join(req.code, req.name);
+        return this.join(req.code, req.name, req.avatar);
       case 'poll':
         return this.poll(req.code, req.token, req.since);
       case 'submitSetup':
@@ -67,7 +76,7 @@ export class GameApi {
     }
   }
 
-  private async create(name: string, isPublic: boolean, map?: MapId): Promise<ApiResponse> {
+  private async create(name: string, isPublic: boolean, map?: MapId, avatar?: AvatarId): Promise<ApiResponse> {
     const now = this.now();
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = R.newCode();
@@ -76,7 +85,7 @@ export class GameApi {
       const [existing] = await this.store.mget([roomKey(code)]);
       if (existing) continue;
       const room = R.newRoom(code, isPublic, cleanMap(map));
-      const seat = R.join(room, name, now)!;
+      const seat = R.join(room, name, now, avatar)!;
       await this.save(room);
       await this.markSeen(code, seat.player, now);
       await this.store.del(lockKey(roomKey(code)));
@@ -85,14 +94,14 @@ export class GameApi {
     throw new ApiError('Could not create a room, please try again');
   }
 
-  private async join(rawCode: string, name: string): Promise<ApiResponse> {
+  private async join(rawCode: string, name: string, avatar?: AvatarId): Promise<ApiResponse> {
     const code = normalizeCode(rawCode);
     return this.withLock(roomKey(code), async () => {
       const now = this.now();
       const room = await this.load(code);
       if (!room) throw new ApiError('Room not found');
       if (room.phase !== 'waiting') throw new ApiError('That game has already started');
-      const seat = R.join(room, name, now);
+      const seat = R.join(room, name, now, avatar);
       if (!seat) throw new ApiError('Room is full');
       await this.save(room);
       await this.markSeen(code, seat.player, now);
@@ -102,7 +111,7 @@ export class GameApi {
   }
 
   /** Pairs with the waiting quick-match room if its host is still online; otherwise becomes the waiting room. */
-  private async quickMatch(name: string, map?: MapId): Promise<ApiResponse> {
+  private async quickMatch(name: string, map?: MapId, avatar?: AvatarId): Promise<ApiResponse> {
     return this.withLock(QUEUE_KEY, async () => {
       const [waitingCode] = await this.store.mget([QUEUE_KEY]);
       if (waitingCode) {
@@ -111,10 +120,10 @@ export class GameApi {
         const hostOnline = seen[0] > 0 && now - seen[0] < 8000;
         if (room && room.phase === 'waiting' && room.isPublic && room.seats[0] && hostOnline) {
           await this.store.del(QUEUE_KEY);
-          return this.join(waitingCode, name);
+          return this.join(waitingCode, name, avatar);
         }
       }
-      const res = await this.create(name, true, map);
+      const res = await this.create(name, true, map, avatar);
       if (res.ok && res.session) await this.store.set(QUEUE_KEY, res.session.code, 120);
       return res;
     });
@@ -222,9 +231,9 @@ function parseRequest(input: unknown): ApiRequest {
   switch (b.action) {
     case 'createRoom':
     case 'quickMatch':
-      return { action: b.action, name: str('name'), map: cleanMap(b.map) };
+      return { action: b.action, name: str('name'), map: cleanMap(b.map), avatar: cleanAvatar(b.avatar) };
     case 'joinRoom':
-      return { action: 'joinRoom', code, name: str('name') };
+      return { action: 'joinRoom', code, name: str('name'), avatar: cleanAvatar(b.avatar) };
     case 'poll':
       return { action: 'poll', code, token, since: typeof b.since === 'number' ? b.since : undefined };
     case 'submitSetup': {
