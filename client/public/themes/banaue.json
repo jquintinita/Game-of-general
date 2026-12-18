@@ -5,6 +5,7 @@
   "fill": 0.6,
   "skyLight": "#ffe6c4",
   "hideTable": true,
+  "audioVolume": 0.6,
   "board": {
     "light": "#cfc6b0",
     "dark": "#a59a83",
@@ -17,5 +18,5 @@
     7.2,
     6.6
   ],
-  "tris": 70020
+  "tris": 76752
 }
