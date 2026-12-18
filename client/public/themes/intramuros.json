@@ -1,13 +1,21 @@
 {
-  "sky": "#8ec6ea",
-  "fog": "#c3dcec",
-  "sun": "#ffefd0",
+  "sky": "#8fb8d6",
+  "fog": "#f0c89a",
+  "sun": "#ffc678",
+  "fill": 0.55,
+  "skyLight": "#ffe6c8",
   "hideTable": true,
+  "board": {
+    "light": "#cdbb9c",
+    "dark": "#a8977b",
+    "line": "#f2ece0",
+    "corner": "#e0b23a"
+  },
   "id": "intramuros",
   "ground": -0.3,
   "clearZone": [
     7.2,
     6.6
   ],
-  "tris": 18510
+  "tris": 37755
 }

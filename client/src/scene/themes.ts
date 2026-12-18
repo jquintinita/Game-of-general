@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { MapId } from '@gog/shared';
 import { LOW_QUALITY } from './quality.ts';
 
 /** Board themes: the classic war-room table, or a blocky Philippine landmark around the board. */
-export type ThemeId = 'classic' | 'mayon' | 'chocolate_hills' | 'banaue' | 'intramuros' | 'boracay';
+export type ThemeId = MapId;
 
 export interface ThemeInfo {
   id: ThemeId;
@@ -17,8 +18,12 @@ export const THEMES: ThemeInfo[] = [
   { id: 'chocolate_hills', name: 'Chocolate Hills', place: 'Bohol' },
   { id: 'banaue', name: 'Banaue Rice Terraces', place: 'Ifugao' },
   { id: 'intramuros', name: 'Intramuros', place: 'Manila' },
+  { id: 'rizal_park', name: 'Rizal Park', place: 'Manila' },
   { id: 'boracay', name: 'Boracay', place: 'Aklan' },
 ];
+
+/** Name and place of a map, for labels. */
+export const themeInfo = (id: ThemeId): ThemeInfo => THEMES.find((t) => t.id === id) ?? THEMES[0];
 
 export const isThemeId = (v: unknown): v is ThemeId => THEMES.some((t) => t.id === v);
 
@@ -28,6 +33,17 @@ export interface ThemeLook {
   fog: string;
   sun: string;
   hideTable: boolean;
+  /** Optional: scales the sky fill light (1 = default); lower gives more contrast from the sun. */
+  fill?: number;
+  /** Optional: colour of the sky fill light. */
+  skyLight?: string;
+  /** Height of the scenery's ground (model units); the scenery is lifted so it sits at y = 0. */
+  ground?: number;
+  /**
+   * Optional: set the board into the floor instead of the wooden table. The squares become flush
+   * stone tiles with painted lines, and the scenery is lifted so its ground is level with them.
+   */
+  board?: { light: string; dark: string; line: string; corner?: string };
 }
 
 export interface LoadedTheme {

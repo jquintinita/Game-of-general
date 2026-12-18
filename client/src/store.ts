@@ -11,6 +11,7 @@ import {
   type ApiRequest,
   type RoomData,
   type ApiResponse,
+  type MapId,
   type Placement,
   type RoomView,
   type Square,
@@ -44,11 +45,12 @@ export interface GameStore {
   setupSubmitted: boolean;
 
   setName(name: string): void;
-  quickMatch(): void;
+  /** The map is used only if this player ends up creating the room. */
+  quickMatch(map: MapId): void;
   /** Starts a game against the computer, played entirely in this browser. */
-  playComputer(): void;
+  playComputer(map: MapId): void;
   cancelQueue(): void;
-  createRoom(): void;
+  createRoom(map: MapId): void;
   joinRoom(code: string): void;
   leave(): void;
 
@@ -288,11 +290,11 @@ export const useGame = create<GameStore>((set, get) => {
       set({ name });
     },
 
-    playComputer() {
+    playComputer(map) {
       if (session) void act('leave');
       clearSession();
       const now = Date.now();
-      const room = Room.newRoom('VS-CPU', false);
+      const room = Room.newRoom('VS-CPU', false, map);
       Room.join(room, get().name, now);
       Room.join(room, 'Computer', now);
       local = { room, memory: newMemory() };
@@ -300,16 +302,16 @@ export const useGame = create<GameStore>((set, get) => {
       cpuSetup();
       showLocal();
     },
-    quickMatch() {
-      void request({ action: 'quickMatch', name: get().name });
+    quickMatch(map) {
+      void request({ action: 'quickMatch', name: get().name, map });
     },
     cancelQueue() {
       void act('leave');
       clearSession();
       set({ queued: false });
     },
-    createRoom() {
-      void request({ action: 'createRoom', name: get().name });
+    createRoom(map) {
+      void request({ action: 'createRoom', name: get().name, map });
     },
     joinRoom(code) {
       void request({ action: 'joinRoom', code, name: get().name });

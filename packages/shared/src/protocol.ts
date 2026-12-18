@@ -9,6 +9,13 @@ export const RECONNECT_SECONDS = 60;
 /** A player counts as connected if seen within this many seconds. */
 export const ONLINE_SECONDS = 8;
 
+/** Battlefield maps. The room's creator picks one; both players see it. */
+export const MAP_IDS = ['classic', 'mayon', 'chocolate_hills', 'banaue', 'intramuros', 'rizal_park', 'boracay'] as const;
+export type MapId = (typeof MAP_IDS)[number];
+export const isMapId = (v: unknown): v is MapId => typeof v === 'string' && (MAP_IDS as readonly string[]).includes(v);
+/** Any unknown or missing map falls back to the classic table. */
+export const cleanMap = (v: unknown): MapId => (isMapId(v) ? v : 'classic');
+
 export type RoomPhase = 'waiting' | 'setup' | 'playing' | 'finished';
 
 export interface SeatView {
@@ -33,6 +40,8 @@ export interface RoomView {
   version: number;
   /** Quick-match room still waiting for an opponent. */
   isPublic: boolean;
+  /** Battlefield chosen by the room's creator. */
+  map: MapId;
   you: Player;
   seats: [SeatView | null, SeatView | null];
   phase: RoomPhase;
@@ -55,9 +64,9 @@ export interface RoomView {
  * code and the seat token the server issued, which is how the server knows who is asking.
  */
 export type ApiRequest =
-  | { action: 'createRoom'; name: string }
+  | { action: 'createRoom'; name: string; map?: MapId }
   | { action: 'joinRoom'; code: string; name: string }
-  | { action: 'quickMatch'; name: string }
+  | { action: 'quickMatch'; name: string; map?: MapId }
   | { action: 'poll'; code: string; token: string; since?: number }
   | { action: 'submitSetup'; code: string; token: string; placement: Placement[] }
   | { action: 'move'; code: string; token: string; pieceId: string; to: Square }

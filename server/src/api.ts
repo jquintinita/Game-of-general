@@ -1,4 +1,4 @@
-import { Room as R, type ApiRequest, type ApiResponse, type Player } from '@gog/shared';
+import { Room as R, cleanMap, type ApiRequest, type ApiResponse, type MapId, type Player } from '@gog/shared';
 import type { Store } from './store.ts';
 
 /** Rooms expire two hours after their last change. */
@@ -43,9 +43,9 @@ export class GameApi {
   private async dispatch(req: ApiRequest): Promise<ApiResponse> {
     switch (req.action) {
       case 'createRoom':
-        return this.create(req.name, false);
+        return this.create(req.name, false, req.map);
       case 'quickMatch':
-        return this.quickMatch(req.name);
+        return this.quickMatch(req.name, req.map);
       case 'joinRoom':
         return this.join(req.code, req.name);
       case 'poll':
@@ -67,7 +67,7 @@ export class GameApi {
     }
   }
 
-  private async create(name: string, isPublic: boolean): Promise<ApiResponse> {
+  private async create(name: string, isPublic: boolean, map?: MapId): Promise<ApiResponse> {
     const now = this.now();
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = R.newCode();
@@ -75,7 +75,7 @@ export class GameApi {
       if (!(await this.store.setNX(lockKey(roomKey(code)), '1', 2000))) continue;
       const [existing] = await this.store.mget([roomKey(code)]);
       if (existing) continue;
-      const room = R.newRoom(code, isPublic);
+      const room = R.newRoom(code, isPublic, cleanMap(map));
       const seat = R.join(room, name, now)!;
       await this.save(room);
       await this.markSeen(code, seat.player, now);
@@ -102,7 +102,7 @@ export class GameApi {
   }
 
   /** Pairs with the waiting quick-match room if its host is still online; otherwise becomes the waiting room. */
-  private async quickMatch(name: string): Promise<ApiResponse> {
+  private async quickMatch(name: string, map?: MapId): Promise<ApiResponse> {
     return this.withLock(QUEUE_KEY, async () => {
       const [waitingCode] = await this.store.mget([QUEUE_KEY]);
       if (waitingCode) {
@@ -114,7 +114,7 @@ export class GameApi {
           return this.join(waitingCode, name);
         }
       }
-      const res = await this.create(name, true);
+      const res = await this.create(name, true, map);
       if (res.ok && res.session) await this.store.set(QUEUE_KEY, res.session.code, 120);
       return res;
     });
@@ -222,7 +222,7 @@ function parseRequest(input: unknown): ApiRequest {
   switch (b.action) {
     case 'createRoom':
     case 'quickMatch':
-      return { action: b.action, name: str('name') };
+      return { action: b.action, name: str('name'), map: cleanMap(b.map) };
     case 'joinRoom':
       return { action: 'joinRoom', code, name: str('name') };
     case 'poll':

@@ -66,17 +66,21 @@ function Sky({ top, horizon, bottom }: { top: string; horizon: string; bottom: s
 }
 
 /** Warm key light with soft shadows, cool rim, hemisphere fill. Intensities follow the mood. */
-function Lights({ sun, daylight }: { sun: string; daylight: boolean }) {
+function Lights({ sun, daylight, fill = 1, skyLight }: { sun: string; daylight: boolean; fill?: number; skyLight?: string }) {
   const key = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
   useFrame((_, dt) => {
     anim.light += (anim.mood - anim.light) * Math.min(1, dt * 2);
     if (key.current) key.current.intensity = 2.4 * anim.light;
-    if (hemi.current) hemi.current.intensity = (daylight ? 1.05 : 0.75) * anim.light;
+    if (hemi.current) hemi.current.intensity = (daylight ? 1.05 * fill : 0.75) * anim.light;
   });
   return (
     <>
-      <hemisphereLight ref={hemi} args={[daylight ? '#e4f2ff' : '#d6dcff', daylight ? '#5a5a3a' : '#4a3826', 0.75]} />
+      <hemisphereLight
+        ref={hemi}
+        args={[skyLight ?? (daylight ? '#e4f2ff' : '#d6dcff'), daylight ? '#5a5a3a' : '#4a3826', 0.75]}
+        key={skyLight ?? (daylight ? 'day' : 'night')}
+      />
       <ambientLight intensity={0.12} />
       <directionalLight
         ref={key}
@@ -205,7 +209,10 @@ function Shaker({ children }: { children: ReactNode }) {
 
 /** Landmark scenery loader. The landmark is modelled at +Z, so it is turned to sit on the far side. */
 function useThemeScenery(): LoadedTheme | null {
-  const theme = useViewMode((s) => s.theme);
+  // In a game: the room's map. In the lobby: the map you have picked, as a preview.
+  const picked = useViewMode((s) => s.theme);
+  const roomMap = useGame((s) => s.view?.map ?? null);
+  const theme = roomMap ?? picked;
   const [loaded, setLoaded] = useState<{ id: ThemeId; theme: LoadedTheme } | null>(null);
   useEffect(() => {
     if (theme === 'classic') return;
@@ -241,7 +248,7 @@ function World() {
       <color attach="background" args={[fog]} key={`bg${fog}`} />
       <fog attach="fog" args={look ? [fog, 34, 140] : [FOG, 24, 60]} key={`fog${fog}`} />
       <Sky top={look?.sky ?? SKY_TOP} horizon={look?.fog ?? SKY_HORIZON} bottom={fog} />
-      <Lights sun={look?.sun ?? '#ffd9a8'} daylight={!!look} />
+      <Lights sun={look?.sun ?? '#ffd9a8'} daylight={!!look} fill={look?.fill} skyLight={look?.skyLight} />
       {!LOW_QUALITY && (
         // Procedural studio reflections; Lightformers render locally, nothing is fetched.
         <Environment resolution={64} frames={1} environmentIntensity={0.35}>
@@ -251,9 +258,16 @@ function World() {
         </Environment>
       )}
       <CameraRig side={side} themed={!!look} />
-      {scenery && <primitive object={scenery.scene} rotation-y={side === 1 ? 0 : Math.PI} />}
+      {scenery && (
+        <primitive
+          object={scenery.scene}
+          rotation-y={side === 1 ? 0 : Math.PI}
+          // A board set into the floor needs the scenery's ground level with the squares.
+          position-y={look?.board ? -(look.ground ?? -0.3) - 0.008 : 0}
+        />
+      )}
       <Shaker>
-        <Board themed={!!look?.hideTable} />
+        <Board themed={!!look?.hideTable} inlaid={look?.board ?? null} />
         <Pieces />
         <Particles celebrate={won} />
       </Shaker>
