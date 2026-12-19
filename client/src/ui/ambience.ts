@@ -5,8 +5,8 @@
  * (browser autoplay rules), crossfades when the map changes, follows the mute button, and has
  * its own volume, kept in localStorage. A missing file simply means silence.
  *
- * On top of it plays the battle music (client/public/audio/music.mp3, an original drum loop
- * from assets/audio/gen_music.py) with its own volume.
+ * On top of it plays the battle music (client/public/audio/music.mp3, see assets/audio/CREDITS.md)
+ * with its own volume.
  */
 import { useSyncExternalStore } from 'react';
 import { isMuted, subscribeMuted } from './sound.ts';
