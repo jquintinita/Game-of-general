@@ -4,29 +4,37 @@
  * Plays through WebAudio (iOS ignores <audio>.volume), starts on the first tap or key press
  * (browser autoplay rules), crossfades when the map changes, follows the mute button, and has
  * its own volume, kept in localStorage. A missing file simply means silence.
+ *
+ * On top of it plays the battle music (client/public/audio/music.mp3, an original drum loop
+ * from assets/audio/gen_music.py) with its own volume.
  */
 import { useSyncExternalStore } from 'react';
 import { isMuted, subscribeMuted } from './sound.ts';
 
 const VOLUME_KEY = 'gog-ambience-volume';
+const MUSIC_KEY = 'gog-music-volume';
 const FADE = 1.6;
 
 let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
+let musicOut: GainNode | null = null;
+let musicStarted = false;
 let unlocked = false;
 let wanted: { id: string; level: number } | null = null;
 let current: { id: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
 const buffers = new Map<string, Promise<AudioBuffer | null>>();
 const listeners = new Set<() => void>();
 
-let volume = (() => {
+function stored(key: string, fallback: number): number {
   try {
-    const v = Number(localStorage.getItem(VOLUME_KEY));
-    return localStorage.getItem(VOLUME_KEY) !== null && v >= 0 && v <= 1 ? v : 0.7;
+    const v = Number(localStorage.getItem(key));
+    return localStorage.getItem(key) !== null && v >= 0 && v <= 1 ? v : fallback;
   } catch {
-    return 0.7;
+    return fallback;
   }
-})();
+}
+let volume = stored(VOLUME_KEY, 0.7);
+let musicVolume = stored(MUSIC_KEY, 0.45);
 
 function context(): AudioContext | null {
   if (ctx) return ctx;
@@ -37,10 +45,30 @@ function context(): AudioContext | null {
   out = ctx.createGain();
   out.gain.value = masterLevel();
   out.connect(ctx.destination);
+  musicOut = ctx.createGain();
+  musicOut.gain.value = musicLevel();
+  musicOut.connect(ctx.destination);
   return ctx;
 }
 
 const masterLevel = () => (isMuted() ? 0 : volume);
+const musicLevel = () => (isMuted() ? 0 : musicVolume * 0.6);
+
+/** The battle music loop, started once on the first tap and kept running (volume 0 = silent). */
+async function startMusic() {
+  if (musicStarted || !ctx || !musicOut) return;
+  musicStarted = true;
+  const buffer = await load('music');
+  if (!buffer) return;
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  src.loop = true;
+  const fade = ctx.createGain();
+  fade.gain.value = 0;
+  fade.gain.linearRampToValueAtTime(1, ctx.currentTime + 3);
+  src.connect(fade).connect(musicOut);
+  src.start();
+}
 
 function load(id: string): Promise<AudioBuffer | null> {
   let p = buffers.get(id);
@@ -102,6 +130,7 @@ function unlock() {
   window.removeEventListener('pointerdown', unlock, true);
   window.removeEventListener('keydown', unlock, true);
   void sync();
+  void startMusic();
 }
 
 if (typeof window !== 'undefined') {
@@ -112,6 +141,7 @@ if (typeof window !== 'undefined') {
 
 function applyMaster() {
   if (out && ctx) out.gain.setTargetAtTime(masterLevel(), ctx.currentTime, 0.15);
+  if (musicOut && ctx) musicOut.gain.setTargetAtTime(musicLevel(), ctx.currentTime, 0.15);
   listeners.forEach((l) => l());
 }
 
@@ -135,4 +165,26 @@ export function useAmbienceVolume(): [number, (v: number) => void] {
     return () => listeners.delete(l);
   }, getAmbienceVolume);
   return [v, setAmbienceVolume];
+}
+
+export function getMusicVolume(): number {
+  return musicVolume;
+}
+
+export function setMusicVolume(v: number): void {
+  musicVolume = Math.max(0, Math.min(1, v));
+  try {
+    localStorage.setItem(MUSIC_KEY, String(musicVolume));
+  } catch {
+    /* private mode: keep it for this visit only */
+  }
+  applyMaster();
+}
+
+export function useMusicVolume(): [number, (v: number) => void] {
+  const v = useSyncExternalStore((l) => {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  }, getMusicVolume);
+  return [v, setMusicVolume];
 }

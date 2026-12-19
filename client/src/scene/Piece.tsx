@@ -111,6 +111,9 @@ function fightClip(style: Melee, rank: Rank | null): ClipName {
   return style === 'box' ? 'Punch' : style === 'kick' ? 'Kick' : 'Brawl';
 }
 
+/** The model a hidden opponent piece wears: a Private has no rank marks. */
+const HIDDEN_RANK = Rank.Private;
+
 /** Small things idle soldiers do now and then, so the armies feel alive. */
 type Fidget = 'look' | 'salute' | 'hop' | 'march';
 const FIDGETS: [Fidget, number, number][] = [
@@ -154,6 +157,14 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
   const glb = useGlbPiece(rank, uniform);
   const glbRef = useRef(glb);
   glbRef.current = glb;
+  // Opponent pieces whose rank is hidden show as a plain soldier (no rank marks) in their uniform;
+  // kept through the game-over flip so the reveal turns it into the real piece.
+  const hiddenGlb = useGlbPiece(
+    rank === null || (viewer !== undefined && owner !== viewer) ? HIDDEN_RANK : null,
+    uniform,
+  );
+  const hiddenGlbRef = useRef(hiddenGlb);
+  hiddenGlbRef.current = hiddenGlb;
   const teamRingRef = useRef<THREE.Mesh>(null);
   // Floating rank label: only for pieces whose rank this player can see (never hidden enemies).
   const labelsOn = useViewMode((s) => s.labels);
@@ -455,19 +466,21 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     const body = bodyRef.current!;
     const want = showHidden ? hg : rg!;
     if (body.geometry !== want) body.geometry = want;
-    const g = glbRef.current;
-    const useGlb = !!g && !showHidden;
-    body.visible = !useGlb;
+    const g0 = glbRef.current;
+    const hg0 = hiddenGlbRef.current;
+    const useGlb = !!g0 && !showHidden;
+    const useHiddenGlb = !!hg0 && showHidden;
+    body.visible = !useGlb && !useHiddenGlb;
+    if (g0) g0.root.visible = useGlb;
+    if (hg0) hg0.root.visible = useHiddenGlb;
+    const g = useGlb ? g0 : useHiddenGlb ? hg0 : null;
     if (g) {
-      g.root.visible = useGlb;
-      if (useGlb) {
-        if (clip === 'Idle' && sel && !ev) clip = 'Salute';
-        g.play(clip, { once: clip === 'Attack' || clip === 'Salute' });
-        g.mixer.update(dt);
-        g.tick(t, variant.phase);
-      }
+      if (clip === 'Idle' && sel && !ev) clip = 'Salute';
+      g.play(clip, { once: clip === 'Attack' || clip === 'Salute' });
+      g.mixer.update(dt);
+      g.tick(t, variant.phase);
     }
-    if (teamRingRef.current) teamRingRef.current.visible = useGlb;
+    if (teamRingRef.current) teamRingRef.current.visible = !!g;
     const lab = labelRef.current;
     if (lab) {
       lab.visible = !showHidden && fade > 0.01;
@@ -577,6 +590,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
                 raycast={noRay}
               />
               {glb && <primitive object={glb.root} />}
+              {hiddenGlb && <primitive object={hiddenGlb.root} />}
               {glb && (
                 <mesh
                   ref={teamRingRef}

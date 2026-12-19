@@ -12,3 +12,4 @@ that are made by us or released under CC0.
 | banaue.mp3 | Synthesised by `assets/audio/gen_banaue.py` (made by us: waterfall, stream, wind, crickets, birds, frogs, distant gangsa gongs) |
 | mayon.mp3 | Synthesised by `assets/audio/make_mayon_ambience.py` (made by us): breeze, stream, cicadas, birdsong, carabao bell and an original plucked pentatonic melody |
 | rizal_park.mp3 | Synthesised by `assets/audio/gen_rizal_park.py` (made by us): fountain, sparrows, bulbul and doves, breeze, strollers, distant traffic and jeepney horns |
+| music.mp3 | Synthesised by `assets/audio/gen_music.py` (made by us): original tribal drum groove (war drums, hand toms, frame drum, bamboo sticks, shakers, agung gongs, low drone), 110 BPM, 70 s seamless loop |
