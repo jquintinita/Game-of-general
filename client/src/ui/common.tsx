@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useAmbienceVolume, useMusicVolume } from './ambience.ts';
 import { useGame } from '../store.ts';
 import { useMuted } from './hooks.ts';
-import { useViewMode } from '../scene/viewMode.ts';
+import { LABEL_SIZE_MAX, LABEL_SIZE_MIN, useViewMode } from '../scene/viewMode.ts';
 import { THEMES } from '../scene/themes.ts';
 
 export const TEAM = ['gold', 'crimson'] as const;
@@ -77,7 +77,8 @@ export function ConfirmDialog({
 export function UtilityButtons({ onRules }: { onRules: () => void }) {
   const [muted, setMuted] = useMuted();
   const inGame = useGame((s) => !!s.view && s.view.phase !== 'waiting');
-  const { freeCam, labels, moves, toggleFreeCam, toggleLabels, toggleMoves } = useViewMode();
+  const { freeCam, labels, moves, labelSize, toggleFreeCam, toggleLabels, toggleMoves, setLabelSize } = useViewMode();
+  const [labelPanel, setLabelPanel] = useState(false);
   const hasMoves = useGame((s) => s.view?.phase === 'playing' || s.view?.phase === 'finished');
   const [mixer, setMixer] = useState(false);
   // Camera button at the bottom centre once the battle starts: a labelled pill so players notice it.
@@ -180,15 +181,40 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
                 <ListIcon />
               </button>
             )}
-            <button
-              className={`icon-btn panel-btn ${labels ? 'is-on' : ''}`}
-              onClick={toggleLabels}
-              aria-pressed={labels}
-              aria-label={labels ? 'Hide rank labels' : 'Show rank labels'}
-              title={labels ? 'Hide rank labels' : 'Show rank labels'}
-            >
-              <TagIcon />
-            </button>
+            <div className="mixer-wrap">
+              <button
+                className={`icon-btn panel-btn ${labels ? 'is-on' : ''}`}
+                onClick={() => setLabelPanel(!labelPanel)}
+                aria-expanded={labelPanel}
+                aria-label="Rank labels: show or hide, and size"
+                title="Rank labels: show or hide, and size"
+              >
+                <TagIcon />
+              </button>
+              {labelPanel && (
+                <div className="panel mixer">
+                  <label className="mixer-check">
+                    <input type="checkbox" checked={labels} onChange={toggleLabels} />
+                    <span className="field-label">Show rank labels</span>
+                  </label>
+                  <label className="mixer-row">
+                    <span className="field-label">
+                      Label size <span className="mixer-value">{Math.round(labelSize * 100)}%</span>
+                    </span>
+                    <input
+                      type="range"
+                      min={LABEL_SIZE_MIN}
+                      max={LABEL_SIZE_MAX}
+                      step={0.1}
+                      value={labelSize}
+                      disabled={!labels}
+                      onChange={(e) => setLabelSize(Number(e.target.value))}
+                      aria-label="Rank label size"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
           </>
         )}
       </div>

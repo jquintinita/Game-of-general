@@ -41,7 +41,7 @@ import {
   variantCount,
   waveCloth,
 } from './models.ts';
-import { makeLabelSprite } from './labels.ts';
+import { makeLabelSprite, sizeLabelSprite } from './labels.ts';
 import { useViewMode } from './viewMode.ts';
 import { preloadGlbPieces, useGlbPiece, type ClipName } from './glbPieces.ts';
 
@@ -173,6 +173,10 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     [rank, owner, labelsOn],
   );
   useEffect(() => () => label?.material.dispose(), [label]);
+  const labelSize = useViewMode((s) => s.labelSize);
+  useEffect(() => {
+    if (label) sizeLabelSprite(label, labelSize);
+  }, [label, labelSize]);
   const labelRef = useRef(label);
   labelRef.current = label;
 

@@ -60,9 +60,16 @@ export function makeLabelSprite(rank: Rank, owner: Player): THREE.Sprite {
     fog: false,
   });
   const s = new THREE.Sprite(mat);
-  s.scale.set(LABEL_H * aspect, LABEL_H, 1);
+  s.userData.aspect = aspect;
+  sizeLabelSprite(s, 1);
   s.center.set(0.5, 0);
   s.renderOrder = 10;
   s.raycast = () => {};
   return s;
+}
+
+/** Scale a label sprite to the player's chosen label size (1 = default). */
+export function sizeLabelSprite(s: THREE.Sprite, size: number): void {
+  const aspect = (s.userData.aspect as number) ?? 1;
+  s.scale.set(LABEL_H * aspect * size, LABEL_H * size, 1);
 }
