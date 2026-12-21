@@ -93,6 +93,18 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
       <span className="cam-short">{freeCam ? 'Reset' : 'View'}</span>
     </button>
   );
+  // During setup the camera control sits in the round icon column on the right, so it is round too.
+  const cameraRound = (
+    <button
+      className={`icon-btn panel-btn ${freeCam ? 'is-on' : ''}`}
+      onClick={toggleFreeCam}
+      aria-pressed={freeCam}
+      aria-label={freeCam ? 'Reset view' : 'Look around'}
+      title={freeCam ? 'Go back to the normal view' : 'Move the camera: drag to turn, pinch or scroll to zoom'}
+    >
+      {freeCam ? <LockIcon /> : <CameraIcon />}
+    </button>
+  );
   const [ambience, setAmbienceVolume] = useAmbienceVolume();
   const [music, setMusicVolume] = useMusicVolume();
   return (
@@ -156,7 +168,7 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
         </button>
         {inGame && (
           <>
-            {!hasMoves && camera}
+            {!hasMoves && cameraRound}
             {hasMoves && (
               <button
                 className={`icon-btn panel-btn ${moves ? 'is-on' : ''}`}
