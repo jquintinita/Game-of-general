@@ -956,6 +956,12 @@ body,
 .chip.right .chip-name {
   flex-direction: row-reverse;
 }
+/* The name itself shrinks with an ellipsis at its end, on both sides of the bar. */
+.chip-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .chip.gold .chip-name {
   color: #f6dc95;
 }
@@ -1469,8 +1475,50 @@ body,
   }
 }
 
+/* Narrow phones: tighten the top score bar so both names and counts stay readable. */
+@media (max-width: 480px) {
+  .topbar {
+    gap: 4px;
+    padding: 6px;
+  }
+  .chip {
+    gap: 5px;
+    padding: 4px 5px;
+  }
+  .chip .team-dot,
+  .you-tag {
+    display: none;
+  }
+  .chip-avatar {
+    width: 26px;
+    height: 28px;
+    border-radius: 6px;
+  }
+  .chip-name {
+    font-size: 0.8rem;
+  }
+  .chip-stats {
+    font-size: 0.7rem;
+  }
+  .chip-lost {
+    display: none;
+  }
+  .ring {
+    width: 40px;
+    height: 40px;
+  }
+  .ring svg {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 @media (max-width: 360px) {
   .you-tag {
+    display: none;
+  }
+  /* Smallest phones: names matter more than the commander pictures. */
+  .chip-avatar {
     display: none;
   }
   .setup-bottom .btn-ghost {
