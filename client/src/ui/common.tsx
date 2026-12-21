@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useAmbienceVolume } from './ambience.ts';
+import { useAmbienceVolume, useMusicVolume } from './ambience.ts';
 import { useGame } from '../store.ts';
 import { useMuted } from './hooks.ts';
 import { useViewMode } from '../scene/viewMode.ts';
@@ -93,6 +93,7 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
     </button>
   );
   const [ambience, setAmbienceVolume] = useAmbienceVolume();
+  const [music, setMusicVolume] = useMusicVolume();
   return (
     <>
       <div className="utility">
@@ -109,27 +110,44 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
             className={`icon-btn panel-btn ${mixer ? 'is-on' : ''}`}
             onClick={() => setMixer(!mixer)}
             aria-expanded={mixer}
-            aria-label="Background sound volume"
-            title="Background sound volume"
+            aria-label="Music and map sound volume"
+            title="Music and map sound volume"
           >
             <NoteIcon />
           </button>
           {mixer && (
-            <label className="panel mixer">
-              <span className="field-label">Map sound</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={ambience}
-                onChange={(e) => {
-                  setAmbienceVolume(Number(e.target.value));
-                  if (muted && Number(e.target.value) > 0) setMuted(false);
-                }}
-                aria-label="Map sound volume"
-              />
-            </label>
+            <div className="panel mixer">
+              <label className="mixer-row">
+                <span className="field-label">Music</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={music}
+                  onChange={(e) => {
+                    setMusicVolume(Number(e.target.value));
+                    if (muted && Number(e.target.value) > 0) setMuted(false);
+                  }}
+                  aria-label="Music volume"
+                />
+              </label>
+              <label className="mixer-row">
+                <span className="field-label">Map sound</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={ambience}
+                  onChange={(e) => {
+                    setAmbienceVolume(Number(e.target.value));
+                    if (muted && Number(e.target.value) > 0) setMuted(false);
+                  }}
+                  aria-label="Map sound volume"
+                />
+              </label>
+            </div>
           )}
         </div>
         <button className="icon-btn panel-btn" onClick={onRules} aria-label="How to play" title="How to play">
