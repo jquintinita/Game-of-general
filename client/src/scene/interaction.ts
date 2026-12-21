@@ -1,4 +1,5 @@
 import { COLS, ROWS, homeRows, neighbors, type RoomView, type Square } from '@gog/shared';
+import * as THREE from 'three';
 import { useGame } from '../store.ts';
 
 /** Orthogonal neighbours of the selected piece that are not occupied by your own pieces. */
@@ -36,4 +37,29 @@ export function clickSquare(x: number, y: number): void {
   const own = view.pieces.find((p) => p.owner === view.you && p.x === x && p.y === y);
   if (own && view.turn === view.you) s.selectPiece(own.id === s.selectedId ? null : own.id);
   else if (s.selectedId) s.selectPiece(null);
+}
+
+const GROUND = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const hit = new THREE.Vector3();
+
+/**
+ * The legal move target on the board straight under the pointer, if any. Standing pieces (and
+ * their pick cylinders) cover the squares behind them on screen, so a click that lands on a piece
+ * but points at a highlighted square on the floor still moves there.
+ */
+export function targetUnderRay(ray: THREE.Ray): Square | null {
+  const { view, selectedId } = useGame.getState();
+  const targets = legalTargets(view, selectedId);
+  if (!targets.length || !ray.intersectPlane(GROUND, hit)) return null;
+  const x = Math.round(hit.x + 4);
+  const y = Math.round(3.5 - hit.z);
+  return targets.find((s) => s.x === x && s.y === y) ?? null;
+}
+
+/** Where a click on the piece at (x, y) goes: its own square if that is a move target, else a
+ * move target on the floor under the pointer, else the piece itself (select or deselect). */
+export function pieceClickTarget(x: number, y: number, ray: THREE.Ray): Square {
+  const { view, selectedId } = useGame.getState();
+  if (legalTargets(view, selectedId).some((s) => s.x === x && s.y === y)) return { x, y };
+  return targetUnderRay(ray) ?? { x, y };
 }

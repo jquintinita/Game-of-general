@@ -504,9 +504,45 @@ body,
   transform: translateX(-50%);
   z-index: 5;
 }
-.cam-dock .icon-btn {
-  width: 46px;
-  height: 46px;
+.cam-dock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+/* Labelled camera pill: brass edge and a soft glow so it reads as a control, not decoration. */
+.cam-btn {
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 999px;
+  color: var(--brass-hi);
+  border-color: var(--brass);
+  background: var(--glass);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.25),
+    0 0 14px rgba(214, 178, 94, 0.35),
+    0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.cam-btn:hover:not(:disabled) {
+  background: rgba(214, 178, 94, 0.18);
+}
+.cam-btn.is-on,
+.cam-btn.is-on:hover:not(:disabled) {
+  color: #241a06;
+  background: linear-gradient(180deg, var(--brass-hi), var(--brass) 55%, var(--brass-lo));
+}
+.cam-btn .cam-short {
+  display: none;
+}
+.cam-hint {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--glass);
+  border: 1px solid var(--glass-edge);
+  color: var(--ink);
+  font: 600 0.78rem/1.2 var(--font-ui);
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .utility {
@@ -1744,9 +1780,19 @@ body,
   .cam-dock {
     left: 10px;
     transform: none;
+    align-items: flex-start;
+  }
+  .cam-btn {
+    padding: 0 12px;
+  }
+  .cam-btn .cam-long {
+    display: none;
+  }
+  .cam-btn .cam-short {
+    display: inline;
   }
   .actions {
-    left: 66px;
+    left: 96px;
     justify-content: flex-end;
   }
 }

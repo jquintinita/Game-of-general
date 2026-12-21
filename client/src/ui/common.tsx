@@ -80,16 +80,17 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
   const { freeCam, labels, moves, toggleFreeCam, toggleLabels, toggleMoves } = useViewMode();
   const hasMoves = useGame((s) => s.view?.phase === 'playing' || s.view?.phase === 'finished');
   const [mixer, setMixer] = useState(false);
-  // Camera button: in the right column during setup, at the bottom centre once the battle starts.
+  // Camera button at the bottom centre once the battle starts: a labelled pill so players notice it.
   const camera = (
     <button
-      className={`icon-btn panel-btn ${freeCam ? 'is-on' : ''}`}
+      className={`btn cam-btn ${freeCam ? 'is-on' : ''}`}
       onClick={toggleFreeCam}
       aria-pressed={freeCam}
-      aria-label={freeCam ? 'Back to fixed view' : 'Move the camera'}
-      title={freeCam ? 'Back to fixed view' : 'Move the camera (drag to turn, pinch or scroll to zoom)'}
+      title={freeCam ? 'Go back to the normal view' : 'Move the camera: drag to turn, pinch or scroll to zoom'}
     >
       {freeCam ? <LockIcon /> : <CameraIcon />}
+      <span className="cam-long">{freeCam ? 'Reset view' : 'Look around'}</span>
+      <span className="cam-short">{freeCam ? 'Reset' : 'View'}</span>
     </button>
   );
   const [ambience, setAmbienceVolume] = useAmbienceVolume();
@@ -179,7 +180,12 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
           </>
         )}
       </div>
-      {inGame && hasMoves && <div className="cam-dock">{camera}</div>}
+      {inGame && hasMoves && (
+        <div className="cam-dock">
+          {freeCam && <div className="cam-hint">Drag to turn · Scroll or pinch to zoom</div>}
+          {camera}
+        </div>
+      )}
     </>
   );
 }
@@ -226,10 +232,13 @@ function NoteIcon() {
 }
 
 function CameraIcon() {
-  // Four-way arrows: drag to look around.
+  // A movie camera: "look around the battlefield".
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-      <path d="M12 2l3 3h-2v5h5V8l3 3-3 3v-2h-5v5h2l-3 3-3-3h2v-5H6v2l-3-3 3-3v2h5V5H9z" fill="currentColor" />
+      <rect x="2.5" y="7" width="13" height="10" rx="2" fill="currentColor" />
+      <path d="M16.5 10.5 21.5 7.5v9l-5-3z" fill="currentColor" />
+      <circle cx="6.5" cy="5" r="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+      <circle cx="11.5" cy="5" r="2" fill="none" stroke="currentColor" strokeWidth="1.6" />
     </svg>
   );
 }
