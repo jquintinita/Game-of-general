@@ -18,7 +18,8 @@ import { setAmbience } from '../ui/ambience.ts';
 
 const SKY_TOP = '#141a26';
 const SKY_HORIZON = '#7a5a3e';
-const FOG = '#2a2522';
+// Dusty battlefield haze around the War Room camp.
+const FOG = '#5a5142';
 
 /** Procedural gradient dome (no network assets). */
 function Sky({ top, horizon, bottom }: { top: string; horizon: string; bottom: string }) {
@@ -281,7 +282,7 @@ function World() {
   return (
     <>
       <color attach="background" args={[fog]} key={`bg${fog}`} />
-      <fog attach="fog" args={look ? [fog, 34, 140] : [FOG, 24, 60]} key={`fog${fog}`} />
+      <fog attach="fog" args={look ? [fog, 34, 140] : [FOG, 34, 120]} key={`fog${fog}`} />
       <Sky top={look?.sky ?? SKY_TOP} horizon={look?.fog ?? SKY_HORIZON} bottom={fog} />
       <Lights sun={look?.sun ?? '#ffd9a8'} daylight={!!look} fill={look?.fill} skyLight={look?.skyLight} />
       {!LOW_QUALITY && (

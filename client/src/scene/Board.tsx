@@ -6,6 +6,7 @@ import { squareToWorld, useGame } from '../store.ts';
 import { geo, squareTexture, TEAM_COLOR, woodTexture } from './assets.ts';
 import { clickSquare, isClickable, legalTargets } from './interaction.ts';
 import { setHover } from './anim.ts';
+import { WarRoomTerrain } from './WarRoomTerrain.tsx';
 
 const OLIVE = new THREE.Color('#6d7b3a');
 const KHAKI = new THREE.Color('#b8aa6a');
@@ -312,11 +313,8 @@ function Diorama({ themed }: { themed: boolean }) {
       {/* Tabletop and props: only on the classic table; landmark themes bring their own ground. */}
       {!themed && (
         <>
-          <mesh rotation-x={-Math.PI / 2} position={[0, -FRAME_H + 0.06, 0]} receiveShadow raycast={() => null}>
-            <circleGeometry args={[40, 48]} />
-            {/* Trampled camp dirt: the War Room table stands in a field camp. */}
-            <meshStandardMaterial color="#4a3b27" roughness={0.97} />
-          </mesh>
+          {/* Ground, hills and trees around the War Room table. */}
+          <WarRoomTerrain y={-FRAME_H + 0.06} />
           <Pennant position={[-halfW - FRAME_W - 0.5, -FRAME_H + 0.06, halfD - 0.2]} color={TEAM_COLOR[0]} />
           <Pennant position={[halfW + FRAME_W + 0.5, -FRAME_H + 0.06, -halfD + 0.2]} color={TEAM_COLOR[1]} />
         </>
