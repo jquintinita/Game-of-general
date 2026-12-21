@@ -75,6 +75,26 @@ class Builder:
                                   radius1=r1, radius2=r2, depth=h, matrix=M)
         self._paint(self._faces(r["verts"]), color, kind, jitter)
 
+    def blob(self, radius, loc, color, scale=(1, 1, 1), subdiv=2, kind="matte", seed=0, rough=0.16,
+             under=None, flat=0.4, rot_z=0.0, jitter=0.03):
+        """Faceted low-poly lump (an icosphere with nudged vertices and a flattened bottom), shaded
+        from `under` (faces pointing down) to `color` (faces pointing up), like hand-made low-poly art."""
+        rr = random.Random(seed)
+        r = bmesh.ops.create_icosphere(self.bm, subdivisions=subdiv, radius=radius, matrix=Matrix.Identity(4))
+        verts = r["verts"]
+        floor = -flat * radius
+        for v in verts:
+            v.co *= 1 + rr.uniform(-rough, rough)
+            if v.co.z < floor:
+                v.co.z = floor + (v.co.z - floor) * 0.25
+        M = Matrix.Translation(self._stagger(loc)) @ Euler((0, 0, rot_z)).to_matrix().to_4x4() @ Matrix.Diagonal((*scale, 1))
+        bmesh.ops.transform(self.bm, matrix=M, verts=verts)
+        faces = self._faces(verts)
+        for f in faces:
+            f.normal_update()
+        under = under or tuple(c * 0.62 for c in color)
+        self._paint(faces, lambda f: mix(under, color, 0.5 + 0.5 * f.normal.z), kind, jitter)
+
     def prism(self, pts, z0, z1, side, top, kind_top="matte", jitter=0.04, kind_side="matte"):
         """Vertical prism from a 2D outline (counter-clockwise)."""
         bm = self.bm
@@ -245,7 +265,7 @@ def palm(x, y, h=None, lean=None, ang=None, s=1.0, r=None):
         B.box((0.16 * s, 0.16 * s, 0.18 * s), top + V((math.cos(a) * 0.17 * s, math.sin(a) * 0.17 * s, -0.12 * s)),
               (0.3, 0.32, 0.1) if k % 2 else (0.34, 0.24, 0.1))
 
-def tree(x, y, s=1.0, palette=((0.13, 0.36, 0.11), (0.18, 0.43, 0.13), (0.1, 0.3, 0.09)), r=None, trunk_h=1.0):
+def _old_tree(x, y, s=1.0, palette=((0.13, 0.36, 0.11), (0.18, 0.43, 0.13), (0.1, 0.3, 0.09)), r=None, trunk_h=1.0):
     r = r or rnd
     th = trunk_h * s
     B.box((0.26 * s, 0.26 * s, th * 1.3), (x, y, G + th * 0.65), (0.32, 0.22, 0.13))
@@ -256,7 +276,7 @@ def tree(x, y, s=1.0, palette=((0.13, 0.36, 0.11), (0.18, 0.43, 0.13), (0.1, 0.3
               (x + r.uniform(-0.55, 0.55) * s, y + r.uniform(-0.55, 0.55) * s, G + th + 0.45 * s + r.uniform(0, 0.75) * s),
               jit(r.choice(palette), 0.1, r), rot=(0, 0, r.uniform(0, 0.8)), jitter=0.06, kind="leaf")
 
-def bush(x, y, s=1.0, palette=((0.14, 0.38, 0.11), (0.19, 0.44, 0.13)), flowers=None, r=None):
+def _old_bush(x, y, s=1.0, palette=((0.14, 0.38, 0.11), (0.19, 0.44, 0.13)), flowers=None, r=None):
     r = r or rnd
     for k in range(r.randint(2, 4)):
         sz = r.uniform(0.35, 0.6) * s
@@ -386,7 +406,7 @@ def road(pts, w=2.6, color=(0.22, 0.22, 0.23), dash=(0.92, 0.88, 0.7)):
             t = (k + 0.5) / n
             B.box((0.7, 0.1, 0.02), (x0 + dx * t, y0 + dy * t, G + 0.05), dash, rot=(0, 0, a), jitter=0)
 
-def cloud(x, y, z, s=1.0, r=None, color=(0.97, 0.97, 0.99)):
+def _old_cloud(x, y, z, s=1.0, r=None, color=(0.97, 0.97, 0.99)):
     r = r or rnd
     for k in range(r.randint(5, 8)):
         w = r.uniform(1.2, 2.4) * s
@@ -1619,7 +1639,7 @@ def gas_lamp(x, y):
     B.box((0.32, 0.32, 0.45), (x, y, G + 2.95), (1.0, 0.86, 0.55), kind="glow")
     B.cone(0.3, 0.05, 0.25, (x, y, G + 3.3), (0.08, 0.08, 0.08), segs=4, rot=(0, 0, D(45)))
 
-def acacia(x, y, s=1.0, r=None):
+def _old_acacia(x, y, s=1.0, r=None):
     r = r or rnd
     B.box((0.32 * s, 0.32 * s, 2.2 * s), (x, y, G + 1.1 * s), (0.3, 0.22, 0.14))
     for k in range(3):
@@ -1803,7 +1823,7 @@ def fort_santiago_gate(cx, fy):
             B.box((0.9, 3.0, 0.7), (cx + side * (4.2 + k * 2.0), fy - 1.6, G + 4.55), st_dk)
         B.box((0.4, 0.1, 0.6), (cx + side * 6.4, fy - 0.08, G + 2.2), (0.07, 0.06, 0.05))
 
-def lowpoly_cloud(x, y, z, s, r):
+def _old_lowpoly_cloud(x, y, z, s, r):
     """Faceted cloud: a few overlapping low-segment lumps, warm-lit underside."""
     for k in range(r.randint(4, 6)):
         rr = r.uniform(1.4, 2.6) * s
@@ -2404,6 +2424,166 @@ def theme_boracay():
         lowpoly_cloud(x, y, z, s_, r)
     return dict(sky="#f39a78", fog="#ffcfa6", sun="#ffc284", fill=0.7, skyLight="#ffe3c6", hideTable=True,
                 board=dict(light="#f2e3c4", dark="#dcc69c", line="#fffaf0", corner="#f07a55"))
+
+# ------------------------------------------------------------------ low-poly trees and clouds
+# Faceted, hand-made low-poly look (Joseph's reference, 2026-12-21): lumpy canopies on a bent,
+# twisted trunk with roots, rocks at the foot, and clouds of piled-up faceted lumps.
+# Each map calls these with its own random generator. To keep every map's layout exactly as it
+# was, the old helper (kept as _old_<name>) is replayed against a builder that draws nothing, so
+# it uses up the same random numbers; the new shape then gets its own generator seeded by place.
+
+class _NoDraw:
+    def __getattr__(self, name):
+        return lambda *a, **k: None
+
+def _replay(fn, *a, **k):
+    global B
+    keep = B
+    B = _NoDraw()
+    try:
+        fn(*a, **k)
+    finally:
+        B = keep
+
+def _seeded(x, y, salt=0):
+    return random.Random(int(round(x * 97)) * 100003 + int(round(y * 89)) * 7919 + salt)
+
+BARK = (0.4, 0.17, 0.09)
+ROCK = (0.5, 0.41, 0.38)
+LEAF_TINT = (0.34, 0.5, 0.15)
+
+def _near(x, y):
+    return math.hypot(x, y) < 20
+
+def _lod(x, y):
+    d = math.hypot(x, y)
+    return 2 if d < 20 else 1 if d < 34 else 0
+
+def _green(c, rr):
+    return jit(mix(c, LEAF_TINT, 0.3), 0.08, rr)
+
+def _trunk(x, y, h, r0, r1, rr, lean=0.12):
+    """Bent, slightly twisted six-sided trunk with a flared foot. Returns the top point."""
+    a = rr.uniform(0, TAU)
+    twist = rr.uniform(-0.6, 0.6)
+    wob = rr.uniform(0, TAU)
+    rings, top = [], None
+    for i in range(6):
+        t = i / 5
+        cx = x + math.cos(a) * lean * h * t ** 1.5 + math.sin(t * 3.2 + wob) * 0.05 * h
+        cy = y + math.sin(a) * lean * h * t ** 1.5 + math.cos(t * 2.7 + wob) * 0.04 * h
+        z = G - 0.05 + h * t
+        rad = (r0 + (r1 - r0) * t) * (1.4 if i == 0 else 1.0)
+        rings.append([(cx + math.cos(k * TAU / 6 + twist * t) * rad, cy + math.sin(k * TAU / 6 + twist * t) * rad, z)
+                      for k in range(6)])
+        top = V((cx, cy, z))
+    B.loft(rings, jit(BARK, 0.06, rr), jitter=0.06)
+    return top
+
+def _limb(start, a, tilt, length, r0, rr):
+    """Tapered limb from `start` (thick end) toward angle `a`, `tilt` radians from straight up."""
+    d = V((math.sin(tilt) * math.cos(a), math.sin(tilt) * math.sin(a), math.cos(tilt)))
+    B.cone(r0, r0 * 0.3, length, start + d * (length / 2), jit(BARK, 0.06, rr), segs=5, rot=(0, tilt, a))
+    return start + d * length
+
+def _roots(x, y, s, rr, n=4):
+    for k in range(n):
+        a = k * TAU / n + rr.uniform(-0.4, 0.4)
+        _limb(V((x, y, G + 0.22 * s)), a, math.pi - 1.25, 0.75 * s, 0.1 * s, rr)
+
+def _foot(x, y, s, rr, palette):
+    """A rock or two and a clump of grass at the foot of the tree."""
+    if rr.random() < 0.6:
+        for k in range(rr.randint(1, 2)):
+            a = rr.uniform(0, TAU)
+            B.blob(rr.uniform(0.22, 0.35) * s, (x + math.cos(a) * 0.45 * s, y + math.sin(a) * 0.45 * s, G + 0.06 * s),
+                   jit(ROCK, 0.06, rr), scale=(1.2, 1.0, 0.8), subdiv=1, seed=rr.randint(0, 1 << 30))
+        a = rr.uniform(0, TAU)
+        B.blob(0.24 * s, (x + math.cos(a) * 0.5 * s, y + math.sin(a) * 0.5 * s, G + 0.05 * s), _green(palette[0], rr),
+               scale=(1.3, 1.1, 0.6), subdiv=1, kind="leaf", seed=rr.randint(0, 1 << 30))
+
+def tree(x, y, s=1.0, palette=((0.13, 0.36, 0.11), (0.18, 0.43, 0.13), (0.1, 0.3, 0.09)), r=None, trunk_h=1.0):
+    _replay(_old_tree, x, y, s, palette, r, trunk_h)
+    rr = _seeded(x, y, 1)
+    lod = _lod(x, y)  # 2 near the board, 1 middle distance, 0 far away
+    h = (1.25 + 0.45 * trunk_h) * s
+    top = _trunk(x, y, h, 0.2 * s, 0.12 * s, rr)
+    if lod == 2:
+        _roots(x, y, s, rr)
+    leaf = lambda: _green(rr.choice(palette), rr)
+    sd = lambda: rr.randint(0, 1 << 30)
+    B.blob(1.05 * s, top + V((0, 0, 0.45 * s)), leaf(), scale=(1.3, 1.2, 0.78), subdiv=2 if lod == 2 else 1, kind="leaf", seed=sd(),
+           rot_z=rr.uniform(0, TAU))
+    n = (2, 4, rr.randint(4, 6))[lod]
+    a0 = rr.uniform(0, TAU)
+    for k in range(n):
+        a = a0 + k * TAU / n + rr.uniform(-0.3, 0.3)
+        d = rr.uniform(0.75, 1.05) * s
+        B.blob(rr.uniform(0.55, 0.8) * s, top + V((math.cos(a) * d, math.sin(a) * d, rr.uniform(-0.15, 0.45) * s)), leaf(),
+               scale=(1.15, 1.1, 0.85), subdiv=2 if lod == 2 and k % 2 == 0 else 1, kind="leaf", seed=sd(), rot_z=rr.uniform(0, TAU))
+    # limbs reaching out of the crown, each with its own small tuft
+    for k in range((0, 1, rr.randint(1, 2))[lod]):
+        a = rr.uniform(0, TAU)
+        end = _limb(V((x, y, G)) + (top - V((x, y, G))) * 0.62, a, rr.uniform(0.9, 1.15), 0.95 * s, 0.07 * s, rr)
+        B.blob(0.42 * s, end + V((0, 0, 0.12 * s)), leaf(), scale=(1.25, 1.15, 0.7), subdiv=1, kind="leaf", seed=sd())
+    if lod == 2:
+        _foot(x, y, s, rr, palette)
+
+def acacia(x, y, s=1.0, r=None):
+    _replay(_old_acacia, x, y, s, r)
+    rr = _seeded(x, y, 2)
+    near = _near(x, y)
+    palette = [(0.16, 0.38, 0.12), (0.21, 0.45, 0.14), (0.13, 0.32, 0.1)]
+    leaf = lambda: _green(rr.choice(palette), rr)
+    sd = lambda: rr.randint(0, 1 << 30)
+    top = _trunk(x, y, 2.2 * s, 0.24 * s, 0.15 * s, rr, lean=0.08)
+    if near:
+        _roots(x, y, s * 1.1, rr)
+    B.blob(1.45 * s, top + V((0, 0, 0.75 * s)), leaf(), scale=(1.45, 1.4, 0.5), subdiv=2 if near else 1, kind="leaf", seed=sd(),
+           rot_z=rr.uniform(0, TAU))
+    a0 = rr.uniform(0, TAU)
+    for k in range(5):
+        a = a0 + k * TAU / 5 + rr.uniform(-0.25, 0.25)
+        end = _limb(top - V((0, 0, 0.35 * s)), a, rr.uniform(0.85, 1.1), 1.35 * s, 0.09 * s, rr) if k < 3 else \
+            top + V((math.cos(a) * 1.2 * s, math.sin(a) * 1.2 * s, 0.2 * s))
+        B.blob(rr.uniform(0.7, 0.95) * s, end + V((0, 0, 0.35 * s)), leaf(), scale=(1.35, 1.3, 0.55),
+               subdiv=2 if near and k < 3 else 1, kind="leaf", seed=sd(), rot_z=rr.uniform(0, TAU))
+    if near:
+        _foot(x, y, s, rr, palette)
+
+def bush(x, y, s=1.0, palette=((0.14, 0.38, 0.11), (0.19, 0.44, 0.13)), flowers=None, r=None):
+    _replay(_old_bush, x, y, s, palette, flowers, r)
+    rr = _seeded(x, y, 3)
+    for k in range(rr.randint(2, 3)):
+        rad = rr.uniform(0.36, 0.5) * s
+        B.blob(rad, (x + rr.uniform(-0.28, 0.28) * s, y + rr.uniform(-0.28, 0.28) * s, G + rad * 0.35), _green(rr.choice(palette), rr),
+               scale=(1.15, 1.1, 0.9), subdiv=1, kind="leaf", seed=rr.randint(0, 1 << 30), rot_z=rr.uniform(0, TAU))
+    if flowers:
+        for k in range(rr.randint(3, 5)):
+            B.blob(0.08 * s, (x + rr.uniform(-0.38, 0.38) * s, y + rr.uniform(-0.38, 0.38) * s, G + rr.uniform(0.32, 0.55) * s),
+                   jit(flowers, 0.1, rr), subdiv=1, kind="leaf", seed=k, rough=0.05, flat=1.0)
+
+def _cloud_heap(x, y, z, s, rr, top, under):
+    """A big faceted lump in the middle with smaller ones piled round its flat base."""
+    sd = lambda: rr.randint(0, 1 << 30)
+    B.blob(2.0 * s, (x + rr.uniform(-0.5, 0.5) * s, y, z + 0.7 * s), jit(top, 0.02, rr), scale=(1.25, 0.9, 1.0), subdiv=2,
+           seed=sd(), rough=0.12, under=under, flat=0.45, rot_z=rr.uniform(0, TAU))
+    n = rr.randint(6, 9)
+    for k in range(n):
+        t = (k + 0.5) / n
+        rad = rr.uniform(0.6, 1.25) * s * (1.0 - 0.45 * abs(t - 0.5) * 2)
+        B.blob(rad, (x + (t - 0.5) * 7.0 * s + rr.uniform(-0.3, 0.3) * s, y + rr.uniform(-0.9, 0.9) * s, z + rr.uniform(-0.15, 0.35) * s),
+               jit(top, 0.02, rr), scale=(1.2, 1.0, 0.9), subdiv=2 if rad > 0.95 * s else 1, seed=sd(), rough=0.12, under=under,
+               flat=0.45, rot_z=rr.uniform(0, TAU))
+
+def cloud(x, y, z, s=1.0, r=None, color=(0.97, 0.97, 0.99)):
+    _replay(_old_cloud, x, y, z, s, r, color)
+    _cloud_heap(x, y, z, s * 0.85, _seeded(x, z, 4), color, mix(color, (0.72, 0.76, 0.84), 0.8))
+
+def lowpoly_cloud(x, y, z, s, r):
+    _replay(_old_lowpoly_cloud, x, y, z, s, r)
+    _cloud_heap(x, y, z, s, _seeded(x, z, 5), (0.99, 0.98, 0.96), (0.84, 0.84, 0.89))
+
 
 THEMES = dict(mayon=theme_mayon, chocolate_hills=theme_chocolate, banaue=theme_banaue,
               intramuros=theme_intramuros, boracay=theme_boracay)
