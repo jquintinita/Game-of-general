@@ -5,6 +5,9 @@
  * (browser autoplay rules), crossfades when the map changes, follows the mute button, and has
  * its own volume, kept in localStorage. A missing file simply means silence.
  *
+ * Landmark maps with the army camp also get a battle layer (client/public/audio/battle.mp3,
+ * made by assets/audio/gen_battle.py) on the same map-sound channel.
+ *
  * On top of it plays the battle music (client/public/audio/music.mp3, see assets/audio/CREDITS.md)
  * with its own volume.
  */
@@ -22,6 +25,9 @@ let musicStarted = false;
 let unlocked = false;
 let wanted: { id: string; level: number } | null = null;
 let current: { id: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
+let battleWanted = 0;
+let battle: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+let battleLoading = false;
 const buffers = new Map<string, Promise<AudioBuffer | null>>();
 const listeners = new Set<() => void>();
 
@@ -116,6 +122,40 @@ async function sync() {
   current = { id: want.id, src, gain };
 }
 
+/** Starts, fades or stops the battle-camp layer to match `battleWanted`. */
+async function syncBattle() {
+  if (!unlocked || !context()) return;
+  if (battle) {
+    if (battleWanted > 0) {
+      battle.gain.gain.setTargetAtTime(battleWanted, ctx!.currentTime, 0.3);
+    } else {
+      fadeOut(battle);
+      battle = null;
+    }
+    return;
+  }
+  if (battleWanted <= 0 || battleLoading) return;
+  battleLoading = true;
+  const buffer = await load('battle');
+  battleLoading = false;
+  if (!buffer || battleWanted <= 0 || battle) return;
+  const src = ctx!.createBufferSource();
+  src.buffer = buffer;
+  src.loop = true;
+  const gain = ctx!.createGain();
+  gain.gain.value = 0;
+  gain.gain.linearRampToValueAtTime(battleWanted, ctx!.currentTime + FADE * 2);
+  src.connect(gain).connect(out!);
+  src.start();
+  battle = { src, gain };
+}
+
+/** Plays the battle-camp layer (distant artillery, gunfire, wind, flags) at `level`, or stops it at 0. */
+export function setBattleAmbience(level: number): void {
+  battleWanted = Math.max(0, Math.min(1, level));
+  void syncBattle();
+}
+
 /** Plays the map's background audio (or nothing for null). `level` is the map's own loudness. */
 export function setAmbience(id: string | null, level = 0.5): void {
   wanted = id ? { id, level: Math.max(0, Math.min(1, level)) } : null;
@@ -130,6 +170,7 @@ function unlock() {
   window.removeEventListener('pointerdown', unlock, true);
   window.removeEventListener('keydown', unlock, true);
   void sync();
+  void syncBattle();
   void startMusic();
 }
 

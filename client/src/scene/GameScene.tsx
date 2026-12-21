@@ -13,6 +13,7 @@ import { LOW_QUALITY } from './quality.ts';
 import { useViewMode } from './viewMode.ts';
 import { loadTheme, type LoadedTheme, type ThemeId } from './themes.ts';
 import { tickThemeMaterials } from './themeMaterials.ts';
+import { Camp } from './Camp.tsx';
 import { setAmbience } from '../ui/ambience.ts';
 
 const SKY_TOP = '#141a26';
@@ -223,7 +224,7 @@ function Shaker({ children }: { children: ReactNode }) {
 }
 
 /** Landmark scenery loader. The landmark is modelled at +Z, so it is turned to sit on the far side. */
-function useThemeScenery(): LoadedTheme | null {
+function useThemeScenery(): (LoadedTheme & { id: ThemeId }) | null {
   // In a game: the room's map. In the lobby: the map you have picked, as a preview.
   const picked = useViewMode((s) => s.theme);
   const roomMap = useGame((s) => s.view?.map ?? null);
@@ -245,7 +246,7 @@ function useThemeScenery(): LoadedTheme | null {
   // Background audio follows the map; a landmark's .json may set its loudness.
   const level = loaded?.id === theme ? loaded.theme.look.audioVolume : undefined;
   useEffect(() => setAmbience(theme, level ?? 0.5), [theme, level]);
-  return theme !== 'classic' && loaded?.id === theme ? loaded.theme : null;
+  return theme !== 'classic' && loaded?.id === theme ? { ...loaded.theme, id: theme } : null;
 }
 
 function World() {
@@ -287,6 +288,9 @@ function World() {
           // A board set into the floor needs the scenery's ground level with the squares.
           position-y={look?.board ? -(look.ground ?? -0.3) - 0.008 : 0}
         />
+      )}
+      {scenery && look?.board && (
+        <Camp theme={scenery.id} side={side} scenery={scenery.scene} ground={look.ground ?? -0.3} />
       )}
       <Shaker>
         <Board themed={!!look?.hideTable} inlaid={look?.board ?? null} />
