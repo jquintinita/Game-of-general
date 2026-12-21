@@ -107,8 +107,11 @@ def terraces(cx, cy, R, steps, dz, z0, seed, stretch=(1.0, 1.0), segs=48, top_r=
             tx = r.uniform(min(xs) + 0.3, max(xs) - 0.3); ty = r.uniform(min(ys) + 0.3, max(ys) - 0.3)
             hz = z0 + (steps - 2) * dz
             s = r.uniform(0.8, 1.3)
-            B.box((1.2 * s, 1.2 * s, 1.0 * s), (tx, ty, hz + 0.5 * s), jit((0.12, 0.3, 0.1), 0.15, r), rot=(0, 0, r.uniform(0, 1)), kind=K("leaf"))
-            B.box((0.8 * s, 0.8 * s, 0.7 * s), (tx + 0.15, ty, hz + 1.25 * s), jit((0.16, 0.36, 0.12), 0.15, r), rot=(0, 0, r.uniform(0, 1)), kind=K("leaf"))
+            # faceted low-poly crowns (same random draws as the old boxes, so the layout is unchanged)
+            B.blob(0.75 * s, (tx, ty, hz + 0.45 * s), mix(jit((0.12, 0.3, 0.1), 0.15, r), LEAF_TINT, 0.3), scale=(1.1, 1.1, 0.9), subdiv=1,
+                   kind=K("leaf"), seed=int(tx * 1000) ^ int(ty * 977), rot_z=r.uniform(0, 1))
+            B.blob(0.5 * s, (tx + 0.15, ty, hz + 1.15 * s), mix(jit((0.16, 0.36, 0.12), 0.15, r), LEAF_TINT, 0.3), scale=(1.1, 1.1, 0.9), subdiv=1,
+                   kind=K("leaf"), seed=int(tx * 991) ^ int(ty * 1013), rot_z=r.uniform(0, 1))
     return out
 
 def on_shelf(rings, k, th, f=0.6):
