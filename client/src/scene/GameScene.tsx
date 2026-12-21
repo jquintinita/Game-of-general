@@ -18,7 +18,8 @@ import { setAmbience } from '../ui/ambience.ts';
 
 const SKY_TOP = '#141a26';
 const SKY_HORIZON = '#7a5a3e';
-const FOG = '#2a2522';
+// Dusty battlefield haze around the War Room camp.
+const FOG = '#5a5142';
 
 /** Procedural gradient dome (no network assets). */
 function Sky({ top, horizon, bottom }: { top: string; horizon: string; bottom: string }) {
@@ -255,6 +256,9 @@ function useThemeScenery(): (LoadedTheme & { id: ThemeId }) | null {
   return theme !== 'classic' && loaded?.id === theme ? { ...loaded.theme, id: theme } : null;
 }
 
+// Floor level around the War Room table (Board's floor disc sits at -FRAME_H + 0.06).
+const TABLE_FLOOR_Y = -0.28;
+
 function World() {
   const side = useGame((s) => s.view?.you ?? null);
   const phase = useGame((s) => s.view?.phase ?? null);
@@ -262,6 +266,9 @@ function World() {
   const finished = phase === 'finished';
   const scenery = useThemeScenery();
   const look = scenery?.look;
+  const picked = useViewMode((s) => s.theme);
+  const roomMap = useGame((s) => s.view?.map ?? null);
+  const classic = (roomMap ?? picked) === 'classic';
   const fog = look?.fog ?? FOG;
 
   useFrame((_, dt) => {
@@ -275,7 +282,7 @@ function World() {
   return (
     <>
       <color attach="background" args={[fog]} key={`bg${fog}`} />
-      <fog attach="fog" args={look ? [fog, 34, 140] : [FOG, 24, 60]} key={`fog${fog}`} />
+      <fog attach="fog" args={look ? [fog, 34, 140] : [FOG, 34, 120]} key={`fog${fog}`} />
       <Sky top={look?.sky ?? SKY_TOP} horizon={look?.fog ?? SKY_HORIZON} bottom={fog} />
       <Lights sun={look?.sun ?? '#ffd9a8'} daylight={!!look} fill={look?.fill} skyLight={look?.skyLight} />
       {!LOW_QUALITY && (
@@ -298,6 +305,8 @@ function World() {
       {scenery && look?.board && (
         <Camp theme={scenery.id} side={side} scenery={scenery.scene} ground={look.ground ?? -0.3} />
       )}
+      {/* The War Room table stands in an army camp too, on the floor around it. */}
+      {classic && <Camp theme="classic" side={side} y={TABLE_FLOOR_Y} />}
       <Shaker>
         <Board themed={!!look?.hideTable} inlaid={look?.board ?? null} />
         <Pieces />

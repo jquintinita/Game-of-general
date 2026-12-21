@@ -26,12 +26,12 @@ function PlayerChip({ view, player, side }: { view: RoomView; player: Player; si
       )}
       <div className="chip-text">
         <span className="chip-name">
-          {seat?.name || (isYou ? 'You' : 'Opponent')}
+          <span className="chip-name-text">{seat?.name || (isYou ? 'You' : 'Opponent')}</span>
           {isYou && <em className="you-tag">you</em>}
           {seat && !seat.connected && <span className="offline-dot" title="Disconnected" />}
         </span>
         <span className="chip-stats" title={`${remaining} pieces remaining, ${lost} lost`}>
-          <b>{remaining}</b> left · {lost} lost
+          <b>{remaining}</b> left<span className="chip-lost"> · {lost} lost</span>
         </span>
       </div>
     </div>

@@ -64,7 +64,31 @@ const BASE: Spot[] = [
 /** Per-map tweaks: spots dropped (by index into BASE) or moved where the scenery needs it. */
 const LAYOUTS: Partial<Record<ThemeId, { drop?: number[]; move?: Record<number, Partial<Spot>> }>> = {};
 
+/**
+ * The War Room table: the camera sits closer and higher, so the camp is pulled in around the
+ * table and scaled down a little to stay in view.
+ */
+const CLASSIC: Spot[] = [
+  ['barracks', -7.3, -1.6, LEFT, 0.8, 2.0],
+  ['tent', -6.6, 1.2, LEFT, 0.75, 1.0],
+  ['campfire', -5.6, -0.2, 0, 0.75, 1.0],
+  ['crates', -6.0, -3.9, 0.4, 0.85, 0.7],
+  ['drums', -6.9, -4.6, 0, 0.85, 0.6],
+  ['watchtower', -7.2, -6.2, 0.5, 0.85, 1.3],
+  ['sandbags_line', -2.4, -5.3, 0, 0.85, 1.1],
+  ['hedgehogs', 0.2, -5.9, 0, 0.85, 0.9],
+  ['sandbags_line', 2.6, -5.3, 0, 0.85, 1.1],
+  ['camp_flag', -3.6, -6.4, 0, 0.9, 0.6],
+  ['command_tent', 7.1, 0.3, RIGHT, 0.7, 1.4],
+  ['tent', 6.9, -2.3, RIGHT, 0.75, 1.0],
+  ['ammo', 6.4, -5.6, RIGHT, 0.85, 0.9],
+  ['watchtower', 7.4, -6.3, -0.5, 0.85, 1.3],
+  ['field_gun', 7.0, 3.0, AWAY + 0.35, 0.65, 1.1],
+  ['sandbags', 6.6, 2.6, AWAY + 0.35, 0.7, 0.8],
+];
+
 function layoutFor(theme: ThemeId): Spot[] {
+  if (theme === 'classic') return CLASSIC;
   const t = LAYOUTS[theme];
   return BASE.flatMap((s, i) => {
     if (t?.drop?.includes(i)) return [];
@@ -133,12 +157,16 @@ export function Camp({
   theme,
   side,
   scenery,
-  ground,
+  ground = 0,
+  y = 0,
 }: {
   theme: ThemeId;
   side: Player | null;
-  scenery: THREE.Object3D;
-  ground: number;
+  /** Landmark scenery to clear under the props; none on the War Room table. */
+  scenery?: THREE.Object3D;
+  ground?: number;
+  /** Height of the floor the props stand on. */
+  y?: number;
 }) {
   const [gltf, setGltf] = useState<GLTF | null>(null);
   useEffect(() => {
@@ -152,7 +180,9 @@ export function Camp({
   }, []);
 
   const spots = useMemo(() => layoutFor(theme), [theme]);
-  useEffect(() => clearFootprints(scenery, spots, ground), [scenery, spots, ground]);
+  useEffect(() => {
+    if (scenery) clearFootprints(scenery, spots, ground);
+  }, [scenery, spots, ground]);
   // The camp brings its own sound: distant artillery, gunfire, wind and flapping canvas.
   useEffect(() => {
     setBattleAmbience(BATTLE_LEVEL);
@@ -182,5 +212,5 @@ export function Camp({
   }, [gltf, spots]);
 
   if (!group) return null;
-  return <primitive object={group} rotation-y={side === 1 ? Math.PI : 0} />;
+  return <primitive object={group} position-y={y} rotation-y={side === 1 ? Math.PI : 0} />;
 }

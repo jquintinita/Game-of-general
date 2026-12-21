@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useAmbienceVolume, useMusicVolume } from './ambience.ts';
 import { useGame } from '../store.ts';
 import { useMuted } from './hooks.ts';
-import { useViewMode } from '../scene/viewMode.ts';
+import { LABEL_SIZE_MAX, LABEL_SIZE_MIN, useViewMode } from '../scene/viewMode.ts';
 import { THEMES } from '../scene/themes.ts';
 
 export const TEAM = ['gold', 'crimson'] as const;
@@ -77,9 +77,12 @@ export function ConfirmDialog({
 export function UtilityButtons({ onRules }: { onRules: () => void }) {
   const [muted, setMuted] = useMuted();
   const inGame = useGame((s) => !!s.view && s.view.phase !== 'waiting');
-  const { freeCam, labels, moves, toggleFreeCam, toggleLabels, toggleMoves } = useViewMode();
+  const { freeCam, labels, moves, labelSize, toggleFreeCam, toggleLabels, toggleMoves, setLabelSize } = useViewMode();
+  const [labelPanel, setLabelPanel] = useState(false);
   const hasMoves = useGame((s) => s.view?.phase === 'playing' || s.view?.phase === 'finished');
   const [mixer, setMixer] = useState(false);
+  // Phones fold the round buttons into one settings button (CSS shows it only on narrow screens).
+  const [menu, setMenu] = useState(false);
   // Camera button at the bottom centre once the battle starts: a labelled pill so players notice it.
   const camera = (
     <button
@@ -109,7 +112,17 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
   const [music, setMusicVolume] = useMusicVolume();
   return (
     <>
-      <div className="utility">
+      <div className={`utility ${menu ? 'menu-open' : ''}`}>
+        <button
+          className={`icon-btn panel-btn utility-gear ${menu ? 'is-on' : ''}`}
+          onClick={() => setMenu(!menu)}
+          aria-expanded={menu}
+          aria-label={menu ? 'Close settings' : 'Settings'}
+          title="Settings"
+        >
+          {menu ? '✕' : <GearIcon />}
+        </button>
+        <div className="utility-items">
         <button
           className="icon-btn panel-btn"
           onClick={() => setMuted(!muted)}
@@ -180,17 +193,43 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
                 <ListIcon />
               </button>
             )}
-            <button
-              className={`icon-btn panel-btn ${labels ? 'is-on' : ''}`}
-              onClick={toggleLabels}
-              aria-pressed={labels}
-              aria-label={labels ? 'Hide rank labels' : 'Show rank labels'}
-              title={labels ? 'Hide rank labels' : 'Show rank labels'}
-            >
-              <TagIcon />
-            </button>
+            <div className="mixer-wrap">
+              <button
+                className={`icon-btn panel-btn ${labels ? 'is-on' : ''}`}
+                onClick={() => setLabelPanel(!labelPanel)}
+                aria-expanded={labelPanel}
+                aria-label="Rank labels: show or hide, and size"
+                title="Rank labels: show or hide, and size"
+              >
+                <TagIcon />
+              </button>
+              {labelPanel && (
+                <div className="panel mixer">
+                  <label className="mixer-check">
+                    <input type="checkbox" checked={labels} onChange={toggleLabels} />
+                    <span className="field-label">Show rank labels</span>
+                  </label>
+                  <label className="mixer-row">
+                    <span className="field-label">
+                      Label size <span className="mixer-value">{Math.round(labelSize * 100)}%</span>
+                    </span>
+                    <input
+                      type="range"
+                      min={LABEL_SIZE_MIN}
+                      max={LABEL_SIZE_MAX}
+                      step={0.1}
+                      value={labelSize}
+                      disabled={!labels}
+                      onChange={(e) => setLabelSize(Number(e.target.value))}
+                      aria-label="Rank label size"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
           </>
         )}
+        </div>
       </div>
       {inGame && hasMoves && (
         <div className="cam-dock">
@@ -271,6 +310,21 @@ function ListIcon() {
       <circle cx="4.5" cy="6" r="1.5" fill="currentColor" />
       <circle cx="4.5" cy="12" r="1.5" fill="currentColor" />
       <circle cx="4.5" cy="18" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+function GearIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+      <path
+        d="M12 2.5l1.6 2.6 3-.6.6 3 2.6 1.6-1.3 2.9 1.3 2.9-2.6 1.6-.6 3-3-.6L12 21.5l-1.6-2.6-3 .6-.6-3-2.6-1.6L5.5 12 4.2 9.1l2.6-1.6.6-3 3 .6z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
     </svg>
   );
 }

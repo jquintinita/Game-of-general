@@ -4,6 +4,20 @@ import { isThemeId, type ThemeId } from './themes.ts';
 const LABELS_KEY = 'gog-labels';
 const THEME_KEY = 'gog-theme';
 const MOVES_KEY = 'gog-moves';
+const LABEL_SIZE_KEY = 'gog-label-size';
+
+/** Rank label size range (1 = the default size). */
+export const LABEL_SIZE_MIN = 0.6;
+export const LABEL_SIZE_MAX = 2;
+
+function storedLabelSize(): number {
+  try {
+    const v = Number(localStorage.getItem(LABEL_SIZE_KEY));
+    return localStorage.getItem(LABEL_SIZE_KEY) !== null && v >= LABEL_SIZE_MIN && v <= LABEL_SIZE_MAX ? v : 1;
+  } catch {
+    return 1;
+  }
+}
 
 function storedTheme(): ThemeId {
   try {
@@ -39,6 +53,8 @@ export interface ViewMode {
   freeCam: boolean;
   /** Floating rank labels over pieces whose rank you can see. */
   labels: boolean;
+  /** Rank label size, 1 = default. */
+  labelSize: number;
   /** The moves panel on the right side. */
   moves: boolean;
   /** Board theme (scenery around the board). */
@@ -46,12 +62,14 @@ export interface ViewMode {
   toggleFreeCam(): void;
   setTheme(theme: ThemeId): void;
   toggleLabels(): void;
+  setLabelSize(size: number): void;
   toggleMoves(): void;
 }
 
 export const useViewMode = create<ViewMode>((set, get) => ({
   freeCam: false,
   labels: storedLabels(),
+  labelSize: storedLabelSize(),
   moves: storedMoves(),
   theme: storedTheme(),
   setTheme: (theme) => {
@@ -71,6 +89,15 @@ export const useViewMode = create<ViewMode>((set, get) => ({
       /* private mode: keep it for this visit only */
     }
     set({ labels });
+  },
+  setLabelSize: (size) => {
+    const labelSize = Math.min(LABEL_SIZE_MAX, Math.max(LABEL_SIZE_MIN, size));
+    try {
+      localStorage.setItem(LABEL_SIZE_KEY, String(labelSize));
+    } catch {
+      /* private mode: keep it for this visit only */
+    }
+    set({ labelSize });
   },
   toggleMoves: () => {
     const moves = !get().moves;

@@ -6,6 +6,7 @@ import { squareToWorld, useGame } from '../store.ts';
 import { geo, squareTexture, TEAM_COLOR, woodTexture } from './assets.ts';
 import { clickSquare, isClickable, legalTargets } from './interaction.ts';
 import { setHover } from './anim.ts';
+import { WarRoomTerrain } from './WarRoomTerrain.tsx';
 
 const OLIVE = new THREE.Color('#6d7b3a');
 const KHAKI = new THREE.Color('#b8aa6a');
@@ -312,22 +313,8 @@ function Diorama({ themed }: { themed: boolean }) {
       {/* Tabletop and props: only on the classic table; landmark themes bring their own ground. */}
       {!themed && (
         <>
-          <mesh rotation-x={-Math.PI / 2} position={[0, -FRAME_H + 0.06, 0]} receiveShadow raycast={() => null}>
-            <circleGeometry args={[40, 48]} />
-            <meshStandardMaterial color="#3a2a1e" roughness={0.92} />
-          </mesh>
-          {/* Props around the board. */}
-          {[
-            [-6.1, 2.6, 0.4, 0.5],
-            [-6.4, 1.9, -0.3, 0.38],
-            [6.3, -2.4, 0.9, 0.5],
-            [5.9, -3.2, 0.2, 0.34],
-          ].map(([x, z, r, s], i) => (
-            <mesh key={`crate${i}`} position={[x, -FRAME_H + 0.06 + s / 2, z]} rotation-y={r} castShadow receiveShadow>
-              <boxGeometry args={[s, s, s]} />
-              <meshStandardMaterial map={wood} color="#e8c08a" roughness={0.75} />
-            </mesh>
-          ))}
+          {/* Ground, hills and trees around the War Room table. */}
+          <WarRoomTerrain y={-FRAME_H + 0.06} />
           <Pennant position={[-halfW - FRAME_W - 0.5, -FRAME_H + 0.06, halfD - 0.2]} color={TEAM_COLOR[0]} />
           <Pennant position={[halfW + FRAME_W + 0.5, -FRAME_H + 0.06, -halfD + 0.2]} color={TEAM_COLOR[1]} />
         </>

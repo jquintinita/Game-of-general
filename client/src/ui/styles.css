@@ -555,6 +555,28 @@ body,
   z-index: 5;
 }
 
+/* Settings button: phones only. Elsewhere the items lay out as if the wrapper were not there. */
+.utility-gear {
+  display: none;
+}
+.utility-items {
+  display: contents;
+}
+@media (max-width: 700px) {
+  .ui-root .utility-gear {
+    display: grid;
+    font-size: 1rem;
+  }
+  .utility:not(.menu-open) .utility-items {
+    display: none;
+  }
+  .utility.menu-open .utility-items {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
 /* ---------- Connection & notices ---------- */
 
 .conn-banner {
@@ -956,6 +978,12 @@ body,
 .chip.right .chip-name {
   flex-direction: row-reverse;
 }
+/* The name itself shrinks with an ellipsis at its end, on both sides of the bar. */
+.chip-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .chip.gold .chip-name {
   color: #f6dc95;
 }
@@ -1112,13 +1140,24 @@ body,
   text-transform: uppercase;
   font-size: clamp(0.95rem, 4.4vw, 1.25rem);
   text-align: center;
-  white-space: nowrap;
+  /* Wrap instead of running off a narrow phone screen. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  white-space: normal;
+  line-height: 1.25;
   max-width: calc(100% - 24px);
   pointer-events: none;
   border: 1px solid;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   animation: clash 2.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
+}
+@media (max-width: 480px) {
+  .clash-toast {
+    padding: 10px 14px;
+    letter-spacing: 0.05em;
+    font-size: 0.95rem;
+  }
 }
 .clash-toast.good {
   color: #f9e6a8;
@@ -1469,8 +1508,50 @@ body,
   }
 }
 
+/* Narrow phones: tighten the top score bar so both names and counts stay readable. */
+@media (max-width: 480px) {
+  .topbar {
+    gap: 4px;
+    padding: 6px;
+  }
+  .chip {
+    gap: 5px;
+    padding: 4px 5px;
+  }
+  .chip .team-dot,
+  .you-tag {
+    display: none;
+  }
+  .chip-avatar {
+    width: 26px;
+    height: 28px;
+    border-radius: 6px;
+  }
+  .chip-name {
+    font-size: 0.8rem;
+  }
+  .chip-stats {
+    font-size: 0.7rem;
+  }
+  .chip-lost {
+    display: none;
+  }
+  .ring {
+    width: 40px;
+    height: 40px;
+  }
+  .ring svg {
+    width: 40px;
+    height: 40px;
+  }
+}
+
 @media (max-width: 360px) {
   .you-tag {
+    display: none;
+  }
+  /* Smallest phones: names matter more than the commander pictures. */
+  .chip-avatar {
     display: none;
   }
   .setup-bottom .btn-ghost {
@@ -1609,6 +1690,24 @@ body,
 .mixer-row {
   display: grid;
   gap: 4px;
+}
+.mixer-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.mixer-check input {
+  accent-color: var(--brass);
+  width: 16px;
+  height: 16px;
+}
+.mixer-value {
+  float: right;
+  color: var(--brass-hi);
+}
+.mixer input[type='range']:disabled {
+  opacity: 0.45;
 }
 .mixer input[type='range'] {
   width: 100%;
