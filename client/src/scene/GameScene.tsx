@@ -133,6 +133,12 @@ function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
   const home = useRef(new THREE.Vector3());
   const aim = useRef(new THREE.Vector3());
   const returning = useRef(false);
+  // Test hook: `?debug` exposes the camera so automated checks can aim clicks at squares.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has('debug')) {
+      (window as unknown as { __gogCamera: THREE.Camera }).__gogCamera = camera;
+    }
+  }, [camera]);
 
   // Fit the 9-wide board (about 10.6 units with frame) into the horizontal field of view.
   // Portrait screens get a steeper, more top-down view so the board fills the tall screen.

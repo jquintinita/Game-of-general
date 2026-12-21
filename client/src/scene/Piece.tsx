@@ -27,7 +27,7 @@ import {
   now,
   setHover,
 } from './anim.ts';
-import { clickSquare, isClickable } from './interaction.ts';
+import { clickSquare, isClickable, pieceClickTarget, targetUnderRay } from './interaction.ts';
 import { LOW_QUALITY } from './quality.ts';
 import { fx } from './Particles.tsx';
 import {
@@ -545,12 +545,17 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
         onClick: (e: ThreeEvent<MouseEvent>) => {
           if (e.delta > 8) return;
           e.stopPropagation();
-          clickSquare(props.current.x, props.current.y);
+          const sq = pieceClickTarget(props.current.x, props.current.y, e.ray);
+          clickSquare(sq.x, sq.y);
         },
         onPointerOver: (e: ThreeEvent<PointerEvent>) => {
           e.stopPropagation();
           st.hovered = true;
-          setHover(key, isClickable(props.current.x, props.current.y));
+          setHover(key, isClickable(props.current.x, props.current.y) || !!targetUnderRay(e.ray));
+        },
+        onPointerMove: (e: ThreeEvent<PointerEvent>) => {
+          e.stopPropagation();
+          setHover(key, isClickable(props.current.x, props.current.y) || !!targetUnderRay(e.ray));
         },
         onPointerOut: () => {
           st.hovered = false;
