@@ -314,20 +314,9 @@ function Diorama({ themed }: { themed: boolean }) {
         <>
           <mesh rotation-x={-Math.PI / 2} position={[0, -FRAME_H + 0.06, 0]} receiveShadow raycast={() => null}>
             <circleGeometry args={[40, 48]} />
-            <meshStandardMaterial color="#3a2a1e" roughness={0.92} />
+            {/* Trampled camp dirt: the War Room table stands in a field camp. */}
+            <meshStandardMaterial color="#4a3b27" roughness={0.97} />
           </mesh>
-          {/* Props around the board. */}
-          {[
-            [-6.1, 2.6, 0.4, 0.5],
-            [-6.4, 1.9, -0.3, 0.38],
-            [6.3, -2.4, 0.9, 0.5],
-            [5.9, -3.2, 0.2, 0.34],
-          ].map(([x, z, r, s], i) => (
-            <mesh key={`crate${i}`} position={[x, -FRAME_H + 0.06 + s / 2, z]} rotation-y={r} castShadow receiveShadow>
-              <boxGeometry args={[s, s, s]} />
-              <meshStandardMaterial map={wood} color="#e8c08a" roughness={0.75} />
-            </mesh>
-          ))}
           <Pennant position={[-halfW - FRAME_W - 0.5, -FRAME_H + 0.06, halfD - 0.2]} color={TEAM_COLOR[0]} />
           <Pennant position={[halfW + FRAME_W + 0.5, -FRAME_H + 0.06, -halfD + 0.2]} color={TEAM_COLOR[1]} />
         </>

@@ -555,6 +555,28 @@ body,
   z-index: 5;
 }
 
+/* Settings button: phones only. Elsewhere the items lay out as if the wrapper were not there. */
+.utility-gear {
+  display: none;
+}
+.utility-items {
+  display: contents;
+}
+@media (max-width: 700px) {
+  .ui-root .utility-gear {
+    display: grid;
+    font-size: 1rem;
+  }
+  .utility:not(.menu-open) .utility-items {
+    display: none;
+  }
+  .utility.menu-open .utility-items {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+}
+
 /* ---------- Connection & notices ---------- */
 
 .conn-banner {
@@ -1118,13 +1140,24 @@ body,
   text-transform: uppercase;
   font-size: clamp(0.95rem, 4.4vw, 1.25rem);
   text-align: center;
-  white-space: nowrap;
+  /* Wrap instead of running off a narrow phone screen. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  white-space: normal;
+  line-height: 1.25;
   max-width: calc(100% - 24px);
   pointer-events: none;
   border: 1px solid;
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   animation: clash 2.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) forwards;
+}
+@media (max-width: 480px) {
+  .clash-toast {
+    padding: 10px 14px;
+    letter-spacing: 0.05em;
+    font-size: 0.95rem;
+  }
 }
 .clash-toast.good {
   color: #f9e6a8;

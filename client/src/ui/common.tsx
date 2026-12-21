@@ -81,6 +81,8 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
   const [labelPanel, setLabelPanel] = useState(false);
   const hasMoves = useGame((s) => s.view?.phase === 'playing' || s.view?.phase === 'finished');
   const [mixer, setMixer] = useState(false);
+  // Phones fold the round buttons into one settings button (CSS shows it only on narrow screens).
+  const [menu, setMenu] = useState(false);
   // Camera button at the bottom centre once the battle starts: a labelled pill so players notice it.
   const camera = (
     <button
@@ -110,7 +112,17 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
   const [music, setMusicVolume] = useMusicVolume();
   return (
     <>
-      <div className="utility">
+      <div className={`utility ${menu ? 'menu-open' : ''}`}>
+        <button
+          className={`icon-btn panel-btn utility-gear ${menu ? 'is-on' : ''}`}
+          onClick={() => setMenu(!menu)}
+          aria-expanded={menu}
+          aria-label={menu ? 'Close settings' : 'Settings'}
+          title="Settings"
+        >
+          {menu ? '✕' : <GearIcon />}
+        </button>
+        <div className="utility-items">
         <button
           className="icon-btn panel-btn"
           onClick={() => setMuted(!muted)}
@@ -217,6 +229,7 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
             </div>
           </>
         )}
+        </div>
       </div>
       {inGame && hasMoves && (
         <div className="cam-dock">
@@ -297,6 +310,21 @@ function ListIcon() {
       <circle cx="4.5" cy="6" r="1.5" fill="currentColor" />
       <circle cx="4.5" cy="12" r="1.5" fill="currentColor" />
       <circle cx="4.5" cy="18" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+function GearIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+      <path
+        d="M12 2.5l1.6 2.6 3-.6.6 3 2.6 1.6-1.3 2.9 1.3 2.9-2.6 1.6-.6 3-3-.6L12 21.5l-1.6-2.6-3 .6-.6-3-2.6-1.6L5.5 12 4.2 9.1l2.6-1.6.6-3 3 .6z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" strokeWidth="1.8" />
     </svg>
   );
 }
