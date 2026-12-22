@@ -133,7 +133,7 @@ function water(mat: THREE.MeshStandardMaterial): void {
         '#include <lights_fragment_end>',
         // Dim the sun's direct glint on the water so its path glitters without glaring.
         /* glsl */ `#include <lights_fragment_end>
-        reflectedLight.directSpecular *= 0.45;`,
+        reflectedLight.directSpecular *= 0.25;`,
       )
       .replace(
         '#include <color_fragment>',
