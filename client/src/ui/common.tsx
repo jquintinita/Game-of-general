@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useAmbienceVolume, useMusicVolume } from './ambience.ts';
+import { useAmbienceVolume } from './ambience.ts';
 import { useGame } from '../store.ts';
 import { useMuted } from './hooks.ts';
 import { LABEL_SIZE_MAX, LABEL_SIZE_MIN, useViewMode } from '../scene/viewMode.ts';
@@ -109,7 +109,6 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
     </button>
   );
   const [ambience, setAmbienceVolume] = useAmbienceVolume();
-  const [music, setMusicVolume] = useMusicVolume();
   return (
     <>
       <div className={`utility ${menu ? 'menu-open' : ''}`}>
@@ -136,28 +135,13 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
             className={`icon-btn panel-btn ${mixer ? 'is-on' : ''}`}
             onClick={() => setMixer(!mixer)}
             aria-expanded={mixer}
-            aria-label="Music and map sound volume"
-            title="Music and map sound volume"
+            aria-label="Map sound volume"
+            title="Map sound volume"
           >
             <NoteIcon />
           </button>
           {mixer && (
             <div className="panel mixer">
-              <label className="mixer-row">
-                <span className="field-label">Music</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={music}
-                  onChange={(e) => {
-                    setMusicVolume(Number(e.target.value));
-                    if (muted && Number(e.target.value) > 0) setMuted(false);
-                  }}
-                  aria-label="Music volume"
-                />
-              </label>
               <label className="mixer-row">
                 <span className="field-label">Map sound</span>
                 <input
