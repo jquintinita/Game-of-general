@@ -24,8 +24,12 @@ const Grade = {
       vec4 t = texture2D(tDiffuse, vUv);
       vec3 c = t.rgb;
       float l = dot(c, vec3(0.299, 0.587, 0.114));
-      c = mix(vec3(l), c, 1.08);
+      c = mix(vec3(l), c, 1.16);
       c += vec3(0.045, 0.028, 0.012) * (1.0 - smoothstep(0.0, 0.55, l));
+      // Warm golden midtones and a gentle S-curve for painterly contrast.
+      c *= vec3(1.02, 1.0, 0.94);
+      vec3 cc = clamp(c, 0.0, 1.0);
+      c = mix(c, cc * cc * (3.0 - 2.0 * cc), 0.22);
       gl_FragColor = vec4(c, t.a);
     }
   `,

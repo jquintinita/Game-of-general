@@ -142,6 +142,9 @@ function water(mat: THREE.MeshStandardMaterial): void {
           vec2 p = vThemeWorld.xz;
           float c = sin(p.x * 1.7 + uThemeTime * 1.1) * sin(p.y * 1.3 - uThemeTime * 0.9);
           diffuseColor.rgb *= 0.93 + 0.12 * c;
+          // Slightly desaturated toward blue-grey, like a painted miniature.
+          float wl = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(wl) * vec3(0.9, 1.0, 1.08), 0.28);
         }`,
       );
   });
@@ -177,8 +180,127 @@ function light(mat: THREE.MeshStandardMaterial, key: string, flicker: boolean): 
   }, false);
 }
 
+/** How a map's main floor is drawn over the exported colours (reference renders, 2026-12-23). */
+export type FloorStyle = 'pavers' | 'planks' | 'sand';
+
+/**
+ * Floor detail in world space, on upward-facing matte surfaces at the board's level only:
+ * bevelled running-bond stone pavers, wood planks with gaps and grain, or wind-rippled sand.
+ * Each style sets the colour, a normal tilt (so bevels and ripples catch the low sun), and
+ * an occlusion term for the gaps.
+ */
+const FLOOR_GLSL = /* glsl */ `
+  float fHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float floorMask(vec3 w, vec3 nw) {
+  #if defined(FLOOR_SAND)
+    // The beach rolls a little, so sand is taken over a taller band.
+    return smoothstep(0.75, 0.9, nw.y) * (1.0 - smoothstep(0.2, 0.32, abs(w.y))) * (1.0 - smoothstep(26.0, 32.0, length(w.xz)));
+  #else
+    return step(0.9, nw.y) * (1.0 - smoothstep(0.05, 0.1, abs(w.y)));
+  #endif
+  }
+  // Returns colour in rgb (or a multiplier for sand), tilt in world xz, occlusion in w.
+  void floorPattern(vec2 p, vec3 base, out vec3 col, out vec2 tilt, out float occ) {
+    tilt = vec2(0.0); occ = 1.0; col = base;
+  #if defined(FLOOR_PAVERS)
+    vec2 sz = vec2(1.02, 0.56);
+    float row = floor(p.y / sz.y);
+    float off = fHash(vec2(row, 7.0)) * 0.6;
+    float colI = floor(p.x / sz.x + off);
+    vec2 f = vec2(fract(p.x / sz.x + off), fract(p.y / sz.y)) * sz;
+    vec2 e = min(f, sz - f);
+    float edge = min(e.x, e.y);
+    float h = fHash(vec2(colI, row));
+    vec3 stone = mix(vec3(0.44, 0.42, 0.38), vec3(0.66, 0.62, 0.55), h);
+    stone *= 0.92 + 0.16 * gNoise(vec3(p * 3.0, h * 9.0));
+    if (fHash(vec2(colI + 3.1, row)) > 0.86) stone = mix(stone, vec3(0.68, 0.55, 0.42), 0.4);
+    float mortar = 1.0 - smoothstep(0.03, 0.05, edge);
+    float bevel = 1.0 - smoothstep(0.045, 0.12, edge);
+    vec2 away = vec2(f.x < sz.x * 0.5 ? -1.0 : 1.0, f.y < sz.y * 0.5 ? -1.0 : 1.0);
+    tilt = (e.x < e.y ? vec2(away.x, 0.0) : vec2(0.0, away.y)) * bevel * 0.55 * (1.0 - mortar);
+    col = mix(stone, vec3(0.2, 0.19, 0.17), mortar);
+    occ = 1.0 - 0.25 * bevel;
+  #elif defined(FLOOR_PLANKS)
+    float w = 0.4;
+    float board = floor(p.x / w);
+    float len = 2.4 + fHash(vec2(board, 1.0)) * 1.6;
+    float shift = fHash(vec2(board, 2.0)) * len;
+    float seg = floor((p.y + shift) / len);
+    float fx = fract(p.x / w) * w;
+    float fy = fract((p.y + shift) / len) * len;
+    float ex = min(fx, w - fx);
+    float ey = min(fy, len - fy);
+    float h = fHash(vec2(board, seg));
+    vec3 wood = mix(vec3(0.5, 0.3, 0.16), vec3(0.7, 0.45, 0.25), h);
+    float grain = gNoise(vec3(p.x * 30.0, p.y * 1.2, h * 5.0));
+    wood *= 0.86 + 0.22 * grain;
+    float gap = 1.0 - smoothstep(0.012, 0.024, min(ex, ey));
+    float round_ = 1.0 - smoothstep(0.02, 0.07, ex);
+    tilt = vec2(fx < w * 0.5 ? -1.0 : 1.0, 0.0) * round_ * 0.45 * (1.0 - gap);
+    col = mix(wood, vec3(0.1, 0.07, 0.05), gap);
+    occ = 1.0 - 0.2 * round_;
+  #elif defined(FLOOR_SAND)
+    float n = gNoise(vec3(p * 0.35, 0.0));
+    float ph = dot(p, normalize(vec2(0.35, 1.0))) * 3.4 + n * 7.0;
+    tilt = normalize(vec2(0.35, 1.0)) * cos(ph) * 0.55;
+    vec3 tan_ = base * vec3(1.0, 0.88, 0.7);
+    col = tan_ * (0.9 + 0.16 * sin(ph) + 0.08 * (gNoise(vec3(p * 1.3, 2.0)) - 0.5));
+  #endif
+  }
+`;
+
+const FLOOR_DEFINE: Record<FloorStyle, string> = {
+  pavers: 'FLOOR_PAVERS',
+  planks: 'FLOOR_PLANKS',
+  sand: 'FLOOR_SAND',
+};
+
+function addFloor(mat: THREE.MeshStandardMaterial, style: FloorStyle): void {
+  mat.defines = { ...(mat.defines ?? {}), [FLOOR_DEFINE[style]]: '' };
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    prev.call(mat, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', `${FLOOR_GLSL}\nvoid main() {`)
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `#include <normal_fragment_maps>
+        {
+          vec3 nw = (vec4(normal, 0.0) * viewMatrix).xyz;
+          float fm = floorMask(vThemeWorld, nw);
+          if (fm > 0.0) {
+            vec3 fc; vec2 ft; float fo;
+            floorPattern(vThemeWorld.xz, vec3(1.0), fc, ft, fo);
+            normal = normalize(normal + (viewMatrix * vec4(ft.x, 0.0, ft.y, 0.0)).xyz * fm);
+          }
+        }`,
+      )
+      .replace(
+        '#include <alphamap_fragment>',
+        /* glsl */ `{
+          vec3 nw0 = normalize((vec4(normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition))), 0.0) * viewMatrix).xyz);
+          float fm0 = floorMask(vThemeWorld, nw0);
+          if (fm0 > 0.0) {
+            vec3 fc; vec2 ft; float fo;
+            floorPattern(vThemeWorld.xz, diffuseColor.rgb, fc, ft, fo);
+          #if defined(FLOOR_SAND)
+            diffuseColor.rgb = mix(diffuseColor.rgb, fc, fm0);
+          #else
+            // Keep a little of the baked shading (AO) from the exported colours.
+            float baked = clamp(dot(diffuseColor.rgb, vec3(0.333)) / 0.6, 0.55, 1.1);
+            diffuseColor.rgb = mix(diffuseColor.rgb, fc * fo * baked, fm0);
+          #endif
+          }
+        }
+        #include <alphamap_fragment>`,
+      );
+  };
+  const key = mat.customProgramCacheKey();
+  mat.customProgramCacheKey = () => `${key}-floor-${style}`;
+}
+
 /** Gives one exported scenery material its look and motion, by its name. */
-export function upgradeThemeMaterial(material: THREE.Material): void {
+export function upgradeThemeMaterial(material: THREE.Material, floor?: FloorStyle): void {
   const mat = material as THREE.MeshStandardMaterial;
   if (!mat.isMeshStandardMaterial || mat.userData.themeUpgraded) return;
   mat.userData.themeUpgraded = true;
@@ -199,6 +321,7 @@ export function upgradeThemeMaterial(material: THREE.Material): void {
       if (kind === 'matte') mat.flatShading = true;
       mat.roughness = Math.max(mat.roughness, kind === 'matte' ? 0.92 : 0.5);
       patch(mat, kind, () => {});
+      if (kind === 'matte' && floor) addFloor(mat, floor);
       break;
     case 'metal':
       patch(mat, 'metal', () => {});
