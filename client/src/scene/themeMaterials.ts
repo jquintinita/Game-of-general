@@ -263,3 +263,27 @@ export function paintTile(mat: THREE.MeshStandardMaterial, half: number): void {
   };
   mat.customProgramCacheKey = () => 'painted-tile';
 }
+
+/** Warm timber with light grain streaks running along each plank's length (its local x). */
+export function paintWood(mat: THREE.MeshStandardMaterial): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vThemeWorld;\nvarying vec3 vTileLocal;')
+      .replace('#include <project_vertex>', `${WORLD_POS_VERT}\nvTileLocal = position;\n#include <project_vertex>`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vThemeWorld;\nvarying vec3 vTileLocal;\n${NOISE_GLSL}`)
+      .replace(
+        '#include <alphamap_fragment>',
+        /* glsl */ `${GRAIN_FRAG}
+        {
+          vec3 gw = vThemeWorld;
+          float streak = gNoise(vec3(vTileLocal.x * 2.0, vTileLocal.y * 40.0, vTileLocal.z * 40.0) + gw * 0.2);
+          diffuseColor.rgb *= 0.9 + 0.16 * smoothstep(0.35, 0.75, streak);
+          float e = max(abs(vTileLocal.x) * 2.0, max(abs(vTileLocal.y) * 2.0, abs(vTileLocal.z) * 2.0));
+          diffuseColor.rgb *= 1.0 - 0.18 * smoothstep(0.85, 1.0, e);
+        }
+        #include <alphamap_fragment>`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'painted-wood';
+}
