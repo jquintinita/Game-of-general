@@ -199,6 +199,20 @@ const FLOOR_GLSL = /* glsl */ `
     return step(0.9, nw.y) * (1.0 - smoothstep(0.05, 0.1, abs(w.y)));
   #endif
   }
+  #if defined(FLOOR_SAND)
+  float sandHeight(vec2 p) {
+    // Wind-scooped hollows, wider than deep, that meet in crisp broken crests.
+    vec2 q = p * vec2(0.62, 1.05) + (vec2(gNoise(vec3(p * 0.8, 5.0)), gNoise(vec3(p * 0.8, 9.0))) - 0.5) * 0.9;
+    vec2 c = floor(q);
+    float d = 9.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+      vec2 g = c + vec2(float(i), float(j));
+      vec2 r = g + 0.15 + 0.7 * vec2(fHash(g), fHash(g + 17.3)) - q;
+      d = min(d, dot(r, r));
+    }
+    return min(d, 1.0) * 0.46 + gNoise(vec3(p * 1.3, 7.0)) * 0.18;
+  }
+  #endif
   // Returns colour in rgb (or a multiplier for sand), tilt in world xz, occlusion in w.
   void floorPattern(vec2 p, vec3 base, out vec3 col, out vec2 tilt, out float occ) {
     tilt = vec2(0.0); occ = 1.0; col = base;
@@ -250,11 +264,15 @@ const FLOOR_GLSL = /* glsl */ `
     col = mix(wood, vec3(0.1, 0.07, 0.05), gap);
     occ = 1.0 - 0.2 * round_;
   #elif defined(FLOOR_SAND)
-    float n = gNoise(vec3(p * 0.35, 0.0));
-    float ph = dot(p, normalize(vec2(0.35, 1.0))) * 3.4 + n * 7.0;
-    tilt = normalize(vec2(0.35, 1.0)) * cos(ph) * 0.55;
-    vec3 tan_ = base * vec3(1.0, 0.88, 0.7);
-    col = tan_ * (0.9 + 0.16 * sin(ph) + 0.08 * (gNoise(vec3(p * 1.3, 2.0)) - 0.5));
+    // Small wind-blown dunes with a soft crest, and fine grain up close (matched to Joseph's
+    // reference render of the Boracay beach, 2026-12-23).
+    float hc = sandHeight(p);
+    vec2 slope = vec2(sandHeight(p + vec2(0.05, 0.0)) - hc, sandHeight(p + vec2(0.0, 0.05)) - hc) / 0.05;
+    tilt = -slope;
+    float fine = 1.0 - smoothstep(0.012, 0.05, max(fwidth(p.x), fwidth(p.y)));
+    float speck = fHash(floor(p * 45.0)) - 0.5;
+    col = mix(vec3(0.48, 0.38, 0.275), vec3(0.67, 0.55, 0.415), smoothstep(0.05, 0.42, hc));
+    col *= 1.0 + 0.12 * (gNoise(vec3(p * 0.5, 2.0)) - 0.5) + 0.16 * speck * fine;
   #endif
   }
 `;
@@ -282,6 +300,11 @@ function addFloor(mat: THREE.MeshStandardMaterial, style: FloorStyle): void {
             vec3 fc; vec2 ft; float fo;
             floorPattern(vThemeWorld.xz, vec3(1.0), fc, ft, fo);
             normal = normalize(normal + (viewMatrix * vec4(ft.x, 0.0, ft.y, 0.0)).xyz * fm);
+          #if defined(FLOOR_SAND) && NUM_DIR_LIGHTS > 0
+            // Lean towards the key light, which is low here, so lit sand is bright enough for
+            // the long shadows of the pieces to read. The key is first: it casts the shadows.
+            normal = normalize(normal + directionalLights[0].direction * 0.4 * fm);
+          #endif
           }
         }`,
       )
