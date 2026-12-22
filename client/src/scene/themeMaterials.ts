@@ -214,7 +214,7 @@ const FLOOR_GLSL = /* glsl */ `
     float edge = min(e.x, e.y);
     float h = fHash(vec2(colI, row));
     float h2 = fHash(vec2(colI + 5.3, row - 2.1));
-    vec3 stone = mix(vec3(0.6, 0.57, 0.52), vec3(0.76, 0.72, 0.65), h);
+    vec3 stone = mix(vec3(0.5, 0.48, 0.45), vec3(0.66, 0.63, 0.58), h);
     // A few warmer, sun-bleached or greyer slabs, and soft painted mottling.
     if (h2 > 0.85) stone *= vec3(1.04, 0.97, 0.9);
     else if (h2 < 0.12) stone *= vec3(0.9, 0.91, 0.93);
@@ -224,12 +224,12 @@ const FLOOR_GLSL = /* glsl */ `
     stone *= 1.0 - 0.18 * smoothstep(0.965, 0.99, ridge) * step(0.6, h2);
     float speck = step(0.93, fHash(vec2(colI * 1.7, row * 2.3))) * (1.0 - smoothstep(0.05, 0.07, length(f - sz * vec2(0.3, 0.6))));
     stone = mix(stone, vec3(0.42, 0.55, 0.25), speck * 0.8);
-    float mortar = 1.0 - smoothstep(0.012, 0.026, edge);
+    float mortar = 1.0 - smoothstep(0.016, 0.032, edge);
     float bevel = 1.0 - smoothstep(0.026, 0.085, edge);
     vec2 away = vec2(f.x < sz.x * 0.5 ? -1.0 : 1.0, f.y < sz.y * 0.5 ? -1.0 : 1.0);
     tilt = (e.x < e.y ? vec2(away.x, 0.0) : vec2(0.0, away.y)) * bevel * 0.4 * (1.0 - mortar);
-    col = mix(stone, vec3(0.36, 0.34, 0.31), mortar);
-    occ = 1.0 - 0.1 * bevel;
+    col = mix(stone, vec3(0.27, 0.25, 0.23), mortar);
+    occ = 1.0 - 0.16 * bevel;
   #elif defined(FLOOR_PLANKS)
     float w = 0.4;
     float board = floor(p.x / w);
