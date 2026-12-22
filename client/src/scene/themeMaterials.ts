@@ -70,7 +70,8 @@ function patch(
 }
 
 function water(mat: THREE.MeshStandardMaterial): void {
-  mat.roughness = 0.08;
+  // Rough enough that the low sun's glitter stays a soft path, not a blown-out patch under bloom.
+  mat.roughness = 0.22;
   mat.metalness = 0.05;
   mat.envMapIntensity = 1.4;
   patch(mat, 'water', (shader) => {

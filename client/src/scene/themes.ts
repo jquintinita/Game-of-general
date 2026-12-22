@@ -45,6 +45,11 @@ export interface ThemeLook {
    * stone tiles with painted lines, and the scenery is lifted so its ground is level with them.
    */
   board?: { light: string; dark: string; line: string; corner?: string };
+  /**
+   * Optional: where the map paints its sun, as Blender ground coordinates [x, y] (the same numbers
+   * the builder uses). The key light then shines from that side, so highlights and shadows match.
+   */
+  sunAt?: [number, number];
   /** Optional: loudness of the map's background audio (client/public/audio/<id>.mp3), 0 to 1. */
   audioVolume?: number;
 }

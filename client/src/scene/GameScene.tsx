@@ -74,7 +74,7 @@ function Sky({ top, horizon, bottom }: { top: string; horizon: string; bottom: s
 }
 
 /** Warm key light with soft shadows, cool rim, hemisphere fill. Intensities follow the mood. */
-function Lights({ side }: { side: Player | null }) {
+function Lights({ side, sunAt }: { side: Player | null; sunAt?: [number, number] }) {
   const key = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
   useFrame((_, dt) => {
@@ -84,7 +84,15 @@ function Lights({ side }: { side: Player | null }) {
   });
   // Low sun behind the hills on the viewer's left (about 18 degrees up), so it rims the pieces
   // and throws long soft shadows across the board. Mirrored for player 1, whose view is turned.
+  // A map that paints its own sun (Boracay) moves the light there instead. The scenery is turned
+  // half a turn for player 0, so Blender (x, y) lands at (-x, y) in the scene.
   const s = side === 1 ? -1 : 1;
+  let kx = -15, kz = -11;
+  if (sunAt) {
+    const len = Math.hypot(sunAt[0], sunAt[1]) || 1;
+    kx = (-sunAt[0] / len) * 18.6;
+    kz = (sunAt[1] / len) * 18.6;
+  }
   return (
     <>
       <hemisphereLight ref={hemi} args={['#C9A98E', '#5C6148', 1]} />
@@ -92,7 +100,7 @@ function Lights({ side }: { side: Player | null }) {
       <directionalLight
         ref={key}
         color={SUN}
-        position={[-15 * s, 5.6, -11 * s]}
+        position={[kx * s, 5.6, kz * s]}
         intensity={2.4}
         castShadow={!LOW_QUALITY}
         shadow-mapSize={[2048, 2048]}
@@ -277,7 +285,7 @@ function World() {
       {/* Light peach haze from just behind the board, separating it from the hills. */}
       <fog attach="fog" args={[FOG, 18, look ? 115 : 95]} />
       <Sky top={SKY_TOP} horizon={SKY_HORIZON} bottom={FOG} />
-      <Lights side={side} />
+      <Lights side={side} sunAt={look?.sunAt} />
       {!LOW_QUALITY && (
         // Procedural studio reflections; Lightformers render locally, nothing is fetched.
         <Environment resolution={64} frames={1} environmentIntensity={0.35}>
