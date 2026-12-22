@@ -12,8 +12,14 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 
 // Golden-hour diorama board (Joseph's environment guide, 2026-12-22): sage olive and warm cream
 // tiles as separate micro-bevelled blocks, inside a terracotta brick curb, on every map.
-const OLIVE = new THREE.Color('#8E9464');
-const KHAKI = new THREE.Color('#D9D4B0');
+// Map guide (2026-12-22): warm sandstone squares alternating with ochre dirt squares.
+const OLIVE = new THREE.Color('#B48A5C');
+const KHAKI = new THREE.Color('#D8C8A2');
+/** Small per-square height step, so the tiles read as separate hand-laid blocks. */
+function tileLift(x: number, y: number): number {
+  const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return ((s - Math.floor(s)) - 0.5) * 0.022;
+}
 const TILE = 0.94;
 const TILE_BEVEL = 0.05; // chunky chamfer that catches the low sun
 const BRICK = '#8C4A2E';
@@ -52,7 +58,7 @@ function Squares({ inlaid }: { inlaid: InlaidBoard }) {
       for (let x = 0; x < COLS; x++) {
         const i = y * COLS + x;
         const [wx, , wz] = squareToWorld(x, y);
-        m.makeTranslation(wx, -h / 2, wz);
+        m.makeTranslation(wx, -h / 2 + tileLift(x, y), wz);
         mesh.setMatrixAt(i, m);
         c.copy((x + y) % 2 ? light : dark);
         // During setup: warm your home rows, cloak the enemy's as unknown ground.

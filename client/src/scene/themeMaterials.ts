@@ -50,10 +50,11 @@ const NOISE_GLSL = /* glsl */ `
  */
 const GRAIN_FRAG = /* glsl */ `
   {
+    // Low-frequency painted variation only (no photographic noise).
     vec3 gw = vThemeWorld;
     float blot = gNoise(gw * 0.45) - 0.5;
-    float grain = gNoise(gw * 4.3) * 0.6 + gNoise(gw * 13.0) * 0.4 - 0.5;
-    diffuseColor.rgb *= 1.0 + blot * 0.14 + grain * 0.16;
+    float stroke = gNoise(gw * vec3(1.6, 3.2, 1.6)) - 0.5;
+    diffuseColor.rgb *= 1.0 + blot * 0.14 + stroke * 0.08;
   }
 `;
 
@@ -237,9 +238,25 @@ export function paintTile(mat: THREE.MeshStandardMaterial, half: number): void {
         '#include <alphamap_fragment>',
         /* glsl */ `${GRAIN_FRAG}
         {
-          float e = max(abs(vTileLocal.x), abs(vTileLocal.z)) / ${half.toFixed(4)};
-          float low = smoothstep(0.02, -0.06, vTileLocal.y);
-          diffuseColor.rgb *= 1.0 - 0.32 * smoothstep(0.82, 1.0, e) - 0.35 * low;
+          vec3 tl = vTileLocal;
+          float e = max(abs(tl.x), abs(tl.z)) / ${half.toFixed(4)};
+          float corner = min(abs(tl.x), abs(tl.z)) / ${half.toFixed(4)};
+          float low = smoothstep(0.02, -0.06, tl.y);
+          vec3 gw = vThemeWorld;
+          // Soft pitting and shallow hand-drawn cracks.
+          float pit = smoothstep(0.68, 0.8, gNoise(gw * 5.5));
+          float ridge = 1.0 - abs(gNoise(gw * vec3(2.3, 1.0, 2.3)) * 2.0 - 1.0);
+          float crack = smoothstep(0.93, 0.985, ridge) * smoothstep(0.45, 0.6, gNoise(gw * 0.9 + 3.0));
+          // Moss painted into the seams and chipped corners.
+          float seam = smoothstep(0.74, 0.98, e);
+          float moss = seam * smoothstep(0.42, 0.62, gNoise(gw * 1.7 + 11.0));
+          moss = max(moss, smoothstep(0.86, 1.0, corner) * 0.7);
+          // Lighter worn edge on the bevel top, then occlusion down into the gaps.
+          float wear = smoothstep(0.86, 0.95, e) * (1.0 - smoothstep(0.95, 1.0, e)) * step(0.0, tl.y);
+          diffuseColor.rgb *= 1.0 - pit * 0.1 - crack * 0.35;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.42, 0.2), moss * 0.55);
+          diffuseColor.rgb *= 1.0 + wear * 0.1;
+          diffuseColor.rgb *= 1.0 - 0.38 * smoothstep(0.9, 1.0, e) - 0.45 * low;
         }
         #include <alphamap_fragment>`,
       );

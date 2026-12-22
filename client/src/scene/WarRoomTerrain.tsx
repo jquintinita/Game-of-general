@@ -1,9 +1,12 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { paintTile } from './themeMaterials.ts';
 
 /**
  * Ground for the War Room (classic) map: trampled dirt under the table and camp, grass
- * further out, a ring of low faceted hills, and low-poly trees. Built in code, no assets.
+ * further out, a ring of low faceted hills, and low-poly trees. Built in code, no assets. Map guide
+ * (2026-12-22): layered pines, a broken stone arch and low wall, slate boulders.
  * Heights are relative to the floor the table stands on (y = 0 here).
  */
 
@@ -42,11 +45,12 @@ export function terrainHeight(x: number, z: number): number {
   return Math.max(-0.05, roll) + mountain;
 }
 
-const DIRT = new THREE.Color('#5b4630');
-const MUD = new THREE.Color('#463424');
-const GRASS = new THREE.Color('#5a6a2e');
-const GRASS_DARK = new THREE.Color('#3f4f24');
-const ROCK = new THREE.Color('#6d6455');
+// Map guide palette: ochre dirt, muted olive grass, slate-grey rock.
+const DIRT = new THREE.Color('#7a5c3c');
+const MUD = new THREE.Color('#5c452e');
+const GRASS = new THREE.Color('#687040');
+const GRASS_DARK = new THREE.Color('#4f5732');
+const ROCK = new THREE.Color('#6c6f72');
 
 function groundGeometry(): THREE.BufferGeometry {
   const size = 150;
@@ -106,16 +110,38 @@ function placeTrees(): Tree[] {
   return trees;
 }
 
-const TRUNK = new THREE.Color('#5a3d24');
-const LEAVES = ['#3f6b2a', '#4d7a30', '#5b8236', '#35602a'].map((c) => new THREE.Color(c));
+const TRUNK = new THREE.Color('#5c3f26');
+const NEEDLES = ['#3e5f2c', '#4a6a31', '#557438', '#36552a'].map((c) => new THREE.Color(c));
+/** Pine tiers, bottom to top: [height above the ground, radius, cone height], per unit scale. */
+const TIERS: [number, number, number][] = [
+  [0.75, 0.78, 1.0],
+  [1.3, 0.6, 0.85],
+  [1.8, 0.42, 0.7],
+];
 
-function Trees() {
-  const trees = useMemo(placeTrees, []);
+/** A cone whose rim droops a little below its base, like a pine bough. */
+function boughGeometry(): THREE.BufferGeometry {
+  const g = new THREE.ConeGeometry(1, 1, 7, 2);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    const r = Math.hypot(p.getX(i), p.getZ(i));
+    if (y < -0.49) p.setY(i, y - 0.12 * r);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Layered drooping-cone pines on straight trunks, flat-shaded. */
+function Trees({ avoid }: { avoid: [number, number, number][] }) {
+  const trees = useMemo(
+    () => placeTrees().filter((t) => avoid.every(([x, z, r]) => Math.hypot(t.x - x, t.z - z) > r)),
+    [avoid],
+  );
   const trunks = useRef<THREE.InstancedMesh>(null);
-  const crowns = useRef<THREE.InstancedMesh>(null);
-  const tops = useRef<THREE.InstancedMesh>(null);
-  const trunkGeo = useMemo(() => new THREE.CylinderGeometry(0.12, 0.18, 1, 5), []);
-  const crownGeo = useMemo(() => new THREE.IcosahedronGeometry(0.75, 0), []);
+  const boughs = useRef<THREE.InstancedMesh>(null);
+  const trunkGeo = useMemo(() => new THREE.CylinderGeometry(0.09, 0.13, 1, 6), []);
+  const boughGeo = useMemo(boughGeometry, []);
 
   useLayoutEffect(() => {
     const m = new THREE.Matrix4();
@@ -123,20 +149,21 @@ function Trees() {
     const e = new THREE.Euler();
     const p = new THREE.Vector3();
     const sc = new THREE.Vector3();
+    const c = new THREE.Color();
     trees.forEach((t, i) => {
       q.setFromEuler(e.set(0, t.rot, 0));
       m.compose(p.set(t.x, t.y + 0.5 * t.s, t.z), q, sc.set(t.s, t.s, t.s));
       trunks.current!.setMatrixAt(i, m);
       trunks.current!.setColorAt(i, TRUNK);
-      m.compose(p.set(t.x, t.y + 1.35 * t.s, t.z), q, sc.set(t.s * 1.1, t.s * 1.0, t.s * 1.1));
-      crowns.current!.setMatrixAt(i, m);
-      crowns.current!.setColorAt(i, LEAVES[Math.floor(t.tone * LEAVES.length)]);
-      q.setFromEuler(e.set(0.3, t.rot + 1, 0.2));
-      m.compose(p.set(t.x + 0.1 * t.s, t.y + 1.95 * t.s, t.z - 0.05 * t.s), q, sc.set(t.s * 0.7, t.s * 0.75, t.s * 0.7));
-      tops.current!.setMatrixAt(i, m);
-      tops.current!.setColorAt(i, LEAVES[(Math.floor(t.tone * LEAVES.length) + 1) % LEAVES.length]);
+      const base = NEEDLES[Math.floor(t.tone * NEEDLES.length)];
+      TIERS.forEach(([h, r, ch], k) => {
+        q.setFromEuler(e.set(0, t.rot + k * 0.9, 0));
+        m.compose(p.set(t.x, t.y + h * t.s, t.z), q, sc.set(r * t.s, ch * t.s, r * t.s));
+        boughs.current!.setMatrixAt(i * 3 + k, m);
+        boughs.current!.setColorAt(i * 3 + k, c.copy(base).multiplyScalar(0.92 + k * 0.08));
+      });
     });
-    for (const im of [trunks.current!, crowns.current!, tops.current!]) {
+    for (const im of [trunks.current!, boughs.current!]) {
       im.instanceMatrix.needsUpdate = true;
       if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere();
@@ -146,17 +173,148 @@ function Trees() {
   return (
     <>
       <instancedMesh ref={trunks} args={[trunkGeo, undefined, trees.length]} castShadow raycast={() => null}>
-        <meshStandardMaterial roughness={0.9} flatShading />
+        <meshStandardMaterial roughness={0.9} />
       </instancedMesh>
-      <instancedMesh ref={crowns} args={[crownGeo, undefined, trees.length]} castShadow raycast={() => null}>
-        <meshStandardMaterial roughness={0.85} flatShading />
-      </instancedMesh>
-      <instancedMesh ref={tops} args={[crownGeo, undefined, trees.length]} castShadow raycast={() => null}>
-        <meshStandardMaterial roughness={0.85} flatShading />
+      <instancedMesh ref={boughs} args={[boughGeo, undefined, trees.length * 3]} castShadow raycast={() => null}>
+        <meshStandardMaterial roughness={0.88} flatShading />
       </instancedMesh>
     </>
   );
 }
+
+type Brick = { p: [number, number, number]; r: number; tilt: number; s: [number, number, number] };
+
+/**
+ * Ruins of chamfered stone bricks: a broken arch on two pillars and a low crumbling wall.
+ * `x, z, yaw` place each piece; bricks are laid in the piece's own frame.
+ */
+function ruinBricks(): Brick[] {
+  let seed = 7;
+  const rnd = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const out: Brick[] = [];
+  const BW = 0.5;
+  const BH = 0.26;
+  const place = (ox: number, oz: number, yaw: number, lx: number, ly: number, rot = 0, w = BW, tilt = 0) => {
+    const c = Math.cos(yaw);
+    const sn = Math.sin(yaw);
+    const jitter = (rnd() - 0.5) * 0.04;
+    out.push({
+      p: [ox + lx * c, ly, oz - lx * sn + jitter],
+      r: yaw + rot + (rnd() - 0.5) * 0.06,
+      tilt,
+      s: [w * (0.94 + rnd() * 0.08), BH, 0.34],
+    });
+  };
+  // Arch: two pillars and a half-broken semicircle on top.
+  {
+    const [ox, oz, yaw] = [-10.6, -5.2, 0.9];
+    for (const side of [-1, 1]) {
+      for (let row = 0; row < 6; row++) {
+        if (side === 1 && row > 4) continue; // one pillar a little lower
+        place(ox, oz, yaw, side * 0.95 + (row % 2 ? 0.06 : -0.06), BH / 2 + row * BH);
+      }
+    }
+    const R = 0.95;
+    for (let k = 0; k <= 8; k++) {
+      if (k >= 6) continue; // broken: the right side of the arch has fallen
+      const a = Math.PI - (k / 8) * Math.PI;
+      place(ox, oz, yaw, Math.cos(a) * R, 6 * BH + Math.sin(a) * R, 0, 0.42, a - Math.PI / 2);
+    }
+    // Fallen bricks at the foot.
+    for (let k = 0; k < 4; k++) place(ox + 0.4 + rnd() * 0.8, oz + 0.6 + rnd() * 0.6, rnd() * 3, 0, BH / 2, rnd());
+  }
+  // Low wall, crumbling toward both ends.
+  {
+    const [ox, oz, yaw] = [10.2, -4.2, -1.25];
+    for (let col = -5; col <= 5; col++) {
+      const rows = Math.max(1, Math.round(3.4 - Math.abs(col) * 0.45 + (rnd() - 0.5) * 1.2));
+      for (let row = 0; row < rows; row++) place(ox, oz, yaw, col * BW + (row % 2) * BW * 0.5, BH / 2 + row * BH);
+    }
+  }
+  return out;
+}
+
+const RUIN_STONE = ['#9a958a', '#8b877e', '#a59f92', '#7f7c76'].map((c) => new THREE.Color(c));
+
+function Ruins() {
+  const bricks = useMemo(ruinBricks, []);
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const geo = useMemo(() => new RoundedBoxGeometry(1, 1, 1, 2, 0.12), []);
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const p = new THREE.Vector3();
+    const sc = new THREE.Vector3();
+    bricks.forEach((b, i) => {
+      q.setFromEuler(e.set(0, b.r, b.tilt, 'YXZ'));
+      m.compose(p.set(b.p[0], b.p[1] + terrainHeight(b.p[0], b.p[2]), b.p[2]), q, sc.set(...b.s));
+      ref.current!.setMatrixAt(i, m);
+      ref.current!.setColorAt(i, RUIN_STONE[i % RUIN_STONE.length]);
+    });
+    ref.current!.instanceMatrix.needsUpdate = true;
+    if (ref.current!.instanceColor) ref.current!.instanceColor.needsUpdate = true;
+    ref.current!.computeBoundingSphere();
+  }, [bricks]);
+  return (
+    <instancedMesh ref={ref} args={[geo, undefined, bricks.length]} castShadow receiveShadow raycast={() => null}>
+      <meshStandardMaterial roughness={0.9} metalness={0} onUpdate={(mat) => paintTile(mat, 0.5)} />
+    </instancedMesh>
+  );
+}
+
+/** Slate-grey faceted boulders scattered round the clearing. */
+function Boulders() {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const rocks = useMemo(() => {
+    let seed = 3;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    const out: { x: number; z: number; s: number; r: number }[] = [];
+    for (let k = 0; k < 40; k++) {
+      const a = rnd() * Math.PI * 2;
+      const r = 9.6 + rnd() * 9;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      if (Math.abs(x) < 8.8 && Math.abs(z) < 7.6) continue;
+      out.push({ x, z, s: 0.25 + rnd() * rnd() * 0.9, r: rnd() * 6 });
+    }
+    return out;
+  }, []);
+  const geo = useMemo(() => new THREE.DodecahedronGeometry(1, 0), []);
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    const p = new THREE.Vector3();
+    const sc = new THREE.Vector3();
+    const c = new THREE.Color();
+    rocks.forEach((b, i) => {
+      q.setFromEuler(e.set(b.r, b.r * 1.7, b.r * 0.6));
+      m.compose(p.set(b.x, terrainHeight(b.x, b.z) + b.s * 0.45, b.z), q, sc.set(b.s * 1.2, b.s * 0.8, b.s));
+      ref.current!.setMatrixAt(i, m);
+      ref.current!.setColorAt(i, c.copy(ROCK).multiplyScalar(0.85 + (i % 4) * 0.08));
+    });
+    ref.current!.instanceMatrix.needsUpdate = true;
+    if (ref.current!.instanceColor) ref.current!.instanceColor.needsUpdate = true;
+    ref.current!.computeBoundingSphere();
+  }, [rocks]);
+  return (
+    <instancedMesh ref={ref} args={[geo, undefined, rocks.length]} castShadow receiveShadow raycast={() => null}>
+      <meshStandardMaterial roughness={0.95} flatShading />
+    </instancedMesh>
+  );
+}
+
+const RUIN_CLEAR: [number, number, number][] = [
+  [-10.6, -5.2, 2.6],
+  [10.2, -4.2, 3.4],
+];
 
 export function WarRoomTerrain({ y }: { y: number }) {
   const ground = useMemo(groundGeometry, []);
@@ -165,7 +323,9 @@ export function WarRoomTerrain({ y }: { y: number }) {
       <mesh geometry={ground} receiveShadow raycast={() => null}>
         <meshStandardMaterial vertexColors roughness={0.96} flatShading />
       </mesh>
-      <Trees />
+      <Trees avoid={RUIN_CLEAR} />
+      <Ruins />
+      <Boulders />
     </group>
   );
 }
