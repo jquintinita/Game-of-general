@@ -26,8 +26,35 @@ export function tickThemeMaterials(dt: number): void {
 }
 
 const WORLD_POS_VERT = /* glsl */ `
-  vec4 tWorld = modelMatrix * vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    vec4 tWorld = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+  #else
+    vec4 tWorld = modelMatrix * vec4(transformed, 1.0);
+  #endif
   vThemeWorld = tWorld.xyz;
+`;
+
+/** World-space value noise, for the hand-painted grain over every matte surface. */
+const NOISE_GLSL = /* glsl */ `
+  float gHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float gNoise(vec3 x) {
+    vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(gHash(i), gHash(i + vec3(1,0,0)), f.x), mix(gHash(i + vec3(0,1,0)), gHash(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(gHash(i + vec3(0,0,1)), gHash(i + vec3(1,0,1)), f.x), mix(gHash(i + vec3(0,1,1)), gHash(i + vec3(1,1,1)), f.x), f.y), f.z);
+  }
+`;
+
+/**
+ * Matte painted finish (Joseph's map guide, 2026-12-22): broad brush blotches plus fine grain
+ * over the albedo, so flat colours read as hand-painted rather than plastic.
+ */
+const GRAIN_FRAG = /* glsl */ `
+  {
+    vec3 gw = vThemeWorld;
+    float blot = gNoise(gw * 0.45) - 0.5;
+    float grain = gNoise(gw * 4.3) * 0.6 + gNoise(gw * 13.0) * 0.4 - 0.5;
+    diffuseColor.rgb *= 1.0 + blot * 0.14 + grain * 0.16;
+  }
 `;
 
 /** Wind sway in object space, scaled by height above the ground (y = 0 after lifting). */
@@ -54,6 +81,7 @@ function patch(
   mat: THREE.MeshStandardMaterial,
   key: string,
   edit: (shader: THREE.WebGLProgramParametersWithUniforms) => void,
+  grain = true,
 ): void {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uThemeTime = time;
@@ -62,8 +90,14 @@ function patch(
       .replace('#include <project_vertex>', `${WORLD_POS_VERT}\n#include <project_vertex>`);
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <common>',
-      '#include <common>\nuniform float uThemeTime;\nvarying vec3 vThemeWorld;',
+      `#include <common>\nuniform float uThemeTime;\nvarying vec3 vThemeWorld;\n${NOISE_GLSL}`,
     );
+    if (grain) {
+      shader.fragmentShader = shader.fragmentShader.replace(
+        '#include <alphamap_fragment>',
+        `${GRAIN_FRAG}\n#include <alphamap_fragment>`,
+      );
+    }
     edit(shader);
   };
   mat.customProgramCacheKey = () => `theme-${key}`;
@@ -139,7 +173,7 @@ function light(mat: THREE.MeshStandardMaterial, key: string, flicker: boolean): 
         : /* glsl */ `#include <emissivemap_fragment>
         totalEmissiveRadiance = diffuseColor.rgb * 1.15;`,
     );
-  });
+  }, false);
 }
 
 /** Gives one exported scenery material its look and motion, by its name. */
@@ -158,7 +192,15 @@ export function upgradeThemeMaterial(material: THREE.Material): void {
     case 'cloth':
       sway(mat, 'cloth', 0.05, 0.18, 4.2);
       break;
+    case 'matte':
+    case 'gloss':
+      // Faceted low-poly props: split (flat) normals on the matte environment pieces.
+      if (kind === 'matte') mat.flatShading = true;
+      mat.roughness = Math.max(mat.roughness, kind === 'matte' ? 0.92 : 0.5);
+      patch(mat, kind, () => {});
+      break;
     case 'metal':
+      patch(mat, 'metal', () => {});
       mat.metalness = 0.85;
       mat.roughness = 0.3;
       mat.envMapIntensity = 2.2;
@@ -177,4 +219,30 @@ export function upgradeThemeMaterial(material: THREE.Material): void {
       light(mat, 'flame', true);
       break;
   }
+}
+
+/**
+ * Painted stone tile for the board squares: the same grain as the scenery, plus baked occlusion
+ * that darkens each tile toward its chamfered rim so the gaps between tiles read as deep mortar.
+ * `half` is half the tile's width in its own units.
+ */
+export function paintTile(mat: THREE.MeshStandardMaterial, half: number): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vThemeWorld;\nvarying vec3 vTileLocal;')
+      .replace('#include <project_vertex>', `${WORLD_POS_VERT}\nvTileLocal = position;\n#include <project_vertex>`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vThemeWorld;\nvarying vec3 vTileLocal;\n${NOISE_GLSL}`)
+      .replace(
+        '#include <alphamap_fragment>',
+        /* glsl */ `${GRAIN_FRAG}
+        {
+          float e = max(abs(vTileLocal.x), abs(vTileLocal.z)) / ${half.toFixed(4)};
+          float low = smoothstep(0.02, -0.06, vTileLocal.y);
+          diffuseColor.rgb *= 1.0 - 0.32 * smoothstep(0.82, 1.0, e) - 0.35 * low;
+        }
+        #include <alphamap_fragment>`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'painted-tile';
 }

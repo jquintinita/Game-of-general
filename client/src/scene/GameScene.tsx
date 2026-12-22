@@ -17,12 +17,15 @@ import { Camp } from './Camp.tsx';
 import { PostFX } from './PostFX.tsx';
 import { setAmbience } from '../ui/ambience.ts';
 
-// Golden-hour look on every map (Joseph's environment guide, 2026-12-22): a peach horizon fading
-// to sunset coral above, warm fog behind the board, a low warm sun and warm bounce light.
-const SKY_TOP = '#C88A74';
-const SKY_HORIZON = '#F29B6D';
-const FOG = '#EBB08A';
-const SUN = '#FFD4A3';
+// Golden-hour look on every map (Joseph's environment and map guides, 2026-12-22): warm haze with
+// exponential horizon fog separating the background from the board, a low warm sun, a cool sky
+// fill, a soft rim light, and ACES Filmic tone mapping.
+const SKY_TOP = '#E2B88E';
+const SKY_HORIZON = '#E6D3B4';
+const FOG = '#D8C8B0';
+const SUN = '#FFE0B2';
+const SKY_FILL = '#9CB8D4';
+const FOG_DENSITY = 0.011;
 
 /** Procedural gradient dome (no network assets). */
 function Sky({ top, horizon, bottom }: { top: string; horizon: string; bottom: string }) {
@@ -80,7 +83,7 @@ function Lights({ side, sunAt }: { side: Player | null; sunAt?: [number, number]
   useFrame((_, dt) => {
     anim.light += (anim.mood - anim.light) * Math.min(1, dt * 2);
     if (key.current) key.current.intensity = 2.3 * anim.light;
-    if (hemi.current) hemi.current.intensity = 1.35 * anim.light;
+    if (hemi.current) hemi.current.intensity = 1.1 * anim.light;
   });
   // Low sun behind the hills on the viewer's left (about 18 degrees up), so it rims the pieces
   // and throws long soft shadows across the board. Mirrored for player 1, whose view is turned.
@@ -95,7 +98,7 @@ function Lights({ side, sunAt }: { side: Player | null; sunAt?: [number, number]
   }
   return (
     <>
-      <hemisphereLight ref={hemi} args={['#C9A98E', '#5C6148', 1]} />
+      <hemisphereLight ref={hemi} args={[SKY_FILL, '#6E6048', 1]} />
       <ambientLight intensity={0.1} color="#8C7A6B" />
       <directionalLight
         ref={key}
@@ -115,7 +118,9 @@ function Lights({ side, sunAt }: { side: Player | null; sunAt?: [number, number]
         shadow-radius={5}
       />
       {/* Soft warm fill from the viewer's side so faces facing the camera stay readable. */}
-      <directionalLight color={SUN} position={[5 * s, 7, 10 * s]} intensity={1.05} />
+      <directionalLight color={SUN} position={[5 * s, 7, 10 * s]} intensity={0.8} />
+      {/* Soft rim from behind on the opposite side to the sun, outlining pieces against the haze. */}
+      <directionalLight color="#FFF0DA" position={[-kx * 0.7 * s, 6.5, -Math.abs(kz) * s]} intensity={0.75} />
     </>
   );
 }
@@ -282,8 +287,8 @@ function World() {
   return (
     <>
       <color attach="background" args={[FOG]} />
-      {/* Light peach haze from just behind the board, separating it from the hills. */}
-      <fog attach="fog" args={[FOG, 18, look ? 115 : 95]} />
+      {/* Golden haze that thickens with distance, separating the hills from the board. */}
+      <fogExp2 attach="fog" args={[FOG, FOG_DENSITY]} />
       <Sky top={SKY_TOP} horizon={SKY_HORIZON} bottom={FOG} />
       <Lights side={side} sunAt={look?.sunAt} />
       {!LOW_QUALITY && (
@@ -327,7 +332,7 @@ export function GameScene() {
       shadows={LOW_QUALITY ? false : 'percentage'}
       dpr={LOW_QUALITY ? [1, 1.5] : [1, 2]}
       camera={{ fov: 42, near: 0.1, far: 200, position: [0, 10, 7.5] }}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
+      gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping }}
       onPointerMissed={() => {
         const s = useGame.getState();
         if (s.selectedId) s.selectPiece(null);

@@ -7,6 +7,7 @@ import { geo, squareTexture, TEAM_COLOR } from './assets.ts';
 import { clickSquare, isClickable, legalTargets } from './interaction.ts';
 import { setHover } from './anim.ts';
 import { WarRoomTerrain } from './WarRoomTerrain.tsx';
+import { paintTile } from './themeMaterials.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 // Golden-hour diorama board (Joseph's environment guide, 2026-12-22): sage olive and warm cream
@@ -14,7 +15,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 const OLIVE = new THREE.Color('#8E9464');
 const KHAKI = new THREE.Color('#D9D4B0');
 const TILE = 0.94;
-const TILE_BEVEL = 0.035;
+const TILE_BEVEL = 0.05; // chunky chamfer that catches the low sun
 const BRICK = '#8C4A2E';
 const UNKNOWN = new THREE.Color('#2f3440');
 const SQUARE_H = 0.12;
@@ -104,7 +105,7 @@ function Squares({ inlaid }: { inlaid: InlaidBoard }) {
         onClick={onClick}
       >
         <primitive object={tileGeometry()} attach="geometry" />
-        <meshStandardMaterial roughness={0.8} metalness={0} />
+        <meshStandardMaterial roughness={0.85} metalness={0} onUpdate={(m) => paintTile(m, TILE / 2)} />
       </instancedMesh>
       <mesh ref={hoverRef} geometry={geo.flat()} visible={false} raycast={() => null} scale={0.96}>
         <meshBasicMaterial color="#fff6d8" transparent opacity={0.18} depthWrite={false} />
@@ -253,10 +254,10 @@ function BrickCurb() {
     <group>
       <mesh position={[0, -SQUARE_H + 0.01, 0]} receiveShadow raycast={() => null}>
         <boxGeometry args={[COLS + 0.02, 0.02, ROWS + 0.02]} />
-        <meshStandardMaterial color="#4a3a28" roughness={0.95} />
+        <meshStandardMaterial color="#2e241a" roughness={0.95} />
       </mesh>
       <instancedMesh ref={ref} args={[brickGeo, undefined, bricks.length]} castShadow receiveShadow raycast={() => null}>
-        <meshStandardMaterial roughness={0.8} metalness={0} />
+        <meshStandardMaterial roughness={0.85} metalness={0} onUpdate={(m) => paintTile(m, 0.48)} />
       </instancedMesh>
       {/* Divider between the two halves. */}
       <mesh position={[0, 0.003, 0]} raycast={() => null}>
