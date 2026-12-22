@@ -203,23 +203,33 @@ const FLOOR_GLSL = /* glsl */ `
   void floorPattern(vec2 p, vec3 base, out vec3 col, out vec2 tilt, out float occ) {
     tilt = vec2(0.0); occ = 1.0; col = base;
   #if defined(FLOOR_PAVERS)
-    vec2 sz = vec2(1.02, 0.56);
+    // Large light sandstone slabs in straight running-bond rows, thin mortar, soft bevels
+    // (matched to Joseph's reference render of the Mayon terrace, 2026-12-23).
+    vec2 sz = vec2(1.24, 0.62);
     float row = floor(p.y / sz.y);
-    float off = fHash(vec2(row, 7.0)) * 0.6;
+    float off = mod(row, 2.0) * 0.5 + (fHash(vec2(row, 7.0)) - 0.5) * 0.18;
     float colI = floor(p.x / sz.x + off);
     vec2 f = vec2(fract(p.x / sz.x + off), fract(p.y / sz.y)) * sz;
     vec2 e = min(f, sz - f);
     float edge = min(e.x, e.y);
     float h = fHash(vec2(colI, row));
-    vec3 stone = mix(vec3(0.44, 0.42, 0.38), vec3(0.66, 0.62, 0.55), h);
-    stone *= 0.92 + 0.16 * gNoise(vec3(p * 3.0, h * 9.0));
-    if (fHash(vec2(colI + 3.1, row)) > 0.86) stone = mix(stone, vec3(0.68, 0.55, 0.42), 0.4);
-    float mortar = 1.0 - smoothstep(0.03, 0.05, edge);
-    float bevel = 1.0 - smoothstep(0.045, 0.12, edge);
+    float h2 = fHash(vec2(colI + 5.3, row - 2.1));
+    vec3 stone = mix(vec3(0.6, 0.57, 0.52), vec3(0.76, 0.72, 0.65), h);
+    // A few warmer, sun-bleached or greyer slabs, and soft painted mottling.
+    if (h2 > 0.85) stone *= vec3(1.04, 0.97, 0.9);
+    else if (h2 < 0.12) stone *= vec3(0.9, 0.91, 0.93);
+    stone *= 0.95 + 0.08 * (gNoise(vec3(p * 2.2, h * 9.0)) - 0.5) * 2.0;
+    // Occasional shallow crack and a moss speck.
+    float ridge = 1.0 - abs(gNoise(vec3(p * 1.8, h * 4.0)) * 2.0 - 1.0);
+    stone *= 1.0 - 0.18 * smoothstep(0.965, 0.99, ridge) * step(0.6, h2);
+    float speck = step(0.93, fHash(vec2(colI * 1.7, row * 2.3))) * (1.0 - smoothstep(0.05, 0.07, length(f - sz * vec2(0.3, 0.6))));
+    stone = mix(stone, vec3(0.42, 0.55, 0.25), speck * 0.8);
+    float mortar = 1.0 - smoothstep(0.012, 0.026, edge);
+    float bevel = 1.0 - smoothstep(0.026, 0.085, edge);
     vec2 away = vec2(f.x < sz.x * 0.5 ? -1.0 : 1.0, f.y < sz.y * 0.5 ? -1.0 : 1.0);
-    tilt = (e.x < e.y ? vec2(away.x, 0.0) : vec2(0.0, away.y)) * bevel * 0.55 * (1.0 - mortar);
-    col = mix(stone, vec3(0.2, 0.19, 0.17), mortar);
-    occ = 1.0 - 0.25 * bevel;
+    tilt = (e.x < e.y ? vec2(away.x, 0.0) : vec2(0.0, away.y)) * bevel * 0.4 * (1.0 - mortar);
+    col = mix(stone, vec3(0.36, 0.34, 0.31), mortar);
+    occ = 1.0 - 0.1 * bevel;
   #elif defined(FLOOR_PLANKS)
     float w = 0.4;
     float board = floor(p.x / w);
@@ -286,9 +296,9 @@ function addFloor(mat: THREE.MeshStandardMaterial, style: FloorStyle): void {
           #if defined(FLOOR_SAND)
             diffuseColor.rgb = mix(diffuseColor.rgb, fc, fm0);
           #else
-            // Keep a little of the baked shading (AO) from the exported colours.
-            float baked = clamp(dot(diffuseColor.rgb, vec3(0.333)) / 0.6, 0.55, 1.1);
-            diffuseColor.rgb = mix(diffuseColor.rgb, fc * fo * baked, fm0);
+            // The exported floor's own stone layout is replaced, so its mortar lines don't
+            // show through as a second grid.
+            diffuseColor.rgb = mix(diffuseColor.rgb, fc * fo, fm0);
           #endif
           }
         }
