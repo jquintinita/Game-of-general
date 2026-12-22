@@ -14,12 +14,15 @@ import { useViewMode } from './viewMode.ts';
 import { loadTheme, type LoadedTheme, type ThemeId } from './themes.ts';
 import { tickThemeMaterials } from './themeMaterials.ts';
 import { Camp } from './Camp.tsx';
+import { PostFX } from './PostFX.tsx';
 import { setAmbience } from '../ui/ambience.ts';
 
-const SKY_TOP = '#141a26';
-const SKY_HORIZON = '#7a5a3e';
-// Dusty battlefield haze around the War Room camp.
-const FOG = '#5a5142';
+// Golden-hour look on every map (Joseph's environment guide, 2026-12-22): a peach horizon fading
+// to sunset coral above, warm fog behind the board, a low warm sun and warm bounce light.
+const SKY_TOP = '#C88A74';
+const SKY_HORIZON = '#F29B6D';
+const FOG = '#EBB08A';
+const SUN = '#FFD4A3';
 
 /** Procedural gradient dome (no network assets). */
 function Sky({ top, horizon, bottom }: { top: string; horizon: string; bottom: string }) {
@@ -71,50 +74,40 @@ function Sky({ top, horizon, bottom }: { top: string; horizon: string; bottom: s
 }
 
 /** Warm key light with soft shadows, cool rim, hemisphere fill. Intensities follow the mood. */
-function Lights({
-  sun,
-  daylight,
-  fill = 1,
-  skyLight,
-}: {
-  sun: string;
-  daylight: boolean;
-  fill?: number;
-  skyLight?: string;
-}) {
+function Lights({ side }: { side: Player | null }) {
   const key = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
   useFrame((_, dt) => {
     anim.light += (anim.mood - anim.light) * Math.min(1, dt * 2);
-    if (key.current) key.current.intensity = 2.4 * anim.light;
-    if (hemi.current) hemi.current.intensity = (daylight ? 1.05 * fill : 0.75) * anim.light;
+    if (key.current) key.current.intensity = 2.3 * anim.light;
+    if (hemi.current) hemi.current.intensity = 1.35 * anim.light;
   });
+  // Low sun behind the hills on the viewer's left (about 18 degrees up), so it rims the pieces
+  // and throws long soft shadows across the board. Mirrored for player 1, whose view is turned.
+  const s = side === 1 ? -1 : 1;
   return (
     <>
-      <hemisphereLight
-        ref={hemi}
-        args={[skyLight ?? (daylight ? '#e4f2ff' : '#d6dcff'), daylight ? '#5a5a3a' : '#4a3826', 0.75]}
-        key={skyLight ?? (daylight ? 'day' : 'night')}
-      />
-      <ambientLight intensity={0.12} />
+      <hemisphereLight ref={hemi} args={['#C9A98E', '#5C6148', 1]} />
+      <ambientLight intensity={0.1} color="#8C7A6B" />
       <directionalLight
         ref={key}
-        color={sun}
-        position={[8, 11, 2]}
+        color={SUN}
+        position={[-15 * s, 5.6, -11 * s]}
         intensity={2.4}
         castShadow={!LOW_QUALITY}
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-8}
-        shadow-camera-right={8}
-        shadow-camera-top={8}
-        shadow-camera-bottom={-8}
+        shadow-camera-left={-11}
+        shadow-camera-right={11}
+        shadow-camera-top={11}
+        shadow-camera-bottom={-11}
         shadow-camera-near={1}
-        shadow-camera-far={40}
+        shadow-camera-far={50}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
-        shadow-radius={4}
+        shadow-radius={5}
       />
-      <directionalLight color="#8fb4ff" position={[-7, 6, -8]} intensity={0.7} />
+      {/* Soft warm fill from the viewer's side so faces facing the camera stay readable. */}
+      <directionalLight color={SUN} position={[5 * s, 7, 10 * s]} intensity={1.05} />
     </>
   );
 }
@@ -269,7 +262,6 @@ function World() {
   const picked = useViewMode((s) => s.theme);
   const roomMap = useGame((s) => s.view?.map ?? null);
   const classic = (roomMap ?? picked) === 'classic';
-  const fog = look?.fog ?? FOG;
 
   useFrame((_, dt) => {
     if (scenery) tickThemeMaterials(Math.min(dt, 0.1));
@@ -281,19 +273,21 @@ function World() {
 
   return (
     <>
-      <color attach="background" args={[fog]} key={`bg${fog}`} />
-      <fog attach="fog" args={look ? [fog, 34, 140] : [FOG, 34, 120]} key={`fog${fog}`} />
-      <Sky top={look?.sky ?? SKY_TOP} horizon={look?.fog ?? SKY_HORIZON} bottom={fog} />
-      <Lights sun={look?.sun ?? '#ffd9a8'} daylight={!!look} fill={look?.fill} skyLight={look?.skyLight} />
+      <color attach="background" args={[FOG]} />
+      {/* Light peach haze from just behind the board, separating it from the hills. */}
+      <fog attach="fog" args={[FOG, 18, look ? 115 : 95]} />
+      <Sky top={SKY_TOP} horizon={SKY_HORIZON} bottom={FOG} />
+      <Lights side={side} />
       {!LOW_QUALITY && (
         // Procedural studio reflections; Lightformers render locally, nothing is fetched.
         <Environment resolution={64} frames={1} environmentIntensity={0.35}>
           <Lightformer form="rect" intensity={2} color="#ffe2b8" position={[0, 6, 4]} scale={[10, 4, 1]} />
-          <Lightformer form="rect" intensity={1} color="#9fb8ff" position={[-6, 3, -6]} scale={[6, 3, 1]} />
+          <Lightformer form="rect" intensity={1} color="#ffc9a0" position={[-6, 3, -6]} scale={[6, 3, 1]} />
           <Lightformer form="ring" intensity={1.5} color="#ffb070" position={[6, 4, -2]} scale={3} />
         </Environment>
       )}
       <CameraRig side={side} themed={!!look} />
+      {!LOW_QUALITY && <PostFX />}
       {scenery && (
         <primitive
           object={scenery.scene}
