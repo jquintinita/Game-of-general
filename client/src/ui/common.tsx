@@ -16,7 +16,8 @@ export function Modal({
   title: string;
   onClose: () => void;
   children: ReactNode;
-  wide?: boolean;
+  /** 'full' uses the width of a computer screen. */
+  wide?: boolean | 'full';
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -26,7 +27,7 @@ export function Modal({
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div
-        className={`panel modal ${wide ? 'modal-wide' : ''}`}
+        className={`panel modal ${wide ? 'modal-wide' : ''} ${wide === 'full' ? 'modal-full' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}
