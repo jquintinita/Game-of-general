@@ -15,10 +15,20 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 // Map guide (2026-12-22): warm sandstone squares alternating with ochre dirt squares.
 const OLIVE = new THREE.Color('#B48A5C');
 const KHAKI = new THREE.Color('#D8C8A2');
-/** Small per-square height step, so the tiles read as separate hand-laid blocks. */
+/** Deepest that a square may sit below the board's level (see tileLift). */
+const TILE_STEP = 0.012;
+/**
+ * How far a map's floor sits below the board's level. It must clear the lowest squares plus the
+ * floor's own bumps (up to 0.02 on Mayon), or the floor covers them.
+ */
+export const FLOOR_DROP = 0.036;
+/**
+ * Small per-square height step, so the tiles read as separate hand-laid blocks. It only goes down:
+ * the highlights lie a few thousandths above the board's level and must not end up under a square.
+ */
 function tileLift(x: number, y: number): number {
   const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
-  return ((s - Math.floor(s)) - 0.5) * 0.022;
+  return -(s - Math.floor(s)) * TILE_STEP;
 }
 const TILE = 0.94;
 const TILE_BEVEL = 0.05; // chunky chamfer that catches the low sun

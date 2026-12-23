@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { Player } from '@gog/shared';
 import { useGame } from '../store.ts';
 import { anim, now } from './anim.ts';
-import { Board } from './Board.tsx';
+import { Board, FLOOR_DROP } from './Board.tsx';
 import { Pieces } from './Pieces.tsx';
 import { Commanders } from './Commanders.tsx';
 import { Particles } from './Particles.tsx';
@@ -305,12 +305,12 @@ function World() {
         <primitive
           object={scenery.scene}
           rotation-y={side === 1 ? 0 : Math.PI}
-          // A board set into the floor needs the scenery's ground level with the squares.
-          position-y={look?.board ? -(look.ground ?? -0.3) - 0.008 : 0}
+          // A board set into the floor needs the scenery's ground just below the squares.
+          position-y={look?.board ? -(look.ground ?? -0.3) - FLOOR_DROP : 0}
         />
       )}
       {scenery && look?.board && (
-        <Camp theme={scenery.id} side={side} scenery={scenery.scene} ground={look.ground ?? -0.3} />
+        <Camp theme={scenery.id} side={side} scenery={scenery.scene} ground={look.ground ?? -0.3} y={-FLOOR_DROP} />
       )}
       {/* The War Room table stands in an army camp too, on the floor around it. */}
       {classic && <Camp theme="classic" side={side} y={TABLE_FLOOR_Y} />}
