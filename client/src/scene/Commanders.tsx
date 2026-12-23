@@ -9,6 +9,7 @@ import { useGame } from '../store.ts';
 import { lighten } from './glbPieces.ts';
 import { LOW_QUALITY } from './quality.ts';
 import { T_DEATH } from './anim.ts';
+import { heads } from './heads.ts';
 import { fx } from './Particles.tsx';
 import { sfx } from '../ui/sound.ts';
 import { TEAM_COLOR } from './assets.ts';
@@ -67,6 +68,9 @@ const BULLET_SPEED = 16; // same as fx.shot's tracer
 const PLAT_H = 0.36;
 /** Chest height of a commander, board units. */
 const CHEST = PLAT_H + 0.95 * SCALE;
+
+/** Just above the cap, board units. */
+const HEAD = PLAT_H + 2.15 * SCALE;
 
 const nowS = () => performance.now() / 1000;
 
@@ -170,6 +174,19 @@ function Commander({ player, avatar, viewer }: { player: Player; avatar: AvatarI
   const [x, z] = spotFor(player, viewer, tall);
   const [ox, oz] = spotFor((1 - player) as Player, viewer, tall);
   const muzzlePos = useMemo(() => new THREE.Vector3(), []);
+
+  // Where this commander's head is on the screen, for the speech bubbles (see ui/SpeechBubble.tsx).
+  const head = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera, size }) => {
+    head.set(x, HEAD, z).project(camera);
+    heads[player] = head.z < 1 ? { x: ((head.x + 1) / 2) * size.width, y: ((1 - head.y) / 2) * size.height } : null;
+  });
+  useEffect(
+    () => () => {
+      heads[player] = null;
+    },
+    [player],
+  );
 
   useFrame((_, dt) => {
     if (!inst) return;

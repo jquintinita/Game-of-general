@@ -23,6 +23,8 @@ import {
 const SESSION_KEY = 'gog-session';
 const NAME_KEY = 'gog-name';
 const AVATAR_KEY = 'gog-avatar';
+/** Room code of a game against the computer. Real codes never contain a dash. */
+export const CPU_CODE = 'VS-CPU';
 const POLL_MS = 1000;
 const POLL_HIDDEN_MS = 4000;
 
@@ -75,6 +77,8 @@ export interface GameStore {
   offerDraw(): void;
   respondDraw(accept: boolean): void;
   rematch(): void;
+  /** Sends a chat message; resolves to false if it was not accepted. */
+  sendChat(text: string): Promise<boolean>;
   notify(text: string, kind?: Notice['kind']): void;
   dismissNotice(id: number): void;
 }
@@ -307,7 +311,7 @@ export const useGame = create<GameStore>((set, get) => {
       if (session) void act('leave');
       clearSession();
       const now = Date.now();
-      const room = Room.newRoom('VS-CPU', false, map);
+      const room = Room.newRoom(CPU_CODE, false, map);
       Room.join(room, get().name, now, get().avatar);
       // The computer commands a different service, picked at random.
       const others = AVATAR_IDS.filter((a) => a !== get().avatar);
@@ -389,6 +393,9 @@ export const useGame = create<GameStore>((set, get) => {
     },
     rematch() {
       void act('rematch');
+    },
+    sendChat(text) {
+      return act('chat', { text });
     },
     notify(text, kind = 'info') {
       const id = ++noticeId;

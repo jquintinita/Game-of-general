@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CHAT_BURST,
+  CHAT_KEEP,
+  CHAT_MAX,
+  CHAT_WINDOW_MS,
   MOVE_SECONDS,
   RECONNECT_SECONDS,
   SETUP_SECONDS,
@@ -183,5 +187,45 @@ describe('game API', () => {
     expect(r.phase).toBe('setup');
     const left = (await t.ok({ action: 'leave', ...b })).view!;
     expect(left).toMatchObject({ phase: 'finished', endReason: 'abandoned', winner: pa });
+  });
+
+  it('chat reaches both players as clean text, and only while two are in the room', async () => {
+    const t = setup();
+    const host = (await t.ok({ action: 'createRoom', name: 'Alice' })).session as Session;
+    expect(await t.call({ action: 'chat', ...host, text: 'hello?' })).toMatchObject({ ok: false });
+
+    const { a, b, pa, pb } = await startGame(t);
+    const before = (await t.ok({ action: 'poll', ...b })).view!.version;
+    await t.ok({ action: 'chat', ...a, text: '  Good\n luck\u202E <b>!</b> ' });
+    const seen = (await t.ok({ action: 'poll', ...b, since: before })).view!;
+    expect(seen.chat).toMatchObject([{ id: 1, player: pa, text: 'Good luck <b>!</b>' }]);
+    await t.ok({ action: 'chat', ...b, text: '👍'.repeat(500) });
+    const both = (await t.ok({ action: 'poll', ...a })).view!.chat;
+    expect(both.map((m) => [m.id, m.player])).toEqual([
+      [1, pa],
+      [2, pb],
+    ]);
+    expect(Array.from(both[1].text)).toHaveLength(CHAT_MAX);
+    for (const text of ['', '   ', '\u200B\u200D', 42]) {
+      expect(await t.call({ action: 'chat', ...a, text })).toMatchObject({ ok: false });
+    }
+    expect(await t.call({ action: 'chat', code: a.code, token: 'nope', text: 'hi' })).toMatchObject({ gone: true });
+  });
+
+  it('limits how fast one player can chat, and keeps only the latest messages', async () => {
+    const t = setup();
+    const { a, b } = await startGame(t);
+    for (let i = 0; i < CHAT_BURST; i++) await t.ok({ action: 'chat', ...a, text: `m${i}` });
+    expect(await t.call({ action: 'chat', ...a, text: 'more' })).toMatchObject({ ok: false });
+    await t.ok({ action: 'chat', ...b, text: 'my turn to talk' });
+    t.advance(CHAT_WINDOW_MS);
+    for (let i = 0; i < CHAT_KEEP; i++) {
+      t.advance(CHAT_WINDOW_MS / CHAT_BURST + 1);
+      await t.ok({ action: 'chat', ...a, text: `n${i}` });
+      await t.ok({ action: 'poll', ...b });
+    }
+    const chat = (await t.ok({ action: 'poll', ...b })).view!.chat;
+    expect(chat).toHaveLength(CHAT_KEEP);
+    expect(chat.at(-1)).toMatchObject({ id: CHAT_BURST + 1 + CHAT_KEEP, text: `n${CHAT_KEEP - 1}` });
   });
 });

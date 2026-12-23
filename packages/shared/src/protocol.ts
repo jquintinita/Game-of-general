@@ -32,6 +32,24 @@ export const isAvatarId = (v: unknown): v is AvatarId =>
 /** Any unknown or missing avatar falls back to the Army commander. */
 export const cleanAvatar = (v: unknown): AvatarId => (isAvatarId(v) ? v : 'army');
 
+/** Longest chat message, in characters. */
+export const CHAT_MAX = 100;
+/** Messages a room remembers. */
+export const CHAT_KEEP = 40;
+/** A player may send this many messages in any CHAT_WINDOW_MS. */
+export const CHAT_BURST = 5;
+export const CHAT_WINDOW_MS = 10_000;
+
+/** One chat message. Players in the room see all of them; the text is plain, never markup. */
+export interface ChatMessage {
+  /** Counts up from 1 within a room. */
+  id: number;
+  player: Player;
+  text: string;
+  /** Server time, epoch ms. */
+  at: number;
+}
+
 export type RoomPhase = 'waiting' | 'setup' | 'playing' | 'finished';
 
 export interface SeatView {
@@ -91,6 +109,8 @@ export interface RoomView {
   moveCount: number;
   /** Every move of this game, oldest first, with ranks only where you may know them. */
   log: LogEntry[];
+  /** The latest chat messages, oldest first. Kept through a rematch. */
+  chat: ChatMessage[];
 }
 
 /**
@@ -107,6 +127,7 @@ export type ApiRequest =
   | { action: 'resign'; code: string; token: string }
   | { action: 'offerDraw'; code: string; token: string }
   | { action: 'respondDraw'; code: string; token: string; accept: boolean }
+  | { action: 'chat'; code: string; token: string; text: string }
   | { action: 'rematch'; code: string; token: string }
   | { action: 'leave'; code: string; token: string };
 

@@ -1,5 +1,6 @@
 import { useCallback, useState, type PointerEvent } from 'react';
-import { useGame } from '../store.ts';
+import { CPU_CODE, useGame } from '../store.ts';
+import { Chat } from './Chat.tsx';
 import { ConnectionBanner, Notices, UtilityButtons } from './common.tsx';
 import { GameOver } from './GameOver.tsx';
 import { useSoundEffects } from './hooks.ts';
@@ -29,10 +30,17 @@ export function Overlay() {
   else if (view.phase === 'playing') screen = <PlayingHud view={view} />;
   else screen = <GameOver view={view} />;
 
+  // Two people only: there is nobody to talk to in a game against the computer.
+  const chat = view && view.phase !== 'waiting' && view.code !== CPU_CODE;
+
   return (
-    <div className={`ui-root phase-${view?.phase ?? 'lobby'}`} onPointerDownCapture={onPointerDown}>
+    <div
+      className={`ui-root phase-${view?.phase ?? 'lobby'} ${chat ? 'has-chat' : ''}`}
+      onPointerDownCapture={onPointerDown}
+    >
       <ConnectionBanner />
       {screen}
+      {chat && <Chat key={view.code} view={view} />}
       <UtilityButtons onRules={openRules} />
       <Notices />
       {rules && <HowToPlay onClose={closeRules} />}
