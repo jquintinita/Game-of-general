@@ -373,8 +373,16 @@ export function Notices() {
   );
 }
 
+/** A piece's picture, in the uniform of the player's own commander. */
 export function PieceImg({ art, alt, className }: { art: string; alt: string; className?: string }) {
+  const avatar = useGame((s) => s.avatar);
   return (
-    <img className={className ?? 'piece-img'} src={`/pieces/${art}.webp`} alt={alt} draggable={false} loading="lazy" />
+    <img
+      className={className ?? 'piece-img'}
+      src={`/pieces/${avatar}/${art}.webp`}
+      alt={alt}
+      draggable={false}
+      loading="lazy"
+    />
   );
 }

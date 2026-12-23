@@ -31,7 +31,7 @@ export interface RankInfo {
   name: string;
   short: string;
   count: number;
-  /** Image file name under /pieces/ in the client. */
+  /** Image file name under /pieces/<branch>/ in the client. */
   art: string;
 }
 
