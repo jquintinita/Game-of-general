@@ -1,6 +1,6 @@
 """Builds every Game of the Generals piece in the smooth chibi style.
 
-Usage: python gog_smooth.py RANK BRANCH OUT_DIR [--look | --final]
+Usage: python gog_smooth.py RANK BRANCH OUT_DIR [--look | --final | --icon]
 
 RANK is a key of RANKS below, BRANCH is army, navy, marines or airforce. Each piece is the same man as in
 general5_smooth.py (--base), wearing the uniform of his rank, with his own
@@ -1593,10 +1593,14 @@ def main():
     bpy.context.scene.cycles.adaptive_threshold = .05
     tall = get("flagpole") or get("radio")
     G.aim(cam, *((24, (.10, 0, 1.12), 3.25, 1.0, 43) if get("flagpole") else (24, (.02, 0, .94), 2.85, .95, 43)))
-    if MODE == "thumb":         # cut-out for the commander picker, see thumbs.py
+    if MODE in ("thumb", "icon"):
         for name in ("Backdrop", "Floor"):
             bpy.data.objects[name].hide_render = True
         bpy.context.scene.render.film_transparent = True
+        if MODE == "icon":      # whole-figure cut-out for the How to play list, see icons.py
+            G.shoot(parts, "icon.png", (336, 520), 24, 0, 13)
+            return
+        # cut-out for the commander picker, see thumbs.py
         G.aim(cam, 20, (.0, 0, 1.24), 3.1, 1.25, 62)
         G.shoot(parts, "thumb.png", (512, 544), 24, 0, 13)
         return

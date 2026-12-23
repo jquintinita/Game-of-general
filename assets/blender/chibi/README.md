@@ -10,6 +10,7 @@ the 4 commanders who stand beside the board and their pictures in the lobby; the
 | `gog_game.py` | The game version: about 6,000 triangles, baked textures, a skeleton and the moves. |
 | `pack.mjs` | Shrinks the game versions for the web and brightens dark cloth a little. |
 | `thumbs.py` | Puts the commanders' cut-out pictures on the lobby's background colours. |
+| `icons.py` | Crops the pieces' cut-out pictures for How to play and the setup rank list. |
 | `lineup.py` | Group pictures of the detailed figures. |
 
 Needs Blender as a Python module (`pip install bpy pillow`, Python 3.13) and, for `pack.mjs`, the npm packages named at
@@ -23,6 +24,8 @@ node pack.mjs raw ../../../client/public/models
 python gog_game.py commander navy raw 10000 --poses                # a commander has more triangles
 python gog_smooth.py commander navy thumbs/navy --thumb            # all 4 branches, then:
 python thumbs.py thumbs ../../../client/public/avatars
+python gog_smooth.py major navy icons/navy-major --icon             # all 60, about 6 s each at 4 at a time, then:
+python icons.py icons ../../../client/public/pieces
 ```
 
 The commanders' clips and the nodes `PropR`, `PropL`, `Pistol` and `Muzzle` are used by `client/src/scene/Commanders.tsx`;

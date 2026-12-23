@@ -687,7 +687,7 @@ body,
 }
 .rank-row {
   display: grid;
-  grid-template-columns: 44px 1fr auto;
+  grid-template-columns: 54px 1fr auto;
   align-items: center;
   gap: 10px;
   padding: 4px 8px;
@@ -696,8 +696,8 @@ body,
   border: 1px solid rgba(214, 178, 94, 0.08);
 }
 .rank-img {
-  width: 44px;
-  height: 44px;
+  width: 54px;
+  height: 84px;
   object-fit: contain;
   filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6));
 }
@@ -856,8 +856,9 @@ body,
 }
 .legend-img {
   width: 38px;
-  height: 38px;
-  object-fit: contain;
+  height: 42px;
+  object-fit: cover;
+  object-position: top; /* head and chest: the whole figure is too small here */
   filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6));
 }
 .legend-short {
