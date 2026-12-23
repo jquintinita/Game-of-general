@@ -4,6 +4,7 @@ import { themeInfo } from '../scene/themes.ts';
 import { useViewMode } from '../scene/viewMode.ts';
 import { ThemePicker } from './common.tsx';
 import { AvatarPicker } from './AvatarPicker.tsx';
+import { Sign } from './Metal.tsx';
 
 /** The `?room=CODE` invite param is consumed once per page load. */
 let inviteConsumed = false;
@@ -77,17 +78,9 @@ export function Lobby({ onRules }: { onRules: () => void }) {
     <div className="screen lobby">
       {picking && <ThemePicker onClose={() => setPicking(false)} />}
       <div className="panel lobby-card rise-in">
-        <div className="crest" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="56" height="56">
-            <path
-              d="M32 4l6.5 13.2 14.5 2.1-10.5 10.2 2.5 14.5L32 37.2 19 44l2.5-14.5L11 19.3l14.5-2.1z"
-              fill="currentColor"
-            />
-            <path d="M14 50h36M18 56h28" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-          </svg>
-        </div>
-        <h1 className="title display">Game of the Generals</h1>
-        <p className="subtitle">Salpakan</p>
+        <h1 className="title">
+          <Sign name="title" text="Game of the Generals. Salpakan, online 3D" />
+        </h1>
 
         <label className="field">
           <span className="field-label">Your name</span>

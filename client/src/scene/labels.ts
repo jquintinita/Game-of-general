@@ -8,44 +8,71 @@ import { TEAM_ACCENT } from './models.ts';
  */
 const textures = new Map<string, { tex: THREE.CanvasTexture; aspect: number }>();
 
+/** Canvas pixels per CSS pixel, for crisp text on high-DPI screens. */
+const PX = 4;
+const FONT = `800 ${15 * PX}px 'Big Shoulders Display', 'Arial Narrow', Impact, sans-serif`;
+
+/** A small metal tag: a dark plate with cut corners, a rim in the team's colour and raised gold letters. */
+function draw(c: HTMLCanvasElement, text: string, owner: Player) {
+  const ctx = c.getContext('2d')!;
+  const { width: w, height: h } = c;
+  const cut = 4.5 * PX;
+  const e = PX;
+  ctx.clearRect(0, 0, w, h);
+  ctx.beginPath();
+  ctx.moveTo(e + cut, e);
+  ctx.lineTo(w - e - cut, e);
+  ctx.lineTo(w - e, e + cut);
+  ctx.lineTo(w - e, h - e - cut);
+  ctx.lineTo(w - e - cut, h - e);
+  ctx.lineTo(e + cut, h - e);
+  ctx.lineTo(e, h - e - cut);
+  ctx.lineTo(e, e + cut);
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(33, 37, 26, 0.92)';
+  ctx.fill();
+  ctx.lineWidth = 1.4 * PX;
+  ctx.strokeStyle = TEAM_ACCENT[owner];
+  ctx.stroke();
+  ctx.font = FONT;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const y = h / 2 + 0.4 * PX;
+  ctx.fillStyle = '#7d5723';
+  for (let d = 1.4 * PX; d > 0; d--) ctx.fillText(text, w / 2, y + d);
+  const lit = ctx.createLinearGradient(0, h * 0.2, 0, h * 0.8);
+  lit.addColorStop(0, '#fff0c4');
+  lit.addColorStop(1, '#eebf69');
+  ctx.fillStyle = lit;
+  ctx.fillText(text, w / 2, y);
+}
+
 function labelTexture(rank: Rank, owner: Player) {
   const key = `${rank}:${owner}`;
   let t = textures.get(key);
   if (!t) {
     const text = rankInfo(rank).short;
-    const scale = 4; // canvas pixels per CSS pixel, for crisp text on high-DPI screens
-    const font = `700 ${11 * scale}px system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif`;
     const c = document.createElement('canvas');
-    const ctx = c.getContext('2d')!;
-    ctx.font = font;
-    const w = Math.ceil(ctx.measureText(text).width + 14 * scale);
-    const h = 18 * scale;
-    c.width = w;
-    c.height = h;
-    const r = 6 * scale;
-    ctx.beginPath();
-    ctx.roundRect(scale, scale, w - 2 * scale, h - 2 * scale, r);
-    ctx.fillStyle = 'rgba(20, 22, 16, 0.78)';
-    ctx.fill();
-    ctx.lineWidth = scale;
-    ctx.strokeStyle = TEAM_ACCENT[owner];
-    ctx.stroke();
-    ctx.font = font;
-    ctx.fillStyle = '#fff8e6';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, w / 2, h / 2 + scale * 0.5);
+    c.width = Math.round((text.length * 7 + 15) * PX);
+    c.height = 21 * PX;
+    draw(c, text, owner);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
-    t = { tex, aspect: w / h };
+    t = { tex, aspect: c.width / c.height };
     textures.set(key, t);
+    // The first tags may come before the letters have been downloaded.
+    if (!document.fonts.check(FONT))
+      document.fonts.load(FONT).then(() => {
+        draw(c, text, owner);
+        tex.needsUpdate = true;
+      });
   }
   return t;
 }
 
 /** Height of a label on screen, as a fraction of the viewport height. */
-const LABEL_H = 0.021;
+const LABEL_H = 0.024;
 
 /** A label sprite for one piece; the caller fades it through `material.opacity`. */
 export function makeLabelSprite(rank: Rank, owner: Player): THREE.Sprite {

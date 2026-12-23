@@ -6,6 +6,7 @@ import { useSecondsLeft } from './hooks.ts';
 import { sfx } from './sound.ts';
 import { T_DEATH } from '../scene/anim.ts';
 import { MoveLog } from './MoveLog.tsx';
+import { Digits, Sign, type SignName } from './Metal.tsx';
 import { AVATAR_NAMES, avatarThumb } from './AvatarPicker.tsx';
 
 function PlayerChip({ view, player, side }: { view: RoomView; player: Player; side: 'left' | 'right' }) {
@@ -31,7 +32,10 @@ function PlayerChip({ view, player, side }: { view: RoomView; player: Player; si
           {seat && !seat.connected && <span className="offline-dot" title="Disconnected" />}
         </span>
         <span className="chip-stats" title={`${remaining} pieces remaining, ${lost} lost`}>
-          <b>{remaining}</b> left<span className="chip-lost"> · {lost} lost</span>
+          <b>
+            <Digits text={String(remaining)} />
+          </b>{' '}
+          left<span className="chip-lost"> · {lost} lost</span>
         </span>
       </div>
     </div>
@@ -66,12 +70,14 @@ function TurnRing({ deadline, mine }: { deadline: number | null; mine: boolean }
           transform="rotate(-90 26 26)"
         />
       </svg>
-      <span className="ring-num">{secs ?? '–'}</span>
+      <span className="ring-num">
+        <Digits text={secs == null ? '-' : String(secs)} red={urgent} />
+      </span>
     </div>
   );
 }
 
-type Toast = { key: number; text: string; tone: 'good' | 'bad' | 'even' };
+type Toast = { key: number; text: string; sign: SignName };
 
 function useChallengeToast(view: RoomView): Toast | null {
   const lm = view.lastMove;
@@ -87,10 +93,10 @@ function useChallengeToast(view: RoomView): Toast | null {
     const iAttacked = lm.player === view.you;
     const outcome = lm.challenge.outcome;
     let t: Toast;
-    if (outcome === 'split') t = { key: lm.seq, text: 'Both pieces eliminated', tone: 'even' };
+    if (outcome === 'split') t = { key: lm.seq, text: 'Both pieces eliminated', sign: 'split' };
     else if ((outcome === 'attacker') === iAttacked)
-      t = { key: lm.seq, text: 'Your piece won the challenge', tone: 'good' };
-    else t = { key: lm.seq, text: 'Your piece was eliminated', tone: 'bad' };
+      t = { key: lm.seq, text: 'Your piece won the challenge', sign: 'won' };
+    else t = { key: lm.seq, text: 'Your piece was eliminated', sign: 'lost' };
     setPending(t);
   }, [seq, lm, view.you]);
 
@@ -135,8 +141,8 @@ export function PlayingHud({ view }: { view: RoomView }) {
       </div>
 
       <div className="banner-wrap">
-        <div key={`${view.turn}`} className={`turn-banner ${mine ? 'mine' : 'theirs'} ${TEAM[view.turn]}`}>
-          {mine ? 'Your move' : "Opponent's move"}
+        <div key={`${view.turn}`} className={`turn-banner ${mine ? 'mine' : 'theirs'}`}>
+          {mine ? <Sign name="your-move" text="Your move" /> : <Sign name="their-move" text="Opponent's move" />}
         </div>
         {view.yourFlagPending && (
           <div className="flag-alert panel">Your Flag reached the far row — survive one turn!</div>
@@ -149,8 +155,8 @@ export function PlayingHud({ view }: { view: RoomView }) {
       </div>
 
       {toast && (
-        <div key={toast.key} className={`clash-toast ${toast.tone}`} role="status">
-          {toast.text}
+        <div key={toast.key} className="clash-toast" role="status">
+          <Sign name={toast.sign} text={toast.text} />
         </div>
       )}
 
