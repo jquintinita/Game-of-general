@@ -69,6 +69,8 @@ export class GameApi {
         return this.act(req.code, req.token, (room, p) => R.offerDraw(room, p));
       case 'respondDraw':
         return this.act(req.code, req.token, (room, p) => R.respondDraw(room, p, req.accept));
+      case 'chat':
+        return this.act(req.code, req.token, (room, p, now) => R.sendChat(room, p, req.text, now));
       case 'rematch':
         return this.act(req.code, req.token, (room, p, now) => R.requestRematch(room, p, now));
       case 'leave':
@@ -247,6 +249,8 @@ function parseRequest(input: unknown): ApiRequest {
     }
     case 'respondDraw':
       return { action: 'respondDraw', code, token, accept: b.accept === true };
+    case 'chat':
+      return { action: 'chat', code, token, text: typeof b.text === 'string' ? b.text.slice(0, 1000) : '' };
     case 'resign':
     case 'offerDraw':
     case 'rematch':

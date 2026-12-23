@@ -167,6 +167,13 @@ export const sfx = {
     noise(a.ac, a.out, { dur: 0.14, freq: 4200, q: 2.2, gain: 0.32 * k });
     tone(a.ac, a.out, { start: 0.04, freq: 2600, to: 1900, type: 'triangle', dur: 0.18, gain: 0.06 * k });
   },
+  /** A soft two-note pop: the opponent said something. */
+  chat() {
+    const a = audio();
+    if (!a) return;
+    tone(a.ac, a.out, { freq: 520, to: 760, type: 'sine', dur: 0.09, gain: 0.2 });
+    tone(a.ac, a.out, { freq: 780, to: 1040, type: 'sine', start: 0.08, dur: 0.1, gain: 0.16 });
+  },
   turn() {
     const a = audio();
     if (!a) return;

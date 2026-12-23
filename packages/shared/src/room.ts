@@ -1,4 +1,8 @@
 import {
+  CHAT_BURST,
+  CHAT_KEEP,
+  CHAT_MAX,
+  CHAT_WINDOW_MS,
   MOVE_SECONDS,
   ONLINE_SECONDS,
   RECONNECT_SECONDS,
@@ -13,6 +17,7 @@ import {
   resign,
   validatePlacement,
   viewFor,
+  type ChatMessage,
   type EndReason,
   type GameState,
   type LastMove,
@@ -55,6 +60,8 @@ export interface RoomData {
   rematchFrom: Player | null;
   firstPlayer: Player;
   seq: number;
+  /** Missing on rooms saved before chat existed. */
+  chat?: ChatMessage[];
 }
 
 /** Last time each seat polled, epoch ms (0 = never). Stored separately so polls stay cheap. */
@@ -84,6 +91,21 @@ export function cleanName(name: unknown): string {
           .slice(0, 20)
       : '';
   return s || 'Soldier';
+}
+
+/** One line of plain text: no control, invisible or text-direction characters, and no stacks of accents. */
+export function cleanChat(text: unknown): string {
+  if (typeof text !== 'string') return '';
+  const s = text
+    .normalize('NFC')
+    .replace(/[\s\p{Cc}]+/gu, ' ')
+    // The zero-width joiners (200C, 200D) stay: emoji and some scripts need them.
+    .replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '')
+    .replace(/(\p{Mn}{3})\p{Mn}+/gu, '$1')
+    .trim();
+  const cut = Array.from(s).slice(0, CHAT_MAX).join('').trim();
+  // Nothing visible left (joiners or accents alone).
+  return /[^\s\p{Cf}\p{M}]/u.test(cut) ? cut : '';
 }
 
 export function newRoom(code: string, isPublic: boolean, map: MapId = 'classic'): RoomData {
@@ -198,6 +220,17 @@ export function requestRematch(room: RoomData, player: Player, now: number): str
   return null;
 }
 
+export function sendChat(room: RoomData, player: Player, text: string, now: number): string | null {
+  if (room.phase === 'waiting') return 'Nobody to talk to yet';
+  const clean = cleanChat(text);
+  if (!clean) return 'Write a message first';
+  const chat = room.chat ?? [];
+  const recent = chat.filter((m) => m.player === player && now - m.at < CHAT_WINDOW_MS);
+  if (recent.length >= CHAT_BURST) return 'Too many messages, wait a few seconds';
+  room.chat = [...chat, { id: (chat.at(-1)?.id ?? 0) + 1, player, text: clean, at: now }].slice(-CHAT_KEEP);
+  return null;
+}
+
 /**
  * Applies anything time has decided since the last request: setup or move deadlines, and
  * players who stopped polling. Returns true if the room changed.
@@ -258,6 +291,7 @@ export function roomView(room: RoomData, player: Player, now: number, seen: Seen
     yourFlagPending: g?.pendingFlag?.player === player,
     moveCount: g?.history.length ?? 0,
     log: g ? moveLog(g, player) : [],
+    chat: room.chat ?? [],
   };
 }
 
