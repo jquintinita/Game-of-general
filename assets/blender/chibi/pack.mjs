@@ -1,0 +1,48 @@
+/**
+ * Gets the raw piece GLBs from gog_game.py ready for the web: lifts the dark cloth a little (the
+ * game's evening light is dimmer than the studio), then shrinks textures, moves and geometry.
+ *
+ *   npm i --no-save @gltf-transform/core @gltf-transform/functions @gltf-transform/extensions sharp meshoptimizer
+ *   node pack.mjs RAW_DIR OUT_DIR        RAW_DIR/army_spy.glb becomes OUT_DIR/army/spy.glb
+ */
+import { mkdirSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import { dedup, meshopt, prune, resample } from '@gltf-transform/functions';
+import { MeshoptEncoder } from 'meshoptimizer';
+import sharp from 'sharp';
+
+const [raw, out] = process.argv.slice(2);
+/** Exponent on the 0..1 picture values: below 1 brightens the darks and leaves white alone. */
+const LIFT = Number(process.env.LIFT ?? 0.78);
+const curve = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255) ** LIFT));
+
+await MeshoptEncoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+
+for (const file of readdirSync(raw).filter((f) => f.endsWith('.glb'))) {
+  const [branch, rank] = file.slice(0, -4).split('_');
+  const doc = await io.read(join(raw, file));
+  for (const m of doc.getRoot().listMaterials()) {
+    const base = m.getBaseColorTexture();
+    if (base) {
+      const { data, info } = await sharp(base.getImage()).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      for (let i = 0; i < data.length; i++) data[i] = curve[data[i]];
+      base.setImage(await sharp(data, { raw: info }).webp({ quality: 82 }).toBuffer());
+    }
+    for (const t of [m.getNormalTexture(), m.getMetallicRoughnessTexture()])
+      if (t) t.setImage(await sharp(t.getImage()).webp({ quality: 74 }).toBuffer());
+  }
+  // keepLeaves: the empty "FlagCloth" node marks where the game hangs its waving flag.
+  await doc.transform(
+    prune({ keepLeaves: true }),
+    dedup(),
+    resample(),
+    meshopt({ encoder: MeshoptEncoder, level: 'high' }),
+  );
+  mkdirSync(join(out, branch), { recursive: true });
+  const path = join(out, branch, `${rank}.glb`);
+  await io.write(path, doc);
+  console.log(path, Math.round(statSync(path).size / 1024), 'KB');
+}

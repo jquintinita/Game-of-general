@@ -1,8 +1,8 @@
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import { Rank, cleanAvatar, type Player } from '@gog/shared';
-import { useGame } from '../store.ts';
+import { AVATAR_IDS, Rank, cleanAvatar, type Player } from '@gog/shared';
+import { useGame, type GameStore } from '../store.ts';
 import { geo, squareTexture, blobTexture } from './assets.ts';
 import {
   anim,
@@ -43,9 +43,31 @@ import {
 } from './models.ts';
 import { makeLabelSprite, sizeLabelSprite } from './labels.ts';
 import { useViewMode } from './viewMode.ts';
-import { preloadGlbPieces, useGlbPiece, type ClipName } from './glbPieces.ts';
+import { preloadArmy, useGlbPiece, type ClipName } from './glbPieces.ts';
 
-preloadGlbPieces();
+/**
+ * The uniform a side wears: the branch of the commander its player picked. The lobby's backdrop
+ * shows the player's own pick against the next branch.
+ */
+function uniformOf(s: GameStore, owner: Player) {
+  if (s.view) return cleanAvatar(s.view.seats[owner]?.avatar);
+  const mine = AVATAR_IDS.indexOf(s.avatar);
+  return AVATAR_IDS[(mine + owner) % AVATAR_IDS.length];
+}
+
+// Download the player's own army first, and the opponent's once a game has both players.
+void preloadArmy(useGame.getState().avatar);
+let armies = '';
+useGame.subscribe((s) => {
+  if (!s.view) return;
+  const { seats, you } = s.view;
+  if (!seats[0] || !seats[1]) return;
+  const mine = uniformOf(s, you);
+  const theirs = uniformOf(s, you === 0 ? 1 : 0);
+  if (armies === mine + theirs) return;
+  armies = mine + theirs;
+  void preloadArmy(mine).then(() => preloadArmy(theirs));
+});
 
 export interface PieceItem {
   key: string;
@@ -153,7 +175,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
   }, [key, rank]);
 
   // Soldiers wear the uniform of the commander their player picked.
-  const uniform = useGame((s) => cleanAvatar(s.view?.seats[item.owner]?.avatar));
+  const uniform = useGame((s) => uniformOf(s, item.owner));
   const glb = useGlbPiece(rank, uniform);
   const glbRef = useRef(glb);
   glbRef.current = glb;
@@ -474,7 +496,8 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     const hg0 = hiddenGlbRef.current;
     const useGlb = !!g0 && !showHidden;
     const useHiddenGlb = !!hg0 && showHidden;
-    body.visible = !useGlb && !useHiddenGlb;
+    // The old code-built figure only stands in when a model can't be downloaded, not while it loads.
+    body.visible = !useGlb && !useHiddenGlb && (showHidden ? hg0 : g0) !== undefined;
     if (g0) g0.root.visible = useGlb;
     if (hg0) hg0.root.visible = useHiddenGlb;
     const g = useGlb ? g0 : useHiddenGlb ? hg0 : null;
@@ -491,7 +514,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
       lab.material.opacity = fade;
     }
     const cl = clothRef.current;
-    if (cl) cl.visible = !showHidden && !g;
+    if (cl) cl.visible = !showHidden && body.visible;
 
     // Idle: gentle breathing and sway, desynced per piece.
     const breathe = 1 + Math.sin(t * 2.2 + variant.phase) * 0.012;
