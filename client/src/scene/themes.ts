@@ -2,7 +2,17 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { MapId } from '@gog/shared';
 import { LOW_QUALITY } from './quality.ts';
-import { upgradeThemeMaterial } from './themeMaterials.ts';
+import { upgradeThemeMaterial, type FloorStyle } from './themeMaterials.ts';
+
+/** Each map's main floor, drawn in detail by the scenery shader. */
+const FLOORS: Partial<Record<string, FloorStyle>> = {
+  mayon: 'pavers',
+  intramuros: 'pavers',
+  rizal_park: 'pavers',
+  banaue: 'pavers',
+  chocolate_hills: 'planks',
+  boracay: 'sand',
+};
 
 /** Board themes: the classic war-room table, or a blocky Philippine landmark around the board. */
 export type ThemeId = MapId;
@@ -45,6 +55,11 @@ export interface ThemeLook {
    * stone tiles with painted lines, and the scenery is lifted so its ground is level with them.
    */
   board?: { light: string; dark: string; line: string; corner?: string };
+  /**
+   * Optional: where the map paints its sun, as Blender ground coordinates [x, y] (the same numbers
+   * the builder uses). The key light then shines from that side, so highlights and shadows match.
+   */
+  sunAt?: [number, number];
   /** Optional: loudness of the map's background audio (client/public/audio/<id>.mp3), 0 to 1. */
   audioVolume?: number;
 }
@@ -102,7 +117,7 @@ export function loadTheme(id: Exclude<ThemeId, 'classic'>): Promise<LoadedTheme>
         m.receiveShadow = !LOW_QUALITY;
         m.raycast = () => {};
         clearCameraCorridor(m.geometry);
-        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) upgradeThemeMaterial(mat);
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) upgradeThemeMaterial(mat, FLOORS[id]);
       });
       return { look, scene: gltf.scene };
     });

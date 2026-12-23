@@ -2423,6 +2423,7 @@ def theme_boracay():
     for (x, y, z, s_) in ((-34, -84, 15, 2.0), (-10, -95, 20, 1.6), (26, -88, 16, 2.2), (52, -76, 13, 1.6), (-56, -74, 12, 1.5)):
         lowpoly_cloud(x, y, z, s_, r)
     return dict(sky="#f39a78", fog="#ffcfa6", sun="#ffc284", fill=0.7, skyLight="#ffe3c6", hideTable=True,
+                sunAt=[1.0, -46.0],  # the painted sun (SX, SY above), so the key light comes from it
                 board=dict(light="#f2e3c4", dark="#dcc69c", line="#fffaf0", corner="#f07a55"))
 
 # ------------------------------------------------------------------ low-poly trees and clouds
