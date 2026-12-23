@@ -14,12 +14,18 @@ import { useViewMode } from './viewMode.ts';
 import { loadTheme, type LoadedTheme, type ThemeId } from './themes.ts';
 import { tickThemeMaterials } from './themeMaterials.ts';
 import { Camp } from './Camp.tsx';
+import { PostFX } from './PostFX.tsx';
 import { setAmbience } from '../ui/ambience.ts';
 
-const SKY_TOP = '#141a26';
-const SKY_HORIZON = '#7a5a3e';
-// Dusty battlefield haze around the War Room camp.
-const FOG = '#5a5142';
+// Golden-hour look on every map (Joseph's environment and map guides, 2026-12-22): warm haze with
+// exponential horizon fog separating the background from the board, a low warm sun, a cool sky
+// fill, a soft rim light, and ACES Filmic tone mapping.
+const SKY_TOP = '#D9B58A';
+const SKY_HORIZON = '#E9D3A6';
+const FOG = '#DCC59E';
+const SUN = '#FFD59C';
+const SKY_FILL = '#9CB8D4';
+const FOG_DENSITY = 0.0075;
 
 /** Procedural gradient dome (no network assets). */
 function Sky({ top, horizon, bottom }: { top: string; horizon: string; bottom: string }) {
@@ -71,50 +77,50 @@ function Sky({ top, horizon, bottom }: { top: string; horizon: string; bottom: s
 }
 
 /** Warm key light with soft shadows, cool rim, hemisphere fill. Intensities follow the mood. */
-function Lights({
-  sun,
-  daylight,
-  fill = 1,
-  skyLight,
-}: {
-  sun: string;
-  daylight: boolean;
-  fill?: number;
-  skyLight?: string;
-}) {
+function Lights({ side, sunAt }: { side: Player | null; sunAt?: [number, number] }) {
   const key = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
   useFrame((_, dt) => {
     anim.light += (anim.mood - anim.light) * Math.min(1, dt * 2);
-    if (key.current) key.current.intensity = 2.4 * anim.light;
-    if (hemi.current) hemi.current.intensity = (daylight ? 1.05 * fill : 0.75) * anim.light;
+    if (key.current) key.current.intensity = 2.9 * anim.light;
+    if (hemi.current) hemi.current.intensity = 0.98 * anim.light;
   });
+  // Low sun behind the hills on the viewer's left (about 18 degrees up), so it rims the pieces
+  // and throws long soft shadows across the board. Mirrored for player 1, whose view is turned.
+  // A map that paints its own sun (Boracay) moves the light there instead. The scenery is turned
+  // half a turn for player 0, so Blender (x, y) lands at (-x, y) in the scene.
+  const s = side === 1 ? -1 : 1;
+  let kx = -15, kz = -11;
+  if (sunAt) {
+    const len = Math.hypot(sunAt[0], sunAt[1]) || 1;
+    kx = (-sunAt[0] / len) * 18.6;
+    kz = (sunAt[1] / len) * 18.6;
+  }
   return (
     <>
-      <hemisphereLight
-        ref={hemi}
-        args={[skyLight ?? (daylight ? '#e4f2ff' : '#d6dcff'), daylight ? '#5a5a3a' : '#4a3826', 0.75]}
-        key={skyLight ?? (daylight ? 'day' : 'night')}
-      />
-      <ambientLight intensity={0.12} />
+      <hemisphereLight ref={hemi} args={[SKY_FILL, '#6E6048', 1]} />
+      <ambientLight intensity={0.1} color="#8C7A6B" />
       <directionalLight
         ref={key}
-        color={sun}
-        position={[8, 11, 2]}
+        color={SUN}
+        position={[kx * s, 4.6, kz * s]}
         intensity={2.4}
         castShadow={!LOW_QUALITY}
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-8}
-        shadow-camera-right={8}
-        shadow-camera-top={8}
-        shadow-camera-bottom={-8}
+        shadow-camera-left={-11}
+        shadow-camera-right={11}
+        shadow-camera-top={11}
+        shadow-camera-bottom={-11}
         shadow-camera-near={1}
-        shadow-camera-far={40}
+        shadow-camera-far={50}
         shadow-bias={-0.0004}
         shadow-normalBias={0.03}
-        shadow-radius={4}
+        shadow-radius={5}
       />
-      <directionalLight color="#8fb4ff" position={[-7, 6, -8]} intensity={0.7} />
+      {/* Soft warm fill from the viewer's side so faces facing the camera stay readable. */}
+      <directionalLight color={SUN} position={[5 * s, 7, 10 * s]} intensity={0.9} />
+      {/* Soft rim from behind on the opposite side to the sun, outlining pieces against the haze. */}
+      <directionalLight color="#FFF0DA" position={[-kx * 0.7 * s, 6.5, -Math.abs(kz) * s]} intensity={0.75} />
     </>
   );
 }
@@ -269,7 +275,6 @@ function World() {
   const picked = useViewMode((s) => s.theme);
   const roomMap = useGame((s) => s.view?.map ?? null);
   const classic = (roomMap ?? picked) === 'classic';
-  const fog = look?.fog ?? FOG;
 
   useFrame((_, dt) => {
     if (scenery) tickThemeMaterials(Math.min(dt, 0.1));
@@ -281,19 +286,21 @@ function World() {
 
   return (
     <>
-      <color attach="background" args={[fog]} key={`bg${fog}`} />
-      <fog attach="fog" args={look ? [fog, 34, 140] : [FOG, 34, 120]} key={`fog${fog}`} />
-      <Sky top={look?.sky ?? SKY_TOP} horizon={look?.fog ?? SKY_HORIZON} bottom={fog} />
-      <Lights sun={look?.sun ?? '#ffd9a8'} daylight={!!look} fill={look?.fill} skyLight={look?.skyLight} />
+      <color attach="background" args={[FOG]} />
+      {/* Golden haze that thickens with distance, separating the hills from the board. */}
+      <fogExp2 attach="fog" args={[FOG, FOG_DENSITY]} />
+      <Sky top={SKY_TOP} horizon={SKY_HORIZON} bottom={FOG} />
+      <Lights side={side} sunAt={look?.sunAt} />
       {!LOW_QUALITY && (
         // Procedural studio reflections; Lightformers render locally, nothing is fetched.
         <Environment resolution={64} frames={1} environmentIntensity={0.35}>
           <Lightformer form="rect" intensity={2} color="#ffe2b8" position={[0, 6, 4]} scale={[10, 4, 1]} />
-          <Lightformer form="rect" intensity={1} color="#9fb8ff" position={[-6, 3, -6]} scale={[6, 3, 1]} />
+          <Lightformer form="rect" intensity={1} color="#ffc9a0" position={[-6, 3, -6]} scale={[6, 3, 1]} />
           <Lightformer form="ring" intensity={1.5} color="#ffb070" position={[6, 4, -2]} scale={3} />
         </Environment>
       )}
       <CameraRig side={side} themed={!!look} />
+      {!LOW_QUALITY && <PostFX />}
       {scenery && (
         <primitive
           object={scenery.scene}
@@ -325,7 +332,7 @@ export function GameScene() {
       shadows={LOW_QUALITY ? false : 'percentage'}
       dpr={LOW_QUALITY ? [1, 1.5] : [1, 2]}
       camera={{ fov: 42, near: 0.1, far: 200, position: [0, 10, 7.5] }}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
+      gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
       onPointerMissed={() => {
         const s = useGame.getState();
         if (s.selectedId) s.selectPiece(null);

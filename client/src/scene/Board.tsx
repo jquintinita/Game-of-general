@@ -3,13 +3,26 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { COLS, ROWS, homeRows, type Player, type Square } from '@gog/shared';
 import { squareToWorld, useGame } from '../store.ts';
-import { geo, squareTexture, TEAM_COLOR, woodTexture } from './assets.ts';
+import { geo, squareTexture, TEAM_COLOR } from './assets.ts';
 import { clickSquare, isClickable, legalTargets } from './interaction.ts';
 import { setHover } from './anim.ts';
 import { WarRoomTerrain } from './WarRoomTerrain.tsx';
+import { paintTile } from './themeMaterials.ts';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
-const OLIVE = new THREE.Color('#6d7b3a');
-const KHAKI = new THREE.Color('#b8aa6a');
+// Golden-hour diorama board (Joseph's environment guide, 2026-12-22): sage olive and warm cream
+// tiles as separate micro-bevelled blocks, inside a terracotta brick curb, on every map.
+// Map guide (2026-12-22): warm sandstone squares alternating with ochre dirt squares.
+const OLIVE = new THREE.Color('#B48A5C');
+const KHAKI = new THREE.Color('#D8C8A2');
+/** Small per-square height step, so the tiles read as separate hand-laid blocks. */
+function tileLift(x: number, y: number): number {
+  const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+  return ((s - Math.floor(s)) - 0.5) * 0.022;
+}
+const TILE = 0.94;
+const TILE_BEVEL = 0.05; // chunky chamfer that catches the low sun
+const BRICK = '#8C4A2E';
 const UNKNOWN = new THREE.Color('#2f3440');
 const SQUARE_H = 0.12;
 const FRAME_W = 0.45;
@@ -18,7 +31,11 @@ const FRAME_H = 0.34;
 /** Colours for a board set into the floor (landmark themes); null for the wooden table. */
 export type InlaidBoard = { light: string; dark: string; line: string; corner?: string } | null;
 
-const INLAY_H = 0.02;
+
+let tileGeo: THREE.BufferGeometry | null = null;
+function tileGeometry() {
+  return (tileGeo ??= new RoundedBoxGeometry(TILE, SQUARE_H, TILE, 2, TILE_BEVEL));
+}
 
 /** 72 board squares in one instanced draw call, tinted per phase. */
 function Squares({ inlaid }: { inlaid: InlaidBoard }) {
@@ -34,14 +51,14 @@ function Squares({ inlaid }: { inlaid: InlaidBoard }) {
     const mine = you === null ? [] : homeRows(you);
     const theirs = you === null ? [] : homeRows((1 - you) as Player);
     const team = you === null ? null : new THREE.Color(TEAM_COLOR[you]);
-    const light = inlaid ? new THREE.Color(inlaid.light) : KHAKI;
-    const dark = inlaid ? new THREE.Color(inlaid.dark) : OLIVE;
-    const h = inlaid ? INLAY_H : SQUARE_H;
+    const light = KHAKI;
+    const dark = OLIVE;
+    const h = SQUARE_H;
     for (let y = 0; y < ROWS; y++) {
       for (let x = 0; x < COLS; x++) {
         const i = y * COLS + x;
         const [wx, , wz] = squareToWorld(x, y);
-        m.makeTranslation(wx, -h / 2, wz);
+        m.makeTranslation(wx, -h / 2 + tileLift(x, y), wz);
         mesh.setMatrixAt(i, m);
         c.copy((x + y) % 2 ? light : dark);
         // During setup: warm your home rows, cloak the enemy's as unknown ground.
@@ -93,12 +110,8 @@ function Squares({ inlaid }: { inlaid: InlaidBoard }) {
         onPointerOut={onOut}
         onClick={onClick}
       >
-        {inlaid ? (
-          <boxGeometry args={[1, INLAY_H, 1]} key="inlay" />
-        ) : (
-          <boxGeometry args={[0.965, SQUARE_H, 0.965]} key="table" />
-        )}
-        <meshStandardMaterial roughness={0.88} metalness={0.02} />
+        <primitive object={tileGeometry()} attach="geometry" />
+        <meshStandardMaterial roughness={0.85} metalness={0} onUpdate={(m) => paintTile(m, TILE / 2)} />
       </instancedMesh>
       <mesh ref={hoverRef} geometry={geo.flat()} visible={false} raycast={() => null} scale={0.96}>
         <meshBasicMaterial color="#fff6d8" transparent opacity={0.18} depthWrite={false} />
@@ -202,40 +215,61 @@ function Markers() {
   );
 }
 
-/** Painted grid lines and corner marks for a board set into the floor. */
-function InlayLines({ inlaid }: { inlaid: NonNullable<InlaidBoard> }) {
-  const halfW = COLS / 2;
-  const halfD = ROWS / 2;
-  const lineMat = useMemo(() => new THREE.MeshStandardMaterial({ color: inlaid.line, roughness: 0.7 }), [inlaid.line]);
-  const cornerMat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: inlaid.corner ?? '#e2b43c', roughness: 0.6 }),
-    [inlaid.corner],
-  );
-  const y = 0.003;
-  const W = 0.045;
-  const bars: [number, number, number, number, THREE.Material][] = [];
-  for (let i = 0; i <= COLS; i++) bars.push([i - halfW, 0, i === 0 || i === COLS ? W * 2 : W, ROWS + W * 2, lineMat]);
-  for (let j = 0; j <= ROWS; j++) bars.push([0, j - halfD, COLS + W * 2, j === 0 || j === ROWS ? W * 2 : W, lineMat]);
-  bars.push([0, 0, COLS, W * 2.2, lineMat]); // the centre line between the two halves
-  const o = 0.32; // corner marks just outside the border
-  const L = 0.7;
-  const T = 0.1;
-  for (const [sx, sz] of [
-    [1, 1],
-    [1, -1],
-    [-1, 1],
-    [-1, -1],
-  ]) {
-    bars.push([sx * (halfW + o), sz * (halfD + o - L / 2 + T / 2), T, L, cornerMat]);
-    bars.push([sx * (halfW + o - L / 2 + T / 2), sz * (halfD + o), L, T, cornerMat]);
-  }
+/** Dark grout under the tiles plus a terracotta brick curb around the board. */
+function BrickCurb() {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const bricks = useMemo(() => {
+    const out: [number, number, number, number][] = []; // x, z, length, rotated (0/1)
+    const halfW = COLS / 2;
+    const halfD = ROWS / 2;
+    const off = 0.27; // curb centre line outside the tiles
+    const L = 1.0;
+    // Long sides along x, short sides along z; corners belong to the long sides.
+    const nx = COLS + 1;
+    for (let i = 0; i < nx; i++) {
+      const x = -((nx - 1) * L) / 2 + i * L;
+      out.push([x, halfD + off, L, 0], [x, -halfD - off, L, 0]);
+    }
+    for (let j = 0; j < ROWS; j++) {
+      const z = -halfD + 0.5 + j;
+      out.push([halfW + off, z, L, 1], [-halfW - off, z, L, 1]);
+    }
+    return out;
+  }, []);
+  const brickGeo = useMemo(() => new RoundedBoxGeometry(0.96, 0.3, 0.5, 2, 0.045), []);
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const v = new THREE.Vector3();
+    const sc = new THREE.Vector3(1, 1, 1);
+    const c = new THREE.Color();
+    bricks.forEach(([x, z, , rot], i) => {
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot ? Math.PI / 2 : 0);
+      m.compose(v.set(x, 0.04 - 0.15, z), q, sc);
+      ref.current!.setMatrixAt(i, m);
+      // Slight tone variation so the curb reads as separate bricks.
+      const k = Math.sin(i * 12.9898) * 43758.5453;
+      c.set(BRICK).multiplyScalar(0.92 + (k - Math.floor(k)) * 0.16);
+      ref.current!.setColorAt(i, c);
+    });
+    ref.current!.instanceMatrix.needsUpdate = true;
+    if (ref.current!.instanceColor) ref.current!.instanceColor.needsUpdate = true;
+    ref.current!.computeBoundingSphere();
+  }, [bricks]);
   return (
     <group>
-      {bars.map(([x, z, w, d, mat], i) => (
-        <mesh key={i} position={[x, y, z]} material={mat} receiveShadow raycast={() => null}>
-          <boxGeometry args={[w, 0.006, d]} />
-        </mesh>
-      ))}
+      <mesh position={[0, -SQUARE_H + 0.01, 0]} receiveShadow raycast={() => null}>
+        <boxGeometry args={[COLS + 0.02, 0.02, ROWS + 0.02]} />
+        <meshStandardMaterial color="#2e241a" roughness={0.95} />
+      </mesh>
+      <instancedMesh ref={ref} args={[brickGeo, undefined, bricks.length]} castShadow receiveShadow raycast={() => null}>
+        <meshStandardMaterial roughness={0.85} metalness={0} onUpdate={(m) => paintTile(m, 0.48)} />
+      </instancedMesh>
+      {/* Divider between the two halves. */}
+      <mesh position={[0, 0.003, 0]} raycast={() => null}>
+        <boxGeometry args={[COLS, 0.006, 0.05]} />
+        <meshStandardMaterial color="#efe6c2" emissive="#6a5520" emissiveIntensity={0.4} roughness={0.6} />
+      </mesh>
     </group>
   );
 }
@@ -269,46 +303,14 @@ function Pennant({ position, color }: { position: [number, number, number]; colo
 
 /** Static diorama: frame, base slab, divider, table, a few props. */
 function Diorama({ themed }: { themed: boolean }) {
-  const wood = woodTexture();
   const halfW = COLS / 2;
   const halfD = ROWS / 2;
-  const frameY = FRAME_H / 2 - FRAME_H + 0.06; // frame top sits slightly above the squares
   return (
     <group>
-      {/* Base slab: dark gaps between squares read as grid lines. */}
+      {/* Base slab under the tiles and curb. */}
       <mesh position={[0, -SQUARE_H - 0.05, 0]} receiveShadow>
-        <boxGeometry args={[COLS, 0.1, ROWS]} />
+        <boxGeometry args={[COLS + 1.2, 0.1, ROWS + 1.2]} />
         <meshStandardMaterial color="#2a2416" roughness={0.9} />
-      </mesh>
-      {/* Raised wooden frame. */}
-      {[1, -1].map((s) => (
-        <mesh key={`fz${s}`} position={[0, frameY, s * (halfD + FRAME_W / 2)]} castShadow receiveShadow>
-          <boxGeometry args={[COLS + FRAME_W * 2, FRAME_H, FRAME_W]} />
-          <meshStandardMaterial map={wood} color="#e2b47e" roughness={0.55} />
-        </mesh>
-      ))}
-      {[1, -1].map((s) => (
-        <mesh key={`fx${s}`} position={[s * (halfW + FRAME_W / 2), frameY, 0]} castShadow receiveShadow>
-          <boxGeometry args={[FRAME_W, FRAME_H, ROWS]} />
-          <meshStandardMaterial map={wood} color="#e2b47e" roughness={0.55} />
-        </mesh>
-      ))}
-      {/* Brass corner caps. */}
-      {[
-        [1, 1],
-        [1, -1],
-        [-1, 1],
-        [-1, -1],
-      ].map(([sx, sz]) => (
-        <mesh key={`c${sx}${sz}`} position={[sx * (halfW + FRAME_W / 2), 0.07, sz * (halfD + FRAME_W / 2)]} castShadow>
-          <cylinderGeometry args={[0.16, 0.2, 0.08, 16]} />
-          <meshStandardMaterial color="#b8913d" metalness={0.85} roughness={0.35} />
-        </mesh>
-      ))}
-      {/* Divider between the two halves. */}
-      <mesh position={[0, 0.003, 0]} raycast={() => null}>
-        <boxGeometry args={[COLS, 0.006, 0.05]} />
-        <meshStandardMaterial color="#e8d9a0" emissive="#6a5520" emissiveIntensity={0.6} roughness={0.5} />
       </mesh>
       {/* Tabletop and props: only on the classic table; landmark themes bring their own ground. */}
       {!themed && (
@@ -328,7 +330,8 @@ export function Board({ themed = false, inlaid = null }: { themed?: boolean; inl
     <group>
       <Squares inlaid={inlaid} />
       <Markers />
-      {inlaid ? <InlayLines inlaid={inlaid} /> : <Diorama themed={themed} />}
+      <BrickCurb />
+      {!inlaid && <Diorama themed={themed} />}
     </group>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Player } from '@gog/shared';
@@ -150,6 +151,34 @@ function clearFootprints(scene: THREE.Object3D, spots: Spot[], groundY: number):
   });
 }
 
+type FireFx = { light: THREE.PointLight; base: number; seed: number; scale: number; puffs: THREE.Mesh[] };
+
+const puffGeo = new THREE.IcosahedronGeometry(1, 1);
+
+/** Warm orange light at a campfire, plus soft translucent smoke wisps rising from it. */
+function addFireGlow(g: THREE.Group, x: number, z: number, s: number): void {
+  const fire = new THREE.Group();
+  fire.position.set(x, 0, z);
+  const light = new THREE.PointLight('#ff9147', 5, 4.5 * s, 1.6);
+  light.position.set(0, 0.45 * s, 0);
+  fire.add(light);
+  const puffs: THREE.Mesh[] = [];
+  if (!LOW_QUALITY) {
+    for (let k = 0; k < 6; k++) {
+      const m = new THREE.Mesh(
+        puffGeo,
+        new THREE.MeshBasicMaterial({ color: '#d9d2c6', transparent: true, opacity: 0, depthWrite: false, fog: true }),
+      );
+      m.raycast = () => {};
+      fire.add(m);
+      puffs.push(m);
+    }
+  }
+  g.add(fire);
+  const fires = (g.userData.fires ??= []) as FireFx[];
+  fires.push({ light, base: 5, seed: x * 1.3 + z, scale: s, puffs });
+}
+
 /** Loudness of the battle layer, on top of the map's own background audio. */
 const BATTLE_LEVEL = 0.4;
 
@@ -207,9 +236,25 @@ export function Camp({
         m.raycast = () => {};
       });
       g.add(o);
+      if (prop === 'campfire') addFireGlow(g, x, z, s);
     }
     return g;
   }, [gltf, spots]);
+
+  // Flicker the campfire lights and drift the smoke wisps upward.
+  useFrame(({ clock }) => {
+    if (!group) return;
+    const t = clock.elapsedTime;
+    for (const fx of (group.userData.fires as FireFx[] | undefined) ?? []) {
+      fx.light.intensity = fx.base * (0.85 + 0.1 * Math.sin(t * 13 + fx.seed) + 0.06 * Math.sin(t * 23 + fx.seed * 2));
+      fx.puffs.forEach((p, k) => {
+        const life = (t * 0.32 + k / fx.puffs.length + fx.seed) % 1;
+        p.position.set(Math.sin(t * 0.7 + k * 2 + fx.seed) * 0.12 * life, (0.45 + life * 1.9) * fx.scale, Math.cos(t * 0.5 + k) * 0.08 * life);
+        p.scale.setScalar((0.12 + life * 0.38) * fx.scale);
+        (p.material as THREE.MeshBasicMaterial).opacity = 0.32 * Math.sin(life * Math.PI);
+      });
+    }
+  });
 
   if (!group) return null;
   return <primitive object={group} position-y={y} rotation-y={side === 1 ? Math.PI : 0} />;

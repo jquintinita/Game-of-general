@@ -12,6 +12,23 @@ OUT_DIR = argv[1] if len(argv) > 1 else os.getcwd()
 DO_RENDER = len(argv) > 2 and argv[2] == "render"
 D = math.radians
 
+def vinyl_normals(o):
+    """Smooth shading with weighted normals: flat faces stay planar, bevelled corners shade round."""
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = o; o.select_set(True)
+    bpy.ops.object.shade_smooth()
+    wn = o.modifiers.new("wn", "WEIGHTED_NORMAL"); wn.keep_sharp = True; wn.weight = 100; wn.mode = "FACE_AREA"
+    bpy.ops.object.modifier_apply(modifier=wn.name)
+    o.select_set(False)
+
+
+def lin(hexstr):
+    """sRGB hex colour to linear RGB for Blender's Base Color."""
+    h = hexstr.lstrip("#")
+    c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in c)
+
+
 GEN = dict(hat="peaked", epaulette="gold", tie=True, pockets=True, holster=True)
 FIELD = dict(hat="peaked", epaulette="olive", tie=True, pockets=True, holster=True, braid="half")
 COMPANY = dict(hat="peaked", epaulette="olive", tie=True, pockets=True, holster=True)
@@ -53,25 +70,27 @@ def build(rank_key, out_dir, do_render):
 
     HAIR = dict(grey=(0.62, 0.62, 0.6), dark=(0.03, 0.02, 0.015), brown=(0.16, 0.08, 0.03))
     spy = cfg["coat"] == "spy"
+    # PBR values from Joseph's vinyl-toy style guide (2026-12-22): matte felt uniform, soft skin,
+    # satin brushed gold, semi-gloss leather, satin ribbon, gunmetal satin.
     M = dict(
-        coat=mat("Coat", (0.07, 0.07, 0.075) if spy else (0.1, 0.13, 0.045)),
-        coat_dk=mat("Coat Dark", (0.035, 0.035, 0.04) if spy else (0.06, 0.08, 0.028)),
-        trouser=mat("Trouser", (0.03, 0.03, 0.035) if spy else (0.06, 0.08, 0.028)),
-        shirt=mat("Shirt", (0.85, 0.85, 0.82) if cfg["shirt"] == "white" else (0.45, 0.36, 0.18)),
-        tie=mat("Tie", (0.02, 0.02, 0.02) if spy else (0.03, 0.035, 0.015)),
-        skin=mat("Skin", (0.85, 0.55, 0.36)),
-        hair=mat("Hair", HAIR[cfg.get("hair", "dark")]),
-        black=mat("Black", (0.01, 0.01, 0.01), rough=0.25),
-        white=mat("White", (0.95, 0.95, 0.95)),
-        gold=mat("Gold", (1.0, 0.66, 0.15), metal=1.0, rough=0.3),
-        silver=mat("Silver", (0.9, 0.9, 0.92), metal=1.0, rough=0.25),
-        wood=mat("Wood", (0.25, 0.11, 0.04)),
-        gunmetal=mat("Gunmetal", (0.04, 0.045, 0.05), metal=0.8, rough=0.4),
-        belt=mat("Belt", (0.09, 0.05, 0.02), rough=0.4),
-        helmet=mat("Helmet", (0.12, 0.15, 0.06), rough=0.7),
-        flag=mat("Flag Cloth", (0.6, 0.04, 0.04)),
-        red=mat("Red", (0.6, 0.03, 0.03)), blue=mat("Blue", (0.03, 0.08, 0.5)),
-        green=mat("Green", (0.03, 0.35, 0.08)), yellow=mat("Yellow", (0.9, 0.6, 0.02)),
+        coat=mat("Coat", (0.07, 0.07, 0.075) if spy else lin("#4A5335"), rough=0.82),
+        coat_dk=mat("Coat Dark", (0.035, 0.035, 0.04) if spy else lin("#3A4229"), rough=0.82),
+        trouser=mat("Trouser", (0.03, 0.03, 0.035) if spy else lin("#3F472D"), rough=0.82),
+        shirt=mat("Shirt", lin("#E8E6DF") if cfg["shirt"] == "white" else lin("#B49A62"), rough=0.8),
+        tie=mat("Tie", (0.02, 0.02, 0.02) if spy else lin("#2E331F"), rough=0.5),
+        skin=mat("Skin", lin("#EAB892"), rough=0.6),
+        hair=mat("Hair", HAIR[cfg.get("hair", "dark")], rough=0.7),
+        black=mat("Black", lin("#242220"), rough=0.38),
+        white=mat("White", lin("#E8E6DF"), rough=0.8),
+        gold=mat("Gold", lin("#D4A438"), metal=0.9, rough=0.32),
+        silver=mat("Silver", (0.85, 0.85, 0.87), metal=0.9, rough=0.3),
+        wood=mat("Wood", lin("#5C3A22"), rough=0.55),
+        gunmetal=mat("Gunmetal", lin("#4D5054"), metal=0.8, rough=0.4),
+        belt=mat("Belt", lin("#5C432D"), rough=0.38),
+        helmet=mat("Helmet", lin("#505A36"), rough=0.7),
+        flag=mat("Flag Cloth", lin("#B82927"), rough=0.5),
+        red=mat("Red", lin("#B82927"), rough=0.5), blue=mat("Blue", lin("#1F4FA8"), rough=0.5),
+        green=mat("Green", lin("#2E8A3E"), rough=0.5), yellow=mat("Yellow", lin("#F2C230"), rough=0.5),
     )
 
     PARTS = []
@@ -79,9 +98,13 @@ def build(rank_key, out_dir, do_render):
 
     def reg(o, m, bone, bevel=0.0):
         o.data.materials.append(M[m])
-        if bevel:
-            bv = o.modifiers.new("bev", "BEVEL"); bv.width = bevel; bv.segments = 1
-            bv.limit_method = "ANGLE"
+        # Vinyl-toy look: every block gets a 2-segment micro-bevel (0.02-0.04 units, smaller on
+        # thin parts) so its edges catch rim light; weighted normals later keep the faces flat.
+        md = min(o.dimensions)
+        width = bevel or min(0.032, md * 0.22)
+        if md >= 0.02 and width >= 0.004:
+            bv = o.modifiers.new("bev", "BEVEL"); bv.width = width; bv.segments = 2
+            bv.limit_method = "ANGLE"; bv.harden_normals = False
         bpy.ops.object.select_all(action="DESELECT")
         bpy.context.view_layer.objects.active = o; o.select_set(True)
         bpy.ops.object.convert(target="MESH")
@@ -371,6 +394,7 @@ def build(rank_key, out_dir, do_render):
     body.name = body.data.name = cfg["title"]
     for k in list(body.keys()):
         del body[k]
+    vinyl_normals(body)
     body.parent = rig
     body.modifiers.new("Armature", "ARMATURE").object = rig
 
@@ -404,6 +428,7 @@ def build(rank_key, out_dir, do_render):
         bpy.context.view_layer.objects.active = bits[0]
         bpy.ops.object.join()
         knife = bpy.context.object; knife.name = knife.data.name = "Knife"
+        vinyl_normals(knife)
         attach(knife, "arm.R")
 
     # ------------------------------------------------------------ animation
