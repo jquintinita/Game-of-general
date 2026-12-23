@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { RANKS, type RoomView } from '@gog/shared';
 import { useGame } from '../store.ts';
 import { ConfirmDialog, PieceImg, TEAM } from './common.tsx';
+import { Digits, Sign } from './Metal.tsx';
 import { formatClock, useSecondsLeft } from './hooks.ts';
 
 export function SetupHud({ view }: { view: RoomView }) {
@@ -22,14 +23,16 @@ export function SetupHud({ view }: { view: RoomView }) {
       <div className="setup-top panel slide-down">
         <div className="setup-title">
           <span className={`team-dot ${TEAM[view.you]}`} />
-          <h2 className="display">Deploy your army</h2>
+          <h2>
+            <Sign name="deploy" text="Deploy your army" />
+          </h2>
         </div>
         <p className="setup-instr">
           {submitted ? 'Your army is deployed.' : 'Tap a piece, then tap another square to swap.'}
         </p>
         {secs != null && (
           <div className={`clock ${urgent ? 'urgent' : ''}`} title="Time left for setup">
-            {formatClock(secs)}
+            <Digits text={formatClock(secs)} red={urgent} />
           </div>
         )}
       </div>

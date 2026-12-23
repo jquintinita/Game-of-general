@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { resultDelayMs } from './hooks.ts';
 import { MoveLog } from './MoveLog.tsx';
+import { Sign } from './Metal.tsx';
 import type { EndReason, RoomView } from '@gog/shared';
 import { useGame } from '../store.ts';
 
@@ -65,9 +66,10 @@ export function GameOver({ view }: { view: RoomView }) {
   return (
     <div className="screen gameover">
       <div className={`panel result-card ${outcome} pop-in`}>
-        <div className="result-glow" aria-hidden="true" />
         <p className="eyebrow">Battle concluded</p>
-        <h1 className="result-title display">{title}</h1>
+        <h1 className="result-title">
+          <Sign name={outcome} text={title} />
+        </h1>
         <p className="result-reason">{reasonText(view.endReason, won)}</p>
         <p className="muted small">All ranks are now revealed on the board.</p>
 
