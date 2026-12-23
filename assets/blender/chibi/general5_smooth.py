@@ -68,6 +68,7 @@ CREASE = [(.17, .06, .008, 1)]   # colour in the creases of gold parts
 
 V, F, FM, FG, VC = [], [], [], [], []  # verts, faces, material, group, vertex colour
 GROUP = ["body"]
+MOOD = "stern"       # or "smile" or "grin"
 PLANE = .36  # how strongly the planes of a form are painted
 
 
@@ -586,10 +587,18 @@ def head():
     for s in (-1, 1):
         p, q = t.front(s * .50, 7.46)
         dome(p, q, .104, .035, "ink", False, 20, 1.12)
-        br = patch(t, mir([(.17, 7.66), (.15, 7.79), (.24, 7.86), (.90, 7.99), (.99, 7.86), (.95, 7.79)], s),
-                   .10, "brow")
+        br = [(.17, 7.66), (.15, 7.79), (.24, 7.86), (.90, 7.99), (.99, 7.86), (.95, 7.79)]
+        if MOOD != "stern":
+            br = [(.19, 7.82), (.17, 7.93), (.26, 8.00), (.88, 7.99), (.97, 7.87), (.93, 7.80)]
+        patch(t, mir(br, s), .10, "brow")
     # mouth: a thin line that turns down at the ends
     m = [(-.42, 6.505), (-.33, 6.555), (-.15, 6.575), (.15, 6.575), (.33, 6.555), (.42, 6.505)]
+    if MOOD != "stern":
+        m = [(-.46, 6.67), (-.36, 6.58), (-.18, 6.525), (.18, 6.525), (.36, 6.58), (.46, 6.67)]
+    if MOOD == "grin":
+        patch(t, [(-.40, 6.66), (.40, 6.66), (.32, 6.52), (.16, 6.455), (-.16, 6.455), (-.32, 6.52)], .012, "white")
+        piping(t.front, [(-.42, 6.665), (.42, 6.665)], .018, "mouth", .04, .012)
+        m = [(-.48, 6.70), (-.40, 6.66), (-.32, 6.52), (-.16, 6.455), (.16, 6.455), (.32, 6.52), (.40, 6.66), (.48, 6.70)]
     piping(t.front, m, .021, "mouth", .04, .004)
     path, nor = on(t.front, [(-.17, 6.385), (.17, 6.385)], .03, -.012)
     pts = pipe(path, lambda k: .030 * math.sin(math.pi * (.12 + .76 * k)), "skin", 8, False, nor, .8)

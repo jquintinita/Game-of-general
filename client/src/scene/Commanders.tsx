@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { cleanAvatar, type AvatarId, type Player } from '@gog/shared';
 import { useGame } from '../store.ts';
+import { lighten } from './glbPieces.ts';
 import { LOW_QUALITY } from './quality.ts';
 import { T_DEATH } from './anim.ts';
 import { fx } from './Particles.tsx';
@@ -16,19 +18,24 @@ import { TEAM_COLOR } from './assets.ts';
  * overseeing the battle. Fidgets now and then, shoots the other commander when its side
  * eliminates a piece (and staggers when shot), cheers or slumps at the end.
  */
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map<AvatarId, Promise<GLTF>>();
 function load(a: AvatarId): Promise<GLTF> {
   let p = cache.get(a);
   if (!p) {
-    p = loader.loadAsync(`${import.meta.env.BASE_URL}avatars/${a}.glb`);
+    p = loader.loadAsync(`${import.meta.env.BASE_URL}models/${a}/commander.glb`).then(async (gltf) => {
+      if (LOW_QUALITY) await lighten(gltf);
+      return gltf;
+    });
+    // A failed download may be tried again the next time the commander is needed.
+    p.catch(() => cache.delete(a));
     cache.set(a, p);
   }
   return p;
 }
 
-/** Model units (about 2.1 tall with the pedestal) to board units. */
-const SCALE = 0.72;
+/** Model units (a commander is about 2.1 tall with the cap) to board units. */
+const SCALE = 0.76;
 /**
  * Spots in the viewer's frame (player 0's world): yours just outside the near-left corner of the
  * board, the opponent's outside the far-right corner, facing each other across the battle.
@@ -184,7 +191,9 @@ function Commander({ player, avatar, viewer }: { player: Player; avatar: AvatarI
     } else if (hit) {
       if (inst.current !== 'Hit') play('Hit');
     } else if (v?.phase === 'finished' && v.winner !== null) {
-      play(v.winner === player ? 'Victory' : 'Defeat');
+      // Once only: replaying a one-shot clip every frame would hold it on its first pose.
+      const end = v.winner === player ? 'Victory' : 'Defeat';
+      if (inst.current !== end) play(end);
     } else if (t >= inst.busyUntil) {
       // Idle, now and then a random fidget.
       if (t >= inst.nextFidget && inst.current === 'Idle') {

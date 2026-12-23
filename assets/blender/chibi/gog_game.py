@@ -26,9 +26,11 @@ G = S.G
 K = G.SCALE
 X, Y, Z = (Vector(q) for q in ((1, 0, 0), (0, 1, 0), (0, 0, 1)))
 BASE_SIZE, MAP_SIZE = 1024, 512
+HELD = S.HELD
 RIFLE, FLAG, SPY = bool(S.get("rifle")), bool(S.get("flagpole")), RANK == "spy"
 
 # --------------------------------------------- what is kept, and which bone moves it
+COMMANDER = RANK == "commander"
 BOTH, BAKED, LIGHT = 1, 0, 2       # in both meshes / only baked / only in the light mesh
 keep, bone = [None], ["head"]
 KEEP, BONE, GRIP = [], [], {}
@@ -36,7 +38,14 @@ FLAT = {"tie", "ink", "mouth", "lace"}
 plain_emit = G.emit
 
 
+HANDFUL, MAP = {}, []               # what a commander holds, by side; the printed map sheets
+taking = [None]
+
+
 def emit(vs, fs, mat, cols=None):
+    if taking[0] is not None:       # a commander's props are meshes of their own
+        HANDFUL.setdefault(taking[0], []).append((list(vs), [list(f) for f in fs], mat))
+        return
     plain_emit(vs, fs, mat, cols)
     k = keep[0]
     if k is None:
@@ -120,18 +129,30 @@ on_bone(S, "fist", lambda s, *a: "hand." + side(s))
 on_bone(G, "epaulette", lambda *a: "torso")
 on_bone(S, "shoulder_board", lambda *a: "torso")
 for name in ("rifle", "flag"):
-    on_bone(S, name, lambda c: (GRIP.update(c=c.copy()), "hand.R")[1])
+    on_bone(S, name, lambda c: (GRIP.update({-1: c.copy()}), "hand.R")[1])
+
+if COMMANDER:
+    plain_hold = S.hold
+
+    def hold(kind, c, s):
+        GRIP[s], taking[0] = c.copy(), s
+        plain_hold(kind, c, s)
+        taking[0] = None
+
+    S.hold = hold
+    S.sheet = lambda at: MAP.append((taking[0], at))
 
 
 # ------------------------------------------------------------------------- meshes
 def apart(ob, way):
     """Move head, arms and legs away from the body for baking, so that no part leaves
     a dark print on the one behind it; way -1 puts them back."""
+    wide = 2.6 if COMMANDER else 1.6           # clear of the fringed epaulettes
     for v in ob.data.vertices:
         g = group_of(ob, v)
         q = -1 if g.endswith("R") else 1
-        grip = q < 0 and (RIFLE or FLAG)
-        off = {"hea": (0, 0, 1.6), "arm": (1.6 * q, 0, 0), "han": (1.6 * q, -1.4 * grip, -1.2 * (not grip)), "leg": (.8 * q, 0, -1.8)}.get(g[:3])
+        grip = q in HELD
+        off = {"hea": (0, 0, 1.6), "arm": (wide * q, 0, 0), "han": (wide * q, -1.4 * grip, -1.2 * (not grip)), "leg": (.8 * q, 0, -1.8)}.get(g[:3])
         if off:
             v.co += Vector(off) * K * way
     ob.data.update()
@@ -307,8 +328,8 @@ def joints():
     J = {"torso": (Vector((0, 0, 2.6)), Vector((0, 0, 5.75))), "head": (Vector((0, -.05, 5.80)), Vector((0, -.05, 8.3)))}
     for s, q in ((-1, "R"), (1, "L")):
         V = lambda x, y, z: Vector((x * s, y, z))
-        if s < 0 and (RIFLE or FLAG):
-            a, e, w, h = V(1.30, .02, 5.28), V(1.94, -.22, 4.28), V(2.05, -.95, 4.07), GRIP["c"]
+        if s in HELD:
+            a, e, w, h = V(1.30, .02, 5.28), V(1.94, -.22, 4.28), V(2.05, -.95, 4.07), GRIP[s]
         else:
             a, e, w, h = V(1.30, .02, 5.28), V(1.92, -.04, 4.30), V(2.18, -.16, 3.42), V(2.34, -.42, 2.36)
         J["arm." + q], J["fore." + q], J["hand." + q] = (a, e), (e, w), (w, h)
@@ -411,6 +432,119 @@ def prop(rig, name, J, parts):
     attach(rig, ob, "hand.R")
 
 
+def flat_material(k):
+    """Plain material for a prop, shared by name."""
+    name = "prop " + k
+    if name in bpy.data.materials:
+        return bpy.data.materials[name]
+    hexc, rough, metal = G.MATS[k][:3]
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    m.use_backface_culling = True
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (*G.lin(hexc), 1)
+    b.inputs["Roughness"].default_value, b.inputs["Metallic"].default_value = rough, metal
+    return m
+
+
+def printed_map():
+    if "Map" in bpy.data.materials:
+        return bpy.data.materials["Map"]
+    w, h = 384, 288
+    im = bpy.data.images.new("map", w, h)
+    px = []
+    for j in range(h):
+        for i in range(w):
+            px += [*(c ** (1 / 2.2) for c in S.map_colour((i + .5) / w, (j + .5) / h)), 1]
+    im.pixels.foreach_set(px)
+    im.pack()
+    m = bpy.data.materials.new("Map")
+    m.use_nodes = True
+    m.use_backface_culling = True
+    nt = m.node_tree
+    t = nt.nodes.new("ShaderNodeTexImage")
+    t.image = im
+    nt.links.new(t.outputs[0], nt.nodes["Principled BSDF"].inputs["Base Color"])
+    nt.nodes["Principled BSDF"].inputs["Roughness"].default_value = .8
+    return m
+
+
+def solid(name, parts, most):
+    """One light mesh from the parts of a prop."""
+    kinds = sorted({mat for _, _, mat in parts})
+    vs, fs, mi = [], [], []
+    for v, f, mat in parts:
+        fs += [[len(vs) + i for i in q] for q in f]
+        mi += [kinds.index(mat)] * len(f)
+        vs += [p * K for p in v]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(vs, [], fs)
+    for k in kinds:
+        me.materials.append(flat_material(k))
+    me.polygons.foreach_set("material_index", mi)
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.collection.objects.link(ob)
+    active(ob)
+    n = sum(len(f) - 2 for f in fs)
+    if n > most:
+        mod = ob.modifiers.new("d", "DECIMATE")
+        mod.ratio = most / n
+        bpy.ops.object.modifier_apply(modifier="d")
+    me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+    me.set_sharp_from_angle(angle=math.radians(40))
+    return ob
+
+
+def commander_props(rig):
+    for s, parts in HANDFUL.items():
+        name = "PropR" if s < 0 else "PropL"
+        ob = solid(name, parts, 1500)
+        for at in [a for q, a in MAP if q == s]:
+            nu, nv = 10, 4
+            vs, uvs, fs = [], [], []
+            for sgn in (1, -1):
+                o = len(vs)
+                for i in range(nu + 1):
+                    for j in range(nv + 1):
+                        u, v = i / nu, j / nv
+                        p = at(u, v)
+                        n = (at(u + .01, v) - p).cross(at(u, v + .01) - p).normalized()
+                        vs.append((p + n * .012 * sgn) * K)
+                        uvs.append((u, v))
+                q = [(o + i * (nv + 1) + j, o + (i + 1) * (nv + 1) + j, o + (i + 1) * (nv + 1) + j + 1, o + i * (nv + 1) + j + 1)
+                     for i in range(nu) for j in range(nv)]
+                fs += q if sgn > 0 else [f[::-1] for f in q]
+            me = bpy.data.meshes.new("Sheet")
+            me.from_pydata(vs, [], fs)
+            uv = me.uv_layers.new(name="UVMap")
+            for lp in me.loops:
+                uv.data[lp.index].uv = uvs[lp.vertex_index]
+            me.materials.append(printed_map())
+            me.polygons.foreach_set("use_smooth", [True] * len(me.polygons))
+            paper = bpy.data.objects.new("Sheet", me)
+            bpy.context.collection.objects.link(paper)
+            ob.data.uv_layers.new(name="UVMap")
+            active(ob, paper)
+            bpy.ops.object.join()
+        bpy.context.view_layer.update()
+        attach(rig, ob, "hand." + side(s))
+        print("PROP", name, len(ob.data.polygons), flush=True)
+    # the pistol takes the place of whatever the right hand holds; barrel towards the front
+    c, parts = GRIP[-1], []
+    for at, size, mat, bev in (((0, -.44, .52), (.25, 1.20, .25), "gun", .04), ((0, -.20, .36), (.20, .62, .16), "gunstock", .03),
+                               ((0, .02, -.02), (.21, .30, .80), "gunstock", .05), ((0, -1.02, .53), (.15, .12, .15), "gold", .03),
+                               ((0, .10, .67), (.06, .10, .08), "gun", .01), ((0, -.90, .67), (.05, .10, .07), "gun", .01)):
+        taking[0] = "gun"
+        HANDFUL["gun"] = []
+        G.block(c + Vector(at), G.X, -Y, G.Z, (size[0], size[1], size[2]), mat, .96, bev, 2)
+        parts += HANDFUL.pop("gun")
+        taking[0] = None
+    ob = solid("Pistol", parts, 900)
+    bpy.context.view_layer.update()
+    attach(rig, ob, "hand.R")
+    anchor(rig, "Muzzle", c + Vector((0, -1.12, .53)), "hand.R")
+
+
 # -------------------------------------------------------------------------- moves
 def animate(rig, J):
     rest = {b.name: b.matrix_local.to_3x3() for b in rig.data.bones}
@@ -470,6 +604,8 @@ def animate(rig, J):
     R0, L0 = J["hand.R"][1], J["hand.L"][1]
     body = lambda x=0, y=0, z=0, up=(0, 0, 0): {"torso": E(x, y, z), "up": up}
     head = lambda x=0, y=0, z=0: {"head": E(x, y, z)}
+    if COMMANDER:
+        return commander_moves(J, E, reach, action, legs, body, head)
     HR = lambda x, y, z, **k: reach("R", (x, y, z), **k)
     HL = lambda x, y, z, **k: reach("L", (x, y, z), **k)
     wide = 13 if SPY else 26
@@ -546,6 +682,79 @@ def animate(rig, J):
     action("Death", [(1, {}), (6, body(-12), HL(2.8, -1, 4.6), HR(-2.8, -1, 4.6)), (24, down), (36, down)])
 
 
+def commander_moves(J, E, reach, action, legs, body, head):
+    """Frames follow Commanders.tsx: shots on frames 10 and 19 of Shoot, hurt on frame 4 of Hit."""
+    def grip(q, target, turn=None, pole=(.6, .5, -.7)):
+        """Closed hand at target (body space), turned by `turn`; the bar in it stays upright without one."""
+        a, e = J["arm." + q]
+        w, h = J["hand." + q]
+        H = turn or Matrix.Identity(3)
+        l1, l2 = (e - a).length, (w - e).length
+        T = Vector(target) - H @ (h - w) - a
+        D = min(max(T.length, abs(l1 - l2) + .05), (l1 + l2) * .995)
+        u = T.normalized()
+        c = (l1 * l1 + D * D - l2 * l2) / (2 * l1 * D)
+        pl = Vector(((-1 if q == "R" else 1) * pole[0], pole[1], pole[2]))
+        pl = (pl - u * pl.dot(u)).normalized()
+        elbow = u * l1 * c + pl * l1 * math.sqrt(max(0, 1 - c * c))
+        r1 = (e - a).rotation_difference(elbow).to_matrix()
+        r2 = (w - e).rotation_difference(r1.inverted() @ (u * D - elbow)).to_matrix()
+        return {"arm." + q: r1, "fore." + q: r2, "hand." + q: (r1 @ r2).inverted() @ H}
+
+    R0, L0 = J["hand.R"][1], J["hand.L"][1]
+    left = S.get("left")
+    R = lambda x=0, y=0, z=0, turn=None: grip("R", R0 + Vector((x, y, z)), turn)
+    if left:
+        L = lambda x=0, y=0, z=0, turn=None: grip("L", L0 + Vector((x, y, z)), turn)
+    else:
+        L = lambda x=0, y=0, z=0, turn=None: reach("L", L0 + Vector((x, y, z)))
+    cane = left == "saber"          # stands on the ground
+    ease = L(0, 0, 0) if cane else L(.03, -.04, .09)
+    breath = [{}, {**R(-.02, -.04, .10), **ease, **body(1.4, up=(0, 0, .025)), **head(0, 0, 5)}]
+    action("Idle", [(1, {}), (23, breath[1]), (46, {}), (68, breath[1], head(1, 0, -6)), (91, {})])
+
+    if left:
+        sal = {**R(.05, -.05, 2.55, E(0, 6, 0)), **head(-4), **body(-2)}
+    else:                           # a flag is only lifted; the free hand salutes across the chest
+        sal = {**R(0, 0, .45), **reach("L", (-.30, -1.80, 4.75), pole=(1, 0, -.5)), **head(-4), **body(-2)}
+    action("Salute", [(1, {}), (10, sal), (32, sal), (43, {})])
+
+    fist = L(0, 0, 0) if cane else L(0, .1, 2.5) if left else reach("L", (2.2, -.7, 6.9))
+    calm = L(0, 0, 0) if cane else L(0, 0, .6)
+    win = lambda z, t: {**R(-.05, .25, z, E(0, -8, 0)), **head(-8, 0, t), **body(-4)}
+    action("Victory", [(1, win(1.5, 6), calm), (11, win(2.75, 0), fist, {"up": (0, 0, .16)}), (21, win(1.5, -6), calm),
+                       (31, win(2.75, 0), fist, {"up": (0, 0, .16)}), (41, win(1.5, 6), calm)])
+
+    drop = lambda k: {**legs(16 * k, 26 * k, 10 * k, 22 * k), **body(13 * k, 0, 4 * k, (0, 0, -.10 * k)), **head(24 * k, 0, 10 * k),
+                      **R(.10, .25 * k, -.95 * k, E(18 * k)), **(L(0, .1, .25 * k, E(-14 * k)) if cane else L(-.05, .2 * k, -.6 * k, E(16 * k)))}
+    action("Defeat", [(1, {}), (22, drop(1)), (34, drop(.92), head(24, 0, -10)), (48, drop(1), head(26, 0, 8)), (61, drop(1))])
+
+    stance = legs(14, 12, -12, 9)
+    aim = lambda k: {**stance, **body(4 - 4 * k, 0, 10), **head(0, 0, -8), **grip("R", (-1.15, -2.55 + .30 * k, 5.05 + .30 * k), E(-16 * k, 0, -8)),
+                     **(L(0, 0, .1) if left else L(.2, .1, .3))}
+    action("Shoot", [(1, {}), (7, aim(0)), (9, aim(0)), (10, aim(1)), (14, aim(0)), (18, aim(0)), (19, aim(1)), (23, aim(0)),
+                     (31, aim(0)), (41, {})])
+
+    ouch = {**legs(-10, 6, 16, 26), **body(-17, 0, 14, (0, .18, -.03)), **head(-14, 0, 16), **R(-.30, .1, 1.0, E(-20, -24, 0)),
+            **(L(.2, 0, .5, E(-14, 20, 0)) if left else L(.5, -.5, 1.5))}
+    action("Hit", [(1, {}), (4, ouch), (9, ouch, body(-13, 0, 10, (0, .16, -.03))), (18, body(9, 0, -4), head(12, 0, -6), R(0, .1, -.1),
+                   L(0, 0, 0)), (31, {})])
+
+    eye = E(-34, 0, 10) if S.get("right") in ("spyglass", "binoculars") else E(0)
+    up = {"spyglass": 1.9, "binoculars": 2.0, "baton": .5, "mapflag": .1}[S.get("right")]
+    scan = lambda t: {**R(.45 if up > 1 else 0, -.2 if up > 1 else 0, up, eye), **head(-3, 0, t), **body(0, 0, t * .3)}
+    action("Look", [(1, {}), (15, scan(30)), (32, scan(34)), (47, scan(-30)), (62, scan(-32)), (75, {})])
+
+    if left:
+        aimed = {**grip("R", (-1.25, -2.35, 5.15), E(58, 0, -4)), **body(5, 0, 12), **head(0, 0, -10)}
+    else:
+        aimed = {**reach("L", (.95, -3.0, 5.3)), **body(5, 0, -12), **head(0, 0, 10)}
+    action("Point", [(1, {}), (10, aimed), (16, aimed, body(3, 0, 10 if left else -10)), (22, aimed), (30, aimed), (41, {})])
+    action("Nod", [(1, {}), (6, head(15)), (11, head(-4)), (16, head(11)), (23, {})])
+    sway = lambda k: {**body(0, 3 * k, 4 * k, (.10 * k, 0, -.02)), **head(0, -4 * k, 8 * k), **legs(3 * k, 5 * max(0, k), -3 * k, 5 * max(0, -k))}
+    action("Shift", [(1, {}), (15, sway(1)), (30, sway(1)), (44, sway(-1)), (54, sway(-1)), (67, {})])
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -563,8 +772,10 @@ def main():
     low.parent = rig
     low.modifiers.new("Rig", "ARMATURE").object = rig
     if FLAG:
-        c = GRIP["c"]
+        c = GRIP[-1]
         anchor(rig, "FlagCloth", Vector((c.x + .10, c.y + .02, 12.78)), "hand.R")
+    elif COMMANDER:
+        commander_props(rig)
     elif not RIFLE:
         prop(rig, "Pistol", J, [(.62, .22, 0, (1.05, .20, .24), "gun", .04), (.42, .06, 0, (.62, .17, .12), "gunstock", .03),
                                 (.12, -.10, 0, (.26, .19, .62), "gunstock", .04)])
@@ -592,12 +803,17 @@ def sheet(rig, low):
         t.mute = True
     shots = [("Idle", 1, 24), ("Idle", 1, -40), ("Move", 1, 60), ("Move", 7, 60), ("Attack", 12, 30), ("Attack", 12, 80), ("Punch", 5, 40),
              ("Punch", 21, 40), ("Kick", 8, 60), ("Stab", 6, 60), ("Brawl", 1, 30), ("Salute", 15, 24), ("Death", 30, 50)]
+    if COMMANDER:
+        shots = [("Idle", 1, 24), ("Idle", 23, -40), ("Salute", 20, 30), ("Victory", 11, 20), ("Defeat", 50, 40), ("Shoot", 9, 40),
+                 ("Shoot", 10, 85), ("Hit", 4, 60), ("Look", 32, 20), ("Look", 62, 20), ("Point", 20, 40), ("Nod", 6, 60), ("Shift", 20, 10)]
     for i, (n, f, a) in enumerate(shots):
         rig.animation_data.action = bpy.data.actions[n]
         sc.frame_set(f)
         for o in ("Pistol", "Knife"):
             if o in bpy.data.objects:
-                bpy.data.objects[o].hide_render = {"Pistol": n != "Attack", "Knife": n != "Stab"}[o]
+                bpy.data.objects[o].hide_render = {"Pistol": n not in ("Attack", "Shoot"), "Knife": n != "Stab"}[o]
+        if "PropR" in bpy.data.objects:
+            bpy.data.objects["PropR"].hide_render = n == "Shoot"
         G.aim(cam, a, (0, 0, 1.0), 4.2, 1.35, 62)
         sc.render.filepath = os.path.join(os.path.abspath(OUT), f"pose_{i:02d}.png")
         bpy.ops.render.render(write_still=True)

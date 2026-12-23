@@ -143,7 +143,7 @@ function shrink(t: THREE.Texture, size: number): THREE.Texture {
 }
 
 /** Cut a model down for phones: about half the triangles, small textures and no normal map. */
-async function lighten(gltf: GLTF): Promise<void> {
+export async function lighten(gltf: GLTF): Promise<void> {
   await MeshoptSimplifier.ready;
   const seen = new Set<THREE.Material>();
   gltf.scene.traverse((o) => {

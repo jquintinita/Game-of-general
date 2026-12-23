@@ -72,6 +72,29 @@ RANKS = {
                                              trouser="22315E", glove="E9E6E0", skin="B8764C", webbing="E6E3DC")),
 }
 
+# The commander in chief each player picks: one for each branch, richer than any rank.
+WHITE_GLOVES = dict(glove="E9E6E0")
+COMMANDER = dict(title="Commander", cap="peaked", trim="gold", strap="gold", leaves=1, garland=1, board="fringe", rows=3, hang=3,
+                 stripe="gold")
+COMMANDERS = {
+    "army": dict(COMMANDER, crest="eagle", collar="star", cuffs=3, belt="leather", sash=1, gloves=1, patch="stars", stars=5,
+                 mustache="handlebar", hair="5A3A24", mood="smile", right="baton", left="map",
+                 colours=dict(OFFICER, **WHITE_GLOVES, tunic="51543A", lapel="595C41", olive="51543A", trouser="4C4E37", leather="6E4128")),
+    "navy": dict(COMMANDER, crest="branch", coat="dress", double=1, cuffs=3, belt="white", patch="round", mustache="walrus", beard=1,
+                 hair="6A4A32", mood="smile", name=1, right="spyglass", left="saber", boardmat="band",
+                 colours=dict(OFFICER, tunic="E4E2DD", lapel="EFEDE8", olive="EAE8E3", band="161B30", trouser="1E2747", shirt="E9E6E0",
+                              webbing="E6E3DC", boot="232225")),
+    "marines": dict(COMMANDER, crest="branch", coat="dress", trim="red", stripe="stripe", cuffs=2, cuffmat="stripe", belt="leather", sash=1,
+                    gloves=1, patch="shield", scar=1, hair="3A2A20", right="binoculars", left="tasselled",
+                    colours=dict(OFFICER, **WHITE_GLOVES, tunic="22382A", lapel="294232", olive="22382A", band="8A1E26", trouser="1E3024",
+                                 boot="232225", leather="6E4128")),
+    "airforce": dict(COMMANDER, crest="branch", collar="star", cuffs=3, belt="cloth", aiguillette=1, wings=1, patch="round", glasses=1,
+                     hair="5E4026", mood="grin", right="mapflag",
+                     colours=dict(OFFICER, tunic="2B436F", lapel="314C7A", olive="2B436F", band="1B2A4C", trouser="263C64", shirt="B4C8E4",
+                                  tie="1B2746", boot="232225")),
+}
+RANKS["commander"] = COMMANDERS[BRANCH]
+
 
 # ------------------------------------------------------------------ branches
 HAIR = ["1C1817", "80582F", "5E2C18", "B08F55", "2B1C14", "9A4520", "4A2F1E", "C79A4C", "17161B", "6A5946"]
@@ -80,7 +103,7 @@ JUNIOR = ("sergeant", "private")
 
 def branch_uniform():
     """Turn the Army uniform in C into the one of this branch."""
-    if BRANCH == "army":
+    if BRANCH == "army" or RANK == "commander":
         return
     order = list(RANKS)
     if "hair" in C and not C.get("white") and RANK != "flag":
@@ -151,6 +174,8 @@ G.MATS.update({
     "gun": ("2C2D30", 0.42, 0.35, 0.55, 0), "gunstock": ("232326", 0.60, 0, 0.45, 0), "lens": ("0B0D14", 0.10, 0, 0.1, 0),
     "stripe": ("A8232C", 0.75, 0, 0, 1), "flagblue": ("1F3F9A", 0.7, 0, 0, 1), "flagred": ("BE1E2D", 0.7, 0, 0, 1),
     "flagwhite": ("EFECE6", 0.7, 0, 0, 1), "flagsun": ("F0B92C", 0.6, 0, 0, 0),
+    "sash": ("B3202B", 0.55, 0, 0, 1), "scar": ("B4584C", 0.7, 0, 0, 0), "wood": ("7A4526", 0.45, 0, 0.3, 0),
+    "paper": ("FFFFFF", 0.8, 0, 0, 0),
 })
 G.MATS["rankgold"] = G.MATS["gold"]
 for key, hexc in get("colours", {}).items():
@@ -165,7 +190,7 @@ elif get("hair"):
     G.MATS["brow"] = ("%02X%02X%02X" % (int(r_ * .55), int(g_ * .5), int(b_ * .5)),) + G.MATS["brow"][1:]
 if get("visor") == "leather":
     G.MATS["visor"] = ("55301D", 0.34, 0, 0.35, 0)
-if BRANCH == "airforce":
+if BRANCH == "airforce" and RANK != "commander":
     G.CREASE[0] = (.05, .055, .07, 1)
 if get("camo"):
     for k in ("tunic", "lapel", "olive", "trouser", "helmet"):
@@ -175,6 +200,8 @@ for i, k in enumerate(G.MATS):
 
 TRIM = {"gold": "gold", "red": "stripe"}.get(get("trim"), "lapel")
 COAT = get("coat", "jacket")
+G.MOOD = get("mood", "stern")
+HELD = {s: k for s, k in ((-1, get("right") or ("rifle" if get("rifle") else "flag" if get("flagpole") else None)), (1, get("left"))) if k}
 
 
 # ------------------------------------------------------------------ insignia
@@ -305,6 +332,32 @@ def mustache(t, style):
         soft(*cage(rings), "mustache", 1, 1, lambda i: (lambda k: (k, k, k))(random.Random(i).uniform(.86, 1.14)))
 
 
+def beard(t):
+    """Full trimmed beard along the jaw, open around the mouth."""
+    edge = [(0, 6.36), (12, 6.36), (20, 6.44), (27, 6.66), (38, 6.86), (52, 6.96), (66, 7.06), (76, 7.40), (84, 7.52)]
+    cols = [(-a, z) for a, z in reversed(edge[1:])] + edge
+    rnd, rings = random.Random(5), []
+    for i, (a, z1) in enumerate(cols):
+        d = Vector((math.sin(math.radians(a)), -math.cos(math.radians(a)), 0))
+        chin = max(0, math.cos(math.radians(a * 1.35)))
+        thin = min(1, (90 - abs(a)) / 34)
+        z0 = 5.92 + .75 * max(0, (abs(a) - 45) / 39) ** 1.4
+        at = lambda z, k: t.cyl(a, z)[0] + d * k
+        k = (.12 + .13 * chin) * thin * (1.18 if i % 2 else .92)
+        low = at(max(z0, 6.02), k * 1.25 + .02) + Vector((0, 0, -.20 * chin - .06 + rnd.uniform(-.03, .03)))
+        rings.append([at(z1, -.05), at(z1 - .02, .05 * thin + .015), at(z1 - .10, k), at((z0 + z1) / 2, k * 1.15), low,
+                      at(max(z0, 6.02), -.10) + Vector((0, 0, -.10 * chin))])
+    soft(*cage(rings, tri=True), "mustache", 2, 1, lambda i: (lambda q: (q, q, q))(random.Random(i).uniform(.82, 1.20)), factor=.35)
+
+
+def scar(t):
+    piping(t.front, [(-.84, 8.12), (-.76, 7.92)], .030, "scar", .04, .006)
+    piping(t.front, [(-.66, 7.66), (-.58, 7.30), (-.56, 6.96)], .030, "scar", .04, .006)
+    for z in (7.20, 7.06):
+        x = -.57
+        piping(t.front, [(x - .10, z - .03), (x + .10, z + .03)], .018, "scar", .04, .008)
+
+
 def sunglasses(t):
     for s in (-1, 1):
         p, _ = t.front(s * .50, 7.45)
@@ -399,6 +452,15 @@ def peaked_cap():
 
     cm = lambda a, b: crown.front(a, 9.55 + b)
     kind, n = get("crest"), get("stars", 0)
+    if get("garland"):       # commanders: laurels round the badge and along the band
+        wreath(cm, .47, .80)
+        for s in (-1, 1):
+            for i in range(5):
+                bm = lambda a, b: band.cyl(math.degrees(a / 1.6), b)
+                for q in (-1, 1):
+                    leaf(bm, s * (.12 + .27 * i), 8.80 + q * .055, (0 if s > 0 else math.pi) + s * q * .45, .30, .13)
+        n = 0
+        kind = "branch" if EMBLEM else kind
     if EMBLEM and kind != "badge":
         kind = "branch"
         EMBLEM(cm, 0, {"navy": .02, "marines": .03, "airforce": .02}[BRANCH], {"navy": .78, "marines": .82, "airforce": .66}[BRANCH])
@@ -406,7 +468,7 @@ def peaked_cap():
             p, q = band.front((i - (n - 1) / 2) * .30, 8.80)
             star(p, q, .125, lift=.012)
     if kind == "eagle":
-        eagle(cm, 0, .12 if n else .02, .92, "gold")
+        eagle(cm, 0, .12 if n else .02, .66 if get("garland") else .92, "gold")
         for i in range(n):
             p, q = band.front((i - (n - 1) / 2) * .30, 8.80)
             star(p, q, .125, lift=.012)
@@ -693,8 +755,9 @@ def torso():
         pipe(ellipse(0, -.06, 5.72, .965, .835, 40), .026, TRIM, 8, True)
         piping(fr, [(-.02, 5.55), (-.02, LOW + .04)], .025, TRIM, lift=.01)
         for z in (5.28, 4.88, 4.48, 4.08, 3.74, 2.86) if get("belt") else (5.28, 4.84, 4.40, 3.96, 3.52, 3.08):
-            p, q = fr(.12, z)
-            dome(p, q, .085, .08, "gold")
+            for x in (-.34, .34) if get("double") else (.12,):
+                p, q = fr(x, z)
+                dome(p, q, .085, .08, "gold")
         if not get("cord"):
             for s in (-1, 1):
                 pocket(t, s)
@@ -837,6 +900,41 @@ def belt(t):
         block(p + q * .22 + u * .20, r, q, u2, (.48, .32, .42), "leather", .93, .05, 3)
         dome(p + q * .38 + u * .12, q, .05, .04, "gold", seg=10)
     return tb
+
+
+def sash(t):
+    """Broad red sash with gold edges, from the right shoulder to a bow on the left hip."""
+    for back in (False, True):
+        mp = (lambda x, z: t.hit((x, 8, z), -Y)) if back else t.front
+        pts = [(-.92, 5.94), (-.62, 5.42), (-.16, 4.78), (.42, 4.10), (.96, 3.62), (1.30, 3.36)]
+        path, nor = on(mp, pts, .10, .03 if back else .155)
+        for i in range(3):          # even out the steps over lapels and pockets
+            path = [path[0]] + [(a + b * 2 + c) / 4 for a, b, c in zip(path, path[1:], path[2:])] + [path[-1]]
+            nor = [nor[0]] + [((a + b * 2 + c) / 4).normalized() for a, b, c in zip(nor, nor[1:], nor[2:])] + [nor[-1]]
+        rows = []
+        for i, (p, n) in enumerate(zip(path, nor)):
+            tn = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
+            w = tn.cross(n).normalized()
+            rows.append((p, n, w))
+        hard(*cage([[p - w * .27 - n * .03, p - w * .27 + n * .02, p + n * .045, p + w * .27 + n * .02, p + w * .27 - n * .03] for p, n, w in rows]), "sash")
+        for k in (-.235, .235):
+            pipe([p + w * k + n * .035 for p, n, w in rows], .032, "gold", 6)
+    p, _ = t.cyl(62, 3.34)
+    q = Vector((math.sin(math.radians(62)), -math.cos(math.radians(62)), 0))
+    r, u = frame(q)
+    c = p + q * .16
+    dome(c, q, .30, .12, "sash", True, 20)
+    dome(c + q * .10, q, .15, .07, "gold", True, 16)
+    for sx, ln in ((-.16, .82), (.17, .66)):
+        end = c + r * sx * 1.5 - u * ln
+        side_ = (end - c).normalized().cross(q).normalized()
+        rows = [(c.lerp(end, i / 4) + q * (.02 + .05 * i / 4), .13 + .07 * i / 4) for i in range(5)]
+        hard(*cage([[a - side_ * w - q * .03, a - side_ * w + q * .03, a + side_ * w + q * .03, a + side_ * w - q * .03] for a, w in rows]), "sash")
+        a, w = rows[-1]
+        block(a, side_, q, u, (w * 2.1, .11, .09), "gold", .96, .02, 2)
+        for k in range(5):
+            b = a + side_ * w * (k - 2) / 2.3
+            pipe([b, b - u * .22], .038, "gold", 6)
 
 
 def strap(t, pts, r, mat, lift, back=False):
@@ -1012,6 +1110,145 @@ def flag(c):
         pipe([Vector((c.x + .11 * math.cos(a), c.y + .11 * math.sin(a), p.z)) for a in (2 * math.pi * i / 16 for i in range(16))], .025, "gold", 6, True)
 
 
+# ---------------------------------------------------- what the commanders hold
+def tube(c, prof, mat, n=20):
+    """Turned shape about an upright line; prof is a list of (height, radius)."""
+    hard(*cage([[c + Vector((r * math.cos(a), r * math.sin(a), z)) for a in (2 * math.pi * i / n for i in range(n))] for z, r in prof]), mat)
+
+
+def map_colour(u, v):
+    """Campaign map: sea, coast, hills, a dashed route and two marks. u and v run from 0 to 1."""
+    coast = .46 + .09 * math.sin(v * 7.5) + .04 * math.sin(v * 19 + 1)
+    isle = ((u - .80) / .11) ** 2 + ((v - .30) / .15) ** 2
+    route = .28 + .46 * u + .12 * math.sin(u * 6.5)
+    col = "8DB66A" if u < coast or isle < 1 else "7FB5DA"
+    if u < coast and math.sin(u * 23 + 1) * math.sin(v * 17) > .45:
+        col = "6E9A52"
+    if min(abs(u - coast), abs(isle - 1) * .06) < .012:
+        col = "E9DDB4"
+    if abs(v - route) < .022 and .10 < u < .90 and int(u * 22) % 3:
+        col = "C8322F"
+    for a, k in ((.10, "1E1E22"), (.90, "C8322F")):
+        if (u - a) ** 2 + ((v - (.28 + .46 * a + .12 * math.sin(a * 6.5))) * .75) ** 2 < .0016:
+            col = k
+    if min(u, 1 - u) < .030 or min(v, 1 - v) < .045:
+        col = "EFE6C8"
+    return tuple(((int(col[i:i + 2], 16) / 255) ** 2.2) for i in (0, 2, 4))
+
+
+MAP_GRID = (72, 54)
+
+
+def sheet(at):
+    """Map paper over the surface at(u, v), printed on both sides."""
+    nu, nv = MAP_GRID
+    for sgn in (1, -1):
+        vs, cols = [], []
+        for i in range(nu + 1):
+            for j in range(nv + 1):
+                u, v = i / nu, j / nv
+                p = at(u, v)
+                n = (at(u + .01, v) - p).cross(at(u, v + .01) - p).normalized()
+                vs.append(p + n * .012 * sgn)
+                cols.append(map_colour(u, v))
+        fs = [(i * (nv + 1) + j, (i + 1) * (nv + 1) + j, (i + 1) * (nv + 1) + j + 1, i * (nv + 1) + j + 1) for i in range(nu) for j in range(nv)]
+        G.emit(vs, [f if sgn > 0 else f[::-1] for f in fs], "paper", cols)
+
+
+def baton(c, s=-1, tassel=False):
+    tube(c, [(-.78, .10), (-.76, .115), (1.42, .115), (1.44, .10)], "wood")
+    for z0, z1 in ((-1.02, -.62), (1.24, 1.68)):
+        tube(c, [(z0, .06), (z0 + .03, .15), (z0 + .10, .17), (z1 - .10, .17), (z1 - .04, .145), (z1, .10)], "gold")
+        for z in (z0 + .06, z1 - .07):
+            tube(c, [(z - .03, .16), (z - .02, .19), (z + .02, .19), (z + .03, .16)], "gold")
+    if tassel:
+        p = c + Z * -1.0
+        path = spline([p, p + Vector((s * .10, -.05, -.16)), p + Vector((s * .13, -.06, -.40))], .05)
+        pipe(path, .035, "gold", 6)
+        tube(path[-1], [(-.02, .05), (-.05, .10), (-.12, .11)], "gold", 12)
+        tube(path[-1], [(-.10, .09), (-.30, .14), (-.52, .17), (-.53, .05)], "sash", 12)
+
+
+def spyglass(c, s=-1):
+    """Telescope, eyepiece up."""
+    tube(c, [(-1.25, .20), (-1.27, .29), (-1.18, .31), (-1.06, .31), (-1.02, .27)], "gold")
+    tube(c, [(-1.262, .0), (-1.262, .23)][::-1] + [(-1.20, .23)], "lens")
+    tube(c, [(-1.03, .255), (.42, .225)], "wood")
+    tube(c, [(.40, .20), (.42, .255), (.54, .255), (.56, .20)], "gold")
+    tube(c, [(.55, .175), (1.02, .165)], "gold")
+    tube(c, [(1.00, .15), (1.02, .195), (1.10, .195), (1.12, .14), (1.42, .13), (1.44, .19), (1.54, .19), (1.55, .10)], "gold")
+
+
+def glasses(c, s=-1):
+    """Field glasses held by the outer barrel, eyepieces up."""
+    for x in (0, -s * .56):
+        b = c + X * x
+        prof = [(3.62, .20), (3.63, .29), (3.74, .305), (4.05, .25), (4.10, .215), (4.45, .20), (4.50, .165), (4.66, .165), (4.68, .195), (4.82, .195), (4.83, .12)]
+        tube(b, [((z - 4.25) * 1.25, r) for z, r in prof], "gunstock")
+        for z, r in ((3.74, .30), (4.68, .19)):
+            z = (z - 4.25) * 1.25
+            tube(b, [(z - .035, r), (z - .02, r + .025), (z + .02, r + .025), (z + .035, r)], "gold")
+        tube(b, [(-.795, .20), (-.795, .02), (-.78, .02)][::-1], "lens")
+    for z in (-.28, .22):
+        block(c + X * -s * .28 + Z * z, X, -Y, Z, (.36, .17, .15), "gun", .95, .03, 2)
+
+
+def saber(c, s=1):
+    """Sword in its scabbard, held by the hilt like a cane."""
+    tube(c, [(-.42, .06), (-.40, .092), (.38, .105), (.42, .07)], "gunstock", 14)
+    for i in range(5):
+        z = -.28 + i * .14
+        tube(c, [(z - .018, .09), (z, .112), (z + .018, .09)], "gold", 14)
+    tube(c, [(.40, .07), (.43, .13), (.52, .15), (.62, .12), (.67, .04)], "gold", 14)
+    block(c + Z * -.46, X, -Y, Z, (.22, .72, .10), "gold", .9, .03, 2)
+    pipe(spline([c + Vector((0, -.32, -.46)), c + Vector((0, -.42, -.20)), c + Vector((0, -.40, .18)), c + Vector((0, -.12, .50))], .06), .045, "gold", 8)
+    L = 3.35
+    sec = lambda z, k: [c + Vector((x * k, y * k - .10 * ((-.5 - z) / L) ** 2, z)) for x, y in
+                        ((.07, -.15), (.095, 0), (.07, .15), (-.07, .15), (-.095, 0), (-.07, -.15))]
+    soft(*cage([sec(-.50 - L * i / 8, 1 - .30 * i / 8) for i in range(9)]), "gunstock", 1, 0)
+    for z0, h in ((-.50, .20), (-1.35, .12), (-.50 - L + .02, .36)):
+        k = 1.20 - .30 * (-.5 - z0) / L * (0 if h > .3 else 1) - (.26 if h > .3 else 0)
+        hard(*cage([sec(z0, k * .92), sec(z0 - .02, k), sec(z0 - h if h < .3 else z0 + h, k), sec((z0 - h if h < .3 else z0 + h) - .02, k * .92)]), "gold")
+
+
+def mapflag(c, s=-1):
+    """A campaign map flown from a pole."""
+    tube(c, [(-2.0, .05), (-1.98, .09), (4.72, .09), (4.74, .05)], "wood", 12)
+    tube(c, [(-2.12, .04), (-2.08, .13), (-1.86, .13), (-1.84, .09)], "gold", 12)
+    tube(c, [(4.66, .09), (4.68, .13), (4.74, .13), (4.78, .09), (4.84, .16), (4.96, .20), (5.08, .16), (5.16, .05)], "gold", 16)
+    W, H = 2.30, 1.72
+
+    def at(u, v):
+        return c + Vector((s * (.10 + W * u), .10 * math.sin(u * 6.0) * u, 2.78 + H * v + .05 * math.sin(u * 5) * u))
+    sheet((lambda u, v: at(1 - u, v)) if s < 0 else at)
+    for v in (.06, .5, .94):
+        p = at(0, v)
+        tube(Vector((c.x, c.y, p.z)), [(-.04, .10), (-.03, .125), (.03, .125), (.04, .10)], "gold", 12)
+
+
+def scroll(c, s=1):
+    """Open map between two rollers."""
+    W, H = 1.95, 1.50
+    for x in (0, s * W):
+        b = c + Vector((x, -.05 * abs(x), 0))
+        tube(b, [(-.52, .04), (-.50, .085), (H + .30, .085), (H + .32, .04)], "wood", 12)
+        for z in (-.56, H + .36):
+            tube(b, [(z - .08, .03), (z - .05, .11), (z + .05, .11), (z + .08, .03)], "gold", 12)
+
+    def at(u, v):
+        return c + Vector((s * W * u, -.05 * W * u - .10 * math.sin(math.pi * u) - .085 * (1 - 2 * u) ** 6, -.30 + (H + .40) * v))
+    sheet(at if s > 0 else lambda u, v: at(1 - u, v))
+
+
+HOLD = {"baton": (baton, .115), "tasselled": (lambda c, s: baton(c, s, True), .115), "spyglass": (spyglass, .235), "binoculars": (glasses, .21),
+        "saber": (saber, .10), "mapflag": (mapflag, .09), "map": (scroll, .085),
+        "rifle": (lambda c, s: rifle(c), .21), "flag": (lambda c, s: flag(c), .09)}
+
+
+def hold(kind, c, s):
+    HOLD[kind][0](c, s)
+
+
 # ---------------------------------------------------------------------- arms
 def transported(path, radii, n):
     """Rings along a bent path, without twist."""
@@ -1054,7 +1291,7 @@ def fist(s, wrist, d, c, r0, mat):
 
 def arm(s):
     V3 = lambda x, y, z: Vector((x * s, y, z))
-    grip = s < 0 and (get("rifle") or get("flagpole"))
+    grip = s in HELD
     if grip:
         path = [V3(.86, .02, 5.34), V3(1.30, .02, 5.30), V3(1.64, .0, 4.96), V3(1.84, -.06, 4.56), V3(1.96, -.30, 4.24),
                 V3(2.02, -.66, 4.10), V3(2.05, -1.04, 4.06)]
@@ -1082,8 +1319,8 @@ def arm(s):
     hoop(.04, .024, "lapel")
     n = get("cuffs")
     if n:
-        for k in (.44, .31)[:n]:
-            hoop(k, .038, "gold")
+        for k in (.44, .31, .57)[:n]:
+            hoop(k, .038, get("cuffmat", "gold"))
     elif COAT == "jumper":
         for k in (.14, .26):
             hoop(k, .020, "white" if RANK == "sergeant" else "lapel")
@@ -1110,9 +1347,8 @@ def arm(s):
     if grip:
         c = end + d * .74
         c.x = end.x + s * -.04
-        r0 = .21 if get("rifle") else .09
-        fist(s, end + d * .06, d, c, r0, mat)
-        (rifle if get("rifle") else flag)(c)
+        fist(s, end + d * .06, d, c, HOLD[HELD[s]][1], mat)
+        hold(HELD[s], c, s)
     else:
         d2 = (wrist - path[-2]).normalized()
         G.hand(s, wrist + d2 * .05, d2, mat)
@@ -1168,8 +1404,51 @@ def badge(sl, s, path):
         star(p, q, .14, "white" if kind == "round" else "gold", h=.05, lift=.006)
 
 
+def fringed(s):
+    """Dress epaulette: gold strap and pad with a heavy fringe."""
+    a, b = Vector((s * .80, -.10, 6.02)), Vector((s * 1.72, -.12, 5.80))
+    ax = (b - a).normalized()
+    ay = Vector((0, math.cos(.20), math.sin(.20)))
+    ay = (ay - ax * ay.dot(ax)).normalized()
+    up = ax.cross(ay)
+    up = up if up.z > 0 else -up
+    c, ln = (a + b) / 2, (b - a).length
+    out = [(-ln / 2 - .02, .0), (-ln / 2 + .05, -.18), (-ln / 2 + .2, -.27), (ln / 2, -.27), (ln / 2, .27), (-ln / 2 + .2, .27), (-ln / 2 + .05, .18)]
+    ring = lambda k, z: [c + ax * x * k + ay * y * k + up * z for x, y in out]
+    hard(*cage([ring(.97, -.08), ring(1, -.05), ring(1, .03), ring(.96, .07)]), get("boardmat") or "gold")
+    pipe(resample(ring(.95, .07), .08, True), .032, "gold", 8, True)
+    m = b + up * .03                       # oval pad over the end of the shoulder
+    disc = lambda k, z, n=28: [m + ax * math.cos(w) * .50 * k + ay * math.sin(w) * .56 * k + up * z for w in (2 * math.pi * i / n for i in range(n))]
+    hard(*cage([disc(.92, -.10), disc(1, -.05), disc(1, .06), disc(.92, .11), disc(.80, .12)]), "gold")
+    pipe(disc(.86, .12), .050, "golddk", 8, True)
+    pipe(disc(.70, .125), .030, "gold", 8, True)
+    skirt, cords = [[], [], []], []
+    N = 30
+    for i in range(N + 1):
+        w = -1.95 + 3.9 * i / N
+        o = (ax * math.cos(w) * .50 + ay * math.sin(w) * .56)
+        o2 = Vector((o.x, o.y, 0)).normalized()
+        p0 = m + o * .97 - up * .04
+        p1 = p0 + o2 * .13 - Z * .20
+        p2 = p0 + o2 * .20 - Z * .50
+        for q, p in zip(skirt, (p0, p1, p2)):
+            q.append(p)
+        cords.append((p0 + o2 * .03, p1 + o2 * .03, p2 + o2 * .03))
+    inner = lambda p: p - Vector((p.x - m.x, p.y - m.y, 0)).normalized() * .30
+    hard(*cage([[a_, b_, c_, inner(c_), inner(a_)] for a_, b_, c_ in zip(*skirt)]), "golddk")
+    for q in cords:
+        pipe(list(q), .044, "gold", 6)
+    if EMBLEM:
+        EMBLEM(flat_map(m + up * .12, up, ax), 0, 0, .30 if BRANCH == "airforce" else .40, "golddk")
+    else:
+        star(m, up, .26, lift=.13, h=.07, up=ax)
+    dome(a + ax * .12 + up * .07, up, .080, .06, "gold", seg=12, up=ax)
+
+
 def shoulder_board(s, kind=None):
     kind = kind or C["board"]
+    if kind == "fringe":
+        return fringed(s)
     a, b = Vector((s * .80, -.10, 6.02)), Vector((s * 1.90, -.12, 5.66))
     ax = (b - a).normalized()
     ay = Vector((0, math.cos(.42), math.sin(.42)))
@@ -1257,6 +1536,10 @@ def dress():
     arms = [arm(s) for s in (-1, 1)]
     if get("cord"):
         dress_cord(merge(t, *arms))
+    if get("aiguillette"):
+        G.aiguillette(merge(t, *arms))
+    if get("sash"):
+        sash(t)
     if get("cross"):
         strap(t, [(-.98, 5.80), (-.50, 5.0), (.10, 4.35), (.85, 3.60)], .125, "leather", .17)
         strap(t, [(-.98, 5.80), (-.30, 4.8), (.45, 3.60)], .125, "leather", .03, True)
@@ -1275,6 +1558,10 @@ def dress():
 
 def head():
     t = head_()
+    if get("beard"):
+        beard(t)
+    if get("scar"):
+        scar(t)
     if get("mustache"):
         mustache(t, C["mustache"])
     if get("glasses"):
@@ -1306,6 +1593,13 @@ def main():
     bpy.context.scene.cycles.adaptive_threshold = .05
     tall = get("flagpole") or get("radio")
     G.aim(cam, *((24, (.10, 0, 1.12), 3.25, 1.0, 43) if get("flagpole") else (24, (.02, 0, .94), 2.85, .95, 43)))
+    if MODE == "thumb":         # cut-out for the commander picker, see thumbs.py
+        for name in ("Backdrop", "Floor"):
+            bpy.data.objects[name].hide_render = True
+        bpy.context.scene.render.film_transparent = True
+        G.aim(cam, 20, (.0, 0, 1.24), 3.1, 1.25, 62)
+        G.shoot(parts, "thumb.png", (512, 544), 24, 0, 13)
+        return
     if MODE == "look":
         G.shoot(parts, "look.png", (420, 650), 10, 0, 13)
         G.aim(cam, 0, (0, 0, .9), 4.6, 1.0, 74)
