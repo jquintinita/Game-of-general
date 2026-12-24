@@ -4,7 +4,7 @@ import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import type { Player } from '@gog/shared';
 import { useGame } from '../store.ts';
-import { anim, now } from './anim.ts';
+import { anim, clamp01, easeInOut, now, ZOOM_HOLD, ZOOM_IN, ZOOM_OUT } from './anim.ts';
 import { Board } from './Board.tsx';
 import { Pieces } from './Pieces.tsx';
 import { Commanders } from './Commanders.tsx';
@@ -90,7 +90,8 @@ function Lights({ side, sunAt }: { side: Player | null; sunAt?: [number, number]
   // A map that paints its own sun (Boracay) moves the light there instead. The scenery is turned
   // half a turn for player 0, so Blender (x, y) lands at (-x, y) in the scene.
   const s = side === 1 ? -1 : 1;
-  let kx = -15, kz = -11;
+  let kx = -15,
+    kz = -11;
   if (sunAt) {
     const len = Math.hypot(sunAt[0], sunAt[1]) || 1;
     kx = (-sunAt[0] / len) * 18.6;
@@ -125,14 +126,28 @@ function Lights({ side, sunAt }: { side: Player | null; sunAt?: [number, number]
   );
 }
 
+/** Fight close-up: how far the camera swings round from behind the player, and how steeply it looks down. */
+const CLOSE_SWING = 0.85;
+const CLOSE_ELEV = 0.6;
+/** Height the close-up looks at, about chest level. */
+const CLOSE_AIM_Y = 0.55;
+/** Close-up distance, and the half width that must stay in view on narrow screens. */
+const CLOSE_DIST = 5;
+const CLOSE_HALF_WIDTH = 1.35;
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
+
 /**
  * Positions the camera behind the local player (rotated 180° for player 1); orbits in the lobby.
  * In a game the view is fixed unless the player turns on free view, and it glides back when they
- * turn it off.
+ * turn it off. Fights pull it in for a close-up from either view, then it returns to where it was.
  */
 function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
   const camera = useThree((s) => s.camera);
-  const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update(): void } | null;
+  const controls = useThree((s) => s.controls) as unknown as {
+    target: THREE.Vector3;
+    enabled: boolean;
+    update(): void;
+  } | null;
   const size = useThree((s) => s.size);
   const aspect = size.width / Math.max(1, size.height);
   const freeCam = useViewMode((s) => s.freeCam);
@@ -140,6 +155,17 @@ function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
   const home = useRef(new THREE.Vector3());
   const aim = useRef(new THREE.Vector3());
   const returning = useRef(false);
+  // Fight close-up: how far in the camera is (0..1), its close pose and the view it goes back to.
+  const close = useRef({
+    amount: 0,
+    pos: new THREE.Vector3(),
+    aim: new THREE.Vector3(),
+    fromPos: new THREE.Vector3(),
+    fromAim: new THREE.Vector3(),
+    wantPos: new THREE.Vector3(),
+    wantAim: new THREE.Vector3(),
+    look: new THREE.Vector3(),
+  });
   // Test hook: `?debug` exposes the camera so automated checks can aim clicks at squares.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).has('debug')) {
@@ -175,6 +201,7 @@ function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
       controls.update();
     }
     returning.current = false;
+    close.current.amount = 0;
   }, [side, controls, camera]);
 
   useEffect(() => {
@@ -182,8 +209,48 @@ function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
     if (fixed) returning.current = true;
   }, [fixed, dist, elev, themed]);
 
+  const closeDist = Math.max(CLOSE_DIST, CLOSE_HALF_WIDTH / Math.tan(hfov / 2));
+
+  /** Runs the fight close-up. True while it has the camera. */
+  const closeUp = (dt: number): boolean => {
+    const c = close.current;
+    const f = anim.fight;
+    const on = !!f && side !== null && !REDUCED_MOTION.matches && now() - f.start < ZOOM_HOLD;
+    if (!on && c.amount === 0) return false;
+    if (on) {
+      // Fights up or down the board are seen from the side, so the near piece doesn't hide the far
+      // one; the camera swings toward the middle of the board, clear of the scenery at the edges.
+      const swing = Math.abs(f.dz) > Math.abs(f.dx) ? CLOSE_SWING : CLOSE_SWING * 0.3;
+      const flat = Math.cos(CLOSE_ELEV) * closeDist;
+      c.wantAim.set(f.x, CLOSE_AIM_Y, f.z);
+      c.wantPos.set(
+        f.x + (f.x > 0 ? -1 : 1) * Math.sin(swing) * flat,
+        CLOSE_AIM_Y + Math.sin(CLOSE_ELEV) * closeDist,
+        f.z + sign * Math.cos(swing) * flat,
+      );
+      if (c.amount === 0) {
+        c.fromPos.copy(camera.position);
+        c.fromAim.copy(controls ? controls.target : aim.current);
+        c.pos.copy(c.wantPos);
+        c.aim.copy(c.wantAim);
+      } else {
+        // A new fight began before the camera was back: drift over to it.
+        const k = 1 - Math.exp(-dt * 6);
+        c.pos.lerp(c.wantPos, k);
+        c.aim.lerp(c.wantAim, k);
+      }
+    }
+    c.amount = clamp01(c.amount + (on ? dt / ZOOM_IN : -dt / ZOOM_OUT));
+    const w = easeInOut(c.amount);
+    camera.position.lerpVectors(c.fromPos, c.pos, w);
+    camera.lookAt(c.look.lerpVectors(c.fromAim, c.aim, w));
+    // Dragging must not fight the close-up; free view gets its controls back at the end.
+    if (controls) controls.enabled = c.amount === 0 && !fixed;
+    return true;
+  };
+
   useFrame((_, dt) => {
-    if (!returning.current) return;
+    if (closeUp(dt) || !returning.current) return;
     const k = 1 - Math.exp(-dt * 6);
     camera.position.lerp(home.current, k);
     if (controls) {
@@ -332,7 +399,12 @@ export function GameScene() {
       shadows={LOW_QUALITY ? false : 'percentage'}
       dpr={LOW_QUALITY ? [1, 1.5] : [1, 2]}
       camera={{ fov: 42, near: 0.1, far: 200, position: [0, 10, 7.5] }}
-      gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.0 }}
+      gl={{
+        antialias: true,
+        powerPreference: 'high-performance',
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.0,
+      }}
       onPointerMissed={() => {
         const s = useGame.getState();
         if (s.selectedId) s.selectPiece(null);

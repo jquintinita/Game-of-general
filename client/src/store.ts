@@ -23,6 +23,7 @@ import {
   type Square,
   type VisiblePiece,
 } from '@gog/shared';
+import { ZOOM_HOLD, ZOOM_OUT } from './scene/anim.ts';
 
 const SESSION_KEY = 'gog-session';
 const NAME_KEY = 'gog-name';
@@ -224,7 +225,9 @@ export const useGame = create<GameStore>((set, get) => {
     const { room, memory, level } = current;
     // The human may resign, leave or start again meanwhile.
     const stale = () => local !== current || room.phase !== 'playing' || room.game !== game;
-    const pause = level === 'hard' ? 700 : 900;
+    // After a fight, wait until it has played out and the camera is back, or the next move cuts it short.
+    const fight = room.lastMove?.challenge ? (ZOOM_HOLD + ZOOM_OUT) * 1000 : 0;
+    const pause = fight + (level === 'hard' ? 700 : 900);
     setTimeout(
       async () => {
         if (stale()) return;

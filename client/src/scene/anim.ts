@@ -66,6 +66,10 @@ export function meleeBlows(style: Exclude<FightStyle, 'shoot'>): [number, boolea
 export const T_IMPACT = FIRE_DUR + 0.5;
 export const T_DEATH = FIRE_DUR + 0.85;
 export const T_END = FIRE_DUR + 1.6;
+/** Fight close-up: the camera flies in as the fight starts and back out once the loser has shattered. */
+export const ZOOM_IN = 0.5;
+export const ZOOM_HOLD = T_DEATH + 0.55;
+export const ZOOM_OUT = 0.8;
 export const HOP_DUR = 0.45;
 /** How far along from -> to the attacker gets before the clash. */
 export const CLASH_FRAC = 0.6;
@@ -81,6 +85,8 @@ export const anim = {
   shakeAmp: 0,
   /** Debug/testing: fight every challenge in this style (null = random). */
   forceStyle: null as FightStyle | null,
+  /** The fight the camera closes in on: its middle, its direction (x, z) and when it started. */
+  fight: null as { x: number; z: number; dx: number; dz: number; start: number } | null,
   /** Setup drop-in start time (or -10 when none). */
   dropStart: -10,
   /** Mood 1 = normal, >1 victory, <1 defeat. Lights lerp toward it. */

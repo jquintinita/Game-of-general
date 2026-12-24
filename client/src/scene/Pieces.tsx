@@ -52,6 +52,7 @@ function startMoveEvents(lm: LastMove, prev: RoomView): PieceItem[] {
   const [tx, , tz] = squareToWorld(lm.to.x, lm.to.y);
   const base = { fx: fx0, fz: fz0, tx, tz, start: t0 };
 
+  anim.fight = lm.challenge ? { x: (fx0 + tx) / 2, z: (fz0 + tz) / 2, dx: tx - fx0, dz: tz - fz0, start: t0 } : null;
   if (!lm.challenge) {
     anim.events.set(lm.pieceId, { ...base, kind: 'hop', survives: true });
     schedule(HOP_DUR * 0.92, () => fx.dust(tx, tz));
@@ -226,6 +227,7 @@ export function Pieces() {
       // Left the room or a new game: drop any running animation.
       anim.events.clear();
       anim.epoch++;
+      anim.fight = null;
       seen.current.ghosts = [];
     }
   }
