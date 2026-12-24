@@ -1644,7 +1644,8 @@ body,
 }
 .ui-root .theme-card.is-on {
   border-color: #e8bd4f;
-  box-shadow: 0 0 0 2px rgba(232, 189, 79, 0.45);
+  background: rgba(214, 178, 94, 0.28);
+  box-shadow: 0 0 0 2px #e8bd4f;
 }
 .theme-thumb {
   display: block;
@@ -2350,4 +2351,58 @@ body,
 }
 .invite-card .btn-row {
   grid-column: 1 / -1;
+}
+
+/* ---------- Computer level picker ---------- */
+
+.level-list {
+  display: grid;
+  gap: 10px;
+}
+.ui-root .level-card {
+  appearance: none;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 12px 16px;
+  color: inherit;
+  text-align: left;
+  background: rgba(12, 14, 9, 0.6);
+  border: 1px solid #6d5426;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.ui-root .level-card:hover,
+.ui-root .level-card.is-on {
+  border-color: var(--brass-hi);
+  background: rgba(214, 178, 94, 0.16);
+}
+.level-name {
+  grid-row: 1;
+  font: 800 1.45rem/1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--letter-gold);
+}
+.level-stars {
+  grid-row: 1;
+  grid-column: 2;
+  font-size: 1.1rem;
+  letter-spacing: 0.1em;
+  color: var(--gold);
+}
+.level-stars i {
+  opacity: 0.25;
+}
+.level-text {
+  grid-column: 1 / -1;
+  font: 500 0.9rem/1.4 var(--font-ui);
+  color: var(--ink);
+}
+
+.modal-foot {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 10px 22px 18px;
 }
