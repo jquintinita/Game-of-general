@@ -4,12 +4,14 @@ import {
   applyMove,
   aiPlacement,
   chooseMove,
+  computerPlacement,
   createGame,
   newMemory,
   observe,
   randomPlacement,
   validatePlacement,
   viewFor,
+  type Difficulty,
   type GameState,
   type Player,
 } from './index.ts';
@@ -66,6 +68,30 @@ function playVsRandom(seed: number, ai: Player): GameState {
   return s;
 }
 
+/** Two levels against each other, each with its own view and memory. */
+function playLevels(seed: number, levels: [Difficulty, Difficulty]): GameState {
+  const rand = seeded(seed);
+  let id = 0;
+  let s = createGame(
+    [computerPlacement(0, levels[0], rand), computerPlacement(1, levels[1], rand)],
+    (seed >> 1) % 2 === 0 ? 0 : 1,
+    () => `p${id++}`,
+  );
+  const memories = [newMemory(), newMemory()];
+  for (let i = 0; i < 600 && s.phase === 'playing'; i++) {
+    const { turn, pieces } = s;
+    const move = chooseMove(viewFor(s, turn), turn, memories[turn], levels[turn], rand)!;
+    const r = applyMove(s, turn, move.pieceId, move.to);
+    if (typeof r === 'string') throw new Error(`illegal move: ${r}`);
+    for (const p of [0, 1] as Player[]) {
+      const ranks = new Map(pieces.filter((q) => q.owner === p).map((q) => [q.id, q.rank]));
+      observe(memories[p], p, { seq: i, ...r.record }, ranks);
+    }
+    s = r.state;
+  }
+  return s;
+}
+
 describe('computer opponent', () => {
   it('makes legal setups', () => {
     for (let i = 0; i < 40; i++) {
@@ -117,5 +143,37 @@ describe('computer opponent', () => {
       if (end.winner === ai) wins++;
     }
     expect(wins / games).toBeGreaterThan(0.75);
+  });
+
+  it('plays better on each level', () => {
+    const score = (strong: Difficulty, weak: Difficulty, games: number) => {
+      let wins = 0;
+      for (let g = 0; g < games; g++) {
+        const side = (g % 2) as Player;
+        if (playLevels(g + 1, side === 0 ? [strong, weak] : [weak, strong]).winner === side) wins++;
+      }
+      return wins / games;
+    };
+    expect(score('normal', 'easy', 60)).toBeGreaterThan(0.55);
+    expect(score('hard', 'normal', 6)).toBeGreaterThan(0.6);
+  }, 60_000);
+
+  it('hard takes a Flag it has worked out, and defends its own', () => {
+    const piece = (id: string, owner: Player, x: number, y: number, rank: Rank | null) => ({ id, owner, x, y, rank });
+    const memory = newMemory();
+    memory.possible = { f: [Rank.Flag], a: [Rank.Captain] };
+    const board = [piece('mine', 1, 4, 1, Rank.Sergeant), piece('flag', 1, 0, 7, Rank.Flag), piece('f', 0, 4, 0, null)];
+    const attacker = piece('a', 0, 0, 6, null);
+    expect(chooseMove([...board, attacker], 1, memory, 'hard', seeded(1))).toEqual({
+      pieceId: 'mine',
+      to: { x: 4, y: 0 },
+    });
+    const far = [
+      piece('guard', 1, 1, 6, Rank.Major),
+      piece('flag', 1, 0, 7, Rank.Flag),
+      piece('f', 0, 8, 0, null),
+      attacker,
+    ];
+    expect(chooseMove(far, 1, memory, 'hard', seeded(1))).toEqual({ pieceId: 'guard', to: { x: 0, y: 6 } });
   });
 });

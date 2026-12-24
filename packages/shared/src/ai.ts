@@ -1,6 +1,7 @@
 import { COLS, RANKS, ROWS, Rank, type Placement, type Player, type Square, type VisiblePiece } from './types.ts';
 import type { LastMove } from './protocol.ts';
-import { farRow, homeRows, neighbors, other, resolveChallenge } from './rules.ts';
+import { thinkHard } from './aiHard.ts';
+import { farRow, homeRows, neighbors, other, randomPlacement, resolveChallenge } from './rules.ts';
 
 /**
  * Computer opponent. It plays fair: it only sees what a human in its seat would see
@@ -29,13 +30,17 @@ const VALUE: Record<Rank, number> = {
 const ALL_RANKS = RANKS.map((r) => r.rank);
 const COUNT = new Map(RANKS.map((r) => [r.rank, r.count]));
 
-export type Difficulty = 'easy' | 'normal';
+export const DIFFICULTIES = ['easy', 'normal', 'hard'] as const;
+export type Difficulty = (typeof DIFFICULTIES)[number];
+export const cleanDifficulty = (v: unknown): Difficulty => DIFFICULTIES.find((d) => d === v) ?? 'normal';
 
 /** What the computer has worked out about each enemy piece: the ranks it could still be. */
 export interface AiMemory {
   possible: Record<string, Rank[]>;
   /** Enemy pieces that have moved at least once (so they are not the Flag... usually). */
   moved: Record<string, true>;
+  /** Squares the computer's own pieces left lately, so it does not walk in circles. */
+  trail?: { pieceId: string; cell: number }[];
 }
 
 export function newMemory(): AiMemory {
@@ -48,6 +53,10 @@ export function newMemory(): AiMemory {
  */
 export function observe(memory: AiMemory, me: Player, move: LastMove, myRanks: Map<string, Rank>): void {
   if (move.player !== me) memory.moved[move.pieceId] = true;
+  else {
+    const cell = move.from.y * COLS + move.from.x;
+    memory.trail = [...(memory.trail ?? []), { pieceId: move.pieceId, cell }].slice(-12);
+  }
   const c = move.challenge;
   if (!c) return;
   const mine = move.player === me ? move.pieceId : c.defenderId;
@@ -69,6 +78,18 @@ function distribution(memory: AiMemory, id: string): [Rank, number][] {
   const weights = ranks.map((r) => [r, COUNT.get(r) ?? 1] as [Rank, number]);
   const total = weights.reduce((n, [, w]) => n + w, 0);
   return weights.map(([r, w]) => [r, w / total]);
+}
+
+/** A move Easy makes without thinking, this often. */
+const EASY_SLIP = 0.3;
+
+/** Easy sets its army out at random, often with an open Flag. The others use `aiPlacement`. */
+export function computerPlacement(
+  player: Player,
+  difficulty: Difficulty,
+  rand: () => number = Math.random,
+): Placement[] {
+  return difficulty === 'easy' ? randomPlacement(player, rand) : aiPlacement(player, rand);
 }
 
 /** A sensible hidden layout: Flag at the back, guarded; Spies and Privates spread through the front. */
@@ -119,6 +140,15 @@ export function chooseMove(
   difficulty: Difficulty = 'normal',
   rand: () => number = Math.random,
 ): { pieceId: string; to: Square } | null {
+  if (difficulty === 'hard') {
+    const thinking = thinkHard(pieces, me, memory, rand);
+    for (;;) {
+      const step = thinking.next();
+      if (step.done) return step.value;
+    }
+  }
+  // Easy forgets what past challenges showed.
+  if (difficulty === 'easy') memory = { ...memory, possible: {} };
   const at = new Map(pieces.map((p) => [`${p.x},${p.y}`, p]));
   const mine = pieces.filter((p) => p.owner === me && p.rank !== null);
   const enemies = pieces.filter((p) => p.owner !== me);
@@ -184,14 +214,25 @@ export function chooseMove(
       // Moving the Flag away from attackers.
       if (rank === Rank.Flag && flagThreats.length && !target) score += 30;
 
+      // Walking back and forth wastes moves.
+      const cell = to.y * COLS + to.x;
+      if (!target) score -= 0.4 * (memory.trail?.filter((s) => s.pieceId === piece.id && s.cell === cell).length ?? 0);
+
       score += (difficulty === 'easy' ? 3 : 0.35) * rand();
       candidates.push({ pieceId: piece.id, to, score });
     }
   }
   if (!candidates.length) return null;
+  if (difficulty === 'easy' && rand() < EASY_SLIP) {
+    // Any move at all, except throwing its own Flag away.
+    const safe = candidates.filter((c) => c.pieceId !== myFlag?.id);
+    if (safe.length) return pickMove(safe[Math.floor(rand() * safe.length)]);
+  }
   candidates.sort((a, b) => b.score - a.score);
-  return { pieceId: candidates[0].pieceId, to: candidates[0].to };
+  return pickMove(candidates[0]);
 }
+
+const pickMove = ({ pieceId, to }: Candidate) => ({ pieceId, to });
 
 /** Rows the computer uses when it is player `p` (exported for tests). */
 export const aiHomeRows = (p: Player) => homeRows(p);

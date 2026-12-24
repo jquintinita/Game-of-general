@@ -4,13 +4,16 @@ import {
   cleanAvatar,
   randomPlacement,
   Room,
-  aiPlacement,
   chooseMove,
+  cleanDifficulty,
+  computerPlacement,
   newMemory,
   observe,
+  thinkHard,
   viewFor,
   type AiMemory,
   type ApiRequest,
+  type Difficulty,
   type RoomData,
   type ApiResponse,
   type AvatarId,
@@ -18,11 +21,13 @@ import {
   type Placement,
   type RoomView,
   type Square,
+  type VisiblePiece,
 } from '@gog/shared';
 
 const SESSION_KEY = 'gog-session';
 const NAME_KEY = 'gog-name';
 const AVATAR_KEY = 'gog-avatar';
+const LEVEL_KEY = 'gog-level';
 /** Room code of a game against the computer. Real codes never contain a dash. */
 export const CPU_CODE = 'VS-CPU';
 const POLL_MS = 1000;
@@ -39,6 +44,8 @@ export interface GameStore {
   name: string;
   /** The commander this player picked in the lobby. */
   avatar: AvatarId;
+  /** How well the computer played last time, offered first next time. */
+  level: Difficulty;
   /** Latest filtered view of the room from the server. Null when in the lobby. */
   view: RoomView | null;
   /** The view before `view`, so the scene can animate pieces that just disappeared. */
@@ -57,7 +64,7 @@ export interface GameStore {
   /** The map is used only if this player ends up creating the room. */
   quickMatch(map: MapId): void;
   /** Starts a game against the computer, played entirely in this browser. */
-  playComputer(map: MapId): void;
+  playComputer(map: MapId, level: Difficulty): void;
   cancelQueue(): void;
   createRoom(map: MapId): void;
   joinRoom(code: string): void;
@@ -90,9 +97,17 @@ type SessionAction = Extract<ApiRequest, { token: string }>['action'];
 
 let noticeId = 0;
 /** A game against the computer. It never touches the server. */
-let local: { room: RoomData; memory: AiMemory } | null = null;
+let local: { room: RoomData; memory: AiMemory; level: Difficulty } | null = null;
+/** Hard's longest think, and how much of it may run between two frames. */
+const THINK_MS = 1200;
+const SLICE_MS = 8;
 const HUMAN = 0;
 const CPU = 1;
+const CPU_NAMES: Record<Difficulty, string> = {
+  easy: 'Easy Computer',
+  normal: 'Normal Computer',
+  hard: 'Hard Computer',
+};
 let session: Session | null = loadSession();
 
 function saveSession(s: Session) {
@@ -184,28 +199,50 @@ export const useGame = create<GameStore>((set, get) => {
   const cpuRanks = (room: RoomData) =>
     new Map(room.game?.pieces.filter((p) => p.owner === CPU).map((p) => [p.id, p.rank]) ?? []);
 
+  /** The computer's move, from its own view. Hard thinks in small steps so the picture never freezes. */
+  const cpuChoice = async (view: VisiblePiece[], memory: AiMemory, level: Difficulty) => {
+    if (level !== 'hard') return chooseMove(view, CPU, memory, level);
+    const thinking = thinkHard(view, CPU, memory);
+    const start = performance.now();
+    let slice = start;
+    for (;;) {
+      // Slow phones decide on fewer guesses rather than keep the player waiting.
+      const step = thinking.next(performance.now() - start > THINK_MS);
+      if (step.done) return step.value;
+      if (performance.now() - slice > SLICE_MS) {
+        await new Promise((r) => setTimeout(r, 0));
+        slice = performance.now();
+      }
+    }
+  };
+
   /** Lets the computer move after a short pause, so the human sees each move land. */
   const scheduleCpu = () => {
     const game = local?.room.game;
     if (!local || local.room.phase !== 'playing' || game?.turn !== CPU) return;
     const current = local;
+    const { room, memory, level } = current;
+    // The human may resign, leave or start again meanwhile.
+    const stale = () => local !== current || room.phase !== 'playing' || room.game !== game;
+    const pause = level === 'hard' ? 700 : 900;
     setTimeout(
-      () => {
-        if (local !== current || current.room.phase !== 'playing' || current.room.game?.turn !== CPU) return;
-        const room = current.room;
+      async () => {
+        if (stale()) return;
+        const choice = await cpuChoice(viewFor(game, CPU), memory, level);
+        if (stale()) return;
         const before = cpuRanks(room);
-        const choice = chooseMove(viewFor(room.game!, CPU), CPU, current.memory);
         if (!choice || Room.move(room, CPU, choice.pieceId, choice.to, Date.now())) {
           Room.resignGame(room, CPU); // no legal move left
-        } else if (room.lastMove) observe(current.memory, CPU, room.lastMove, before);
+        } else if (room.lastMove) observe(memory, CPU, room.lastMove, before);
         showLocal();
       },
-      900 + Math.random() * 700,
+      pause + Math.random() * 700,
     );
   };
 
   const cpuSetup = () => {
-    if (local && local.room.phase === 'setup') Room.submitSetup(local.room, CPU, aiPlacement(CPU), Date.now());
+    if (local && local.room.phase === 'setup')
+      Room.submitSetup(local.room, CPU, computerPlacement(CPU, local.level), Date.now());
   };
 
   const localAct = (action: SessionAction, extra: Record<string, any>): boolean => {
@@ -301,6 +338,7 @@ export const useGame = create<GameStore>((set, get) => {
     connected: false,
     name: localStorage.getItem(NAME_KEY) ?? '',
     avatar: cleanAvatar(localStorage.getItem(AVATAR_KEY)),
+    level: cleanDifficulty(localStorage.getItem(LEVEL_KEY)),
     view: null,
     prevView: null,
     queued: false,
@@ -319,7 +357,9 @@ export const useGame = create<GameStore>((set, get) => {
       set({ avatar });
     },
 
-    playComputer(map) {
+    playComputer(map, level) {
+      localStorage.setItem(LEVEL_KEY, level);
+      set({ level });
       if (session) void act('leave');
       clearSession();
       const now = Date.now();
@@ -327,8 +367,8 @@ export const useGame = create<GameStore>((set, get) => {
       Room.join(room, get().name, now, get().avatar);
       // The computer commands a different service, picked at random.
       const others = AVATAR_IDS.filter((a) => a !== get().avatar);
-      Room.join(room, 'Computer', now, others[Math.floor(Math.random() * others.length)]);
-      local = { room, memory: newMemory() };
+      Room.join(room, CPU_NAMES[level], now, others[Math.floor(Math.random() * others.length)]);
+      local = { room, memory: newMemory(), level };
       set({ view: null, prevView: null, queued: false });
       cpuSetup();
       showLocal();

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useGame } from '../store.ts';
 import { themeInfo } from '../scene/themes.ts';
 import { useViewMode } from '../scene/viewMode.ts';
+import { LevelPicker } from './LevelPicker.tsx';
 import { ThemePicker } from './common.tsx';
 import { AvatarPicker } from './AvatarPicker.tsx';
 import { Sign } from './Metal.tsx';
@@ -43,6 +44,7 @@ export function Lobby({ onRules }: { onRules: () => void }) {
   const joinRoom = useGame((s) => s.joinRoom);
   const map = useViewMode((s) => s.theme);
   const [picking, setPicking] = useState(false);
+  const [leveling, setLeveling] = useState(false);
   const mapInfo = themeInfo(map);
 
   const [invite] = useState(readInviteCode);
@@ -77,6 +79,7 @@ export function Lobby({ onRules }: { onRules: () => void }) {
   return (
     <div className="screen lobby">
       {picking && <ThemePicker onClose={() => setPicking(false)} />}
+      {leveling && <LevelPicker onClose={() => setLeveling(false)} onPick={(level) => playComputer(map, level)} />}
       <div className="panel lobby-card rise-in">
         <h1 className="title">
           <Sign name="title" text="Game of the Generals. Salpakan, online 3D" />
@@ -135,7 +138,7 @@ export function Lobby({ onRules }: { onRules: () => void }) {
             <button className="btn btn-primary" onClick={() => quickMatch(map)} disabled={!connected}>
               Quick match
             </button>
-            <button className="btn" onClick={() => playComputer(map)}>
+            <button className="btn" onClick={() => setLeveling(true)}>
               Play vs computer
             </button>
             <button className="btn" onClick={() => createRoom(map)} disabled={!connected}>

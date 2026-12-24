@@ -10,6 +10,8 @@ A 3D, browser-based Game of the Generals for two players online. The game server
 Playable: online 1v1 with private rooms and quick match, full rules, 3D board with animations.
 The lobby has a public chat with a list of players online, who can be invited to a game. Messages pass a word filter
 (`packages/shared/src/moderation.ts`), and players can mute or report each other.
+Against the computer there are three levels (`packages/shared/src/ai.ts`, and `aiHard.ts` for Hard). None of them sees
+hidden ranks.
 Not yet built: accounts, ratings, match history.
 
 ## Stack
