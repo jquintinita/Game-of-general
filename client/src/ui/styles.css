@@ -391,12 +391,12 @@ body,
 .lobby {
   background: radial-gradient(ellipse at center, rgba(10, 11, 8, 0.15) 0%, rgba(10, 11, 8, 0.65) 100%);
 }
-/* Wide screens: the card sits on the left so the map shows beside it. */
+/* Wide screens: the card sits on the right, clear of the round buttons, and the public chat on the left. */
 @media (min-width: 900px) {
   .lobby {
-    justify-items: start;
-    padding-left: max(32px, 5vw);
-    background: linear-gradient(90deg, rgba(10, 11, 8, 0.6) 0%, rgba(10, 11, 8, 0.15) 45%, rgba(10, 11, 8, 0) 70%);
+    justify-items: end;
+    padding-right: max(76px, 5vw);
+    background: linear-gradient(270deg, rgba(10, 11, 8, 0.6) 0%, rgba(10, 11, 8, 0.15) 45%, rgba(10, 11, 8, 0) 70%);
   }
 }
 /* Lobby buttons in two columns; the room-code form takes a whole row. */
@@ -2134,4 +2134,219 @@ body,
 }
 .ui-root .chat.over-keyboard {
   bottom: calc(var(--keyboard) + 8px);
+}
+
+/* ---------- Public chat: beside the lobby card, or over the whole screen on narrow ones ---------- */
+
+.lounge {
+  position: absolute;
+  left: max(20px, 2.5vw);
+  bottom: calc(20px + var(--safe-bottom));
+  width: 350px;
+  height: min(560px, calc(100% - 40px));
+  padding: 20px 20px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 6;
+}
+.lounge-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.lounge-head h2 {
+  margin: 0;
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.lounge-count {
+  font: 500 0.8rem var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+  text-shadow: none;
+  color: var(--ok);
+}
+.lounge-close,
+.lounge-open {
+  display: none;
+}
+.lounge-players,
+.lounge .lounge-messages {
+  pointer-events: auto;
+  list-style: none;
+  margin: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.lounge-players {
+  flex: none;
+  max-height: 32%;
+  padding: 0;
+}
+.lounge-players li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+.lounge-players img {
+  width: 30px;
+  height: 32px;
+  flex: none;
+  border: 1px solid #6d5426;
+  border-radius: 3px;
+  object-fit: cover;
+}
+.lounge-players .is-muted img {
+  opacity: 0.4;
+}
+.lounge-players .lounge-empty {
+  font-size: 0.85rem;
+  color: var(--ink-dim);
+}
+.lounge-name {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 700 0.85rem/1.4 var(--font-ui);
+  color: var(--letter-gold);
+  text-align: left;
+  cursor: pointer;
+}
+.lounge-name:disabled {
+  cursor: default;
+}
+.lounge-name.is-you {
+  color: var(--ok);
+}
+.lounge-players .lounge-name {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lounge-tag {
+  font-weight: 500;
+  font-size: 0.75rem;
+  color: var(--ink-dim);
+}
+.ui-root .btn.lounge-small {
+  flex: none;
+  min-height: 34px;
+  padding: 0 12px 1px;
+  border-image-width: 10px;
+  font-size: 0.95rem;
+}
+.lounge .lounge-messages {
+  flex: 1;
+  min-height: 60px;
+  padding: 8px 6px 4px 0;
+}
+.lounge-picked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border: 1px solid #6d5426;
+  border-radius: 4px;
+  background: rgba(12, 14, 9, 0.6);
+}
+.lounge-picked-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 0.85rem var(--font-ui);
+}
+.lounge-picked .link-btn {
+  font-size: 0.85rem;
+}
+.lounge-picked .lounge-report {
+  color: #ff9c8c;
+}
+.lounge-note {
+  margin: 0;
+  font-size: 0.75rem;
+  text-align: center;
+  color: var(--ink-dim);
+}
+
+@media (max-width: 899px) {
+  .lounge {
+    display: none;
+  }
+  .lounge.is-open {
+    display: flex;
+    inset: calc(8px + var(--safe-top)) 8px max(calc(8px + var(--safe-bottom)), calc(var(--keyboard) + 4px));
+    width: auto;
+    height: auto;
+    z-index: 30;
+  }
+  .ui-root .lounge .lounge-close {
+    display: grid;
+    margin-left: auto;
+    align-self: center;
+  }
+  .lounge-open {
+    position: absolute;
+    left: 50%;
+    bottom: calc(10px + var(--safe-bottom));
+    translate: -50% 0;
+    display: inline-flex;
+    z-index: 6;
+  }
+  .lounge-open.is-open {
+    visibility: hidden;
+  }
+  /* The last line of the lobby card can scroll clear of the button. */
+  .screen.lobby {
+    padding-bottom: calc(68px + var(--safe-bottom));
+  }
+}
+
+.invites {
+  position: absolute;
+  top: calc(14px + var(--safe-top));
+  left: 50%;
+  translate: -50% 0;
+  width: min(400px, calc(100% - 20px));
+  display: grid;
+  gap: 8px;
+  z-index: 45;
+}
+.invite-card {
+  display: grid;
+  grid-template-columns: 54px 1fr;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 18px 20px;
+  animation: slide-down 0.3s ease;
+}
+.invite-card img {
+  width: 54px;
+  height: 58px;
+  border: 1px solid #b98a42;
+  border-radius: 3px;
+  object-fit: cover;
+}
+.invite-card p {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.invite-card p b {
+  color: var(--letter-gold);
+}
+.invite-card p .small {
+  display: block;
+  margin-top: 3px;
+}
+.invite-card .btn-row {
+  grid-column: 1 / -1;
 }

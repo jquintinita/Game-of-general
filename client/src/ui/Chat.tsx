@@ -21,7 +21,7 @@ function storedMute(code: string): boolean {
 const lastFrom = (chat: ChatMessage[], player: Player) => chat.filter((m) => m.player === player).at(-1) ?? null;
 
 /** Height of the on-screen keyboard over the page, or 0. */
-function useKeyboard(active: boolean): number {
+export function useKeyboard(active: boolean): number {
   const [height, setHeight] = useState(0);
   useEffect(() => {
     const vv = window.visualViewport;
@@ -208,7 +208,7 @@ export function Chat({ view }: { view: RoomView }) {
   );
 }
 
-function ChatIcon() {
+export function ChatIcon() {
   return (
     <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
       <path
@@ -223,7 +223,7 @@ function ChatIcon() {
   );
 }
 
-function SendIcon() {
+export function SendIcon() {
   return (
     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
       <path d="M3 4l18 8-18 8 3-8z" fill="currentColor" />
