@@ -63,7 +63,19 @@ const BASE: Spot[] = [
 ];
 
 /** Per-map tweaks: spots dropped (by index into BASE) or moved where the scenery needs it. */
-const LAYOUTS: Partial<Record<ThemeId, { drop?: number[]; move?: Record<number, Partial<Spot>> }>> = {};
+const LAYOUTS: Partial<Record<ThemeId, { drop?: number[]; move?: Record<number, Partial<Spot>> }>> = {
+  // The nipa pavilion fills the far-right corner: the watchtower stands behind the enemy line,
+  // clear of the bunting, and the supplies in front of the pavilion leave its roof uncut.
+  chocolate_hills: {
+    move: {
+      12: ['ammo', 6.6, -5.6, RIGHT, 1, 0],
+      13: ['watchtower', 3.2, -8.9, -0.3, 1, 1.0],
+      16: ['drums', 4.8, -6.3, 0.3, 1, 0],
+    },
+  },
+  // The bale on stilts stands in the far-right corner.
+  banaue: { move: { 13: ['watchtower', 3.4, -7.8, -0.3, 1, 1.3] } },
+};
 
 /**
  * The War Room table: the camera sits closer and higher, so the camp is pulled in around the

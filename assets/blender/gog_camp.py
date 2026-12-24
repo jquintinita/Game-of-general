@@ -96,17 +96,17 @@ def barracks():
         a = math.pi * (i + 0.5) / n
         y, z = -R * math.cos(a), zc + R * math.sin(a)
         seg = math.pi * R / n + 0.02
-        B.box((L + 0.12, seg, 0.04), (0, y, z), jit(TIN, 0.05), rot=(a - math.pi / 2, 0, 0), kind="metal", jitter=0.03)
+        B.box((L + 0.12, seg, 0.04), (0, y, z), jit(TIN, 0.05), rot=(math.pi / 2 - a, 0, 0), kind="metal", jitter=0.03)
     for k in range(-5, 6):  # corrugation ribs
         x = k * L / 11
         for i in range(n):
             a = math.pi * (i + 0.5) / n
             B.box((0.025, math.pi * R / n + 0.02, 0.05), (x, -(R + 0.01) * math.cos(a), zc + (R + 0.01) * math.sin(a)),
-                  mix(TIN, BLACK, 0.2), rot=(a - math.pi / 2, 0, 0), kind="metal", jitter=0.02)
+                  mix(TIN, BLACK, 0.2), rot=(math.pi / 2 - a, 0, 0), kind="metal", jitter=0.02)
     # stepped end walls (blocky half discs) with a vent
     for sx in (-1, 1):
         x = sx * (L / 2 - 0.02)
-        rows = 6
+        rows = 12
         for j in range(rows):
             z = zc + (j + 0.5) * R / rows
             half = math.sqrt(max(0.0, R * R - (z - zc) ** 2))
@@ -117,7 +117,7 @@ def barracks():
     B.box((0.5, 0.06, 0.72), (0, fy, 0.5), WOOD_DK)
     B.box((0.42, 0.07, 0.64), (0, fy - 0.01, 0.48), WOOD)
     B.box((0.05, 0.08, 0.05), (0.14, fy - 0.04, 0.5), YELLOW, kind="metal")
-    B.box((0.8, 0.5, 0.05), (0, fy - 0.22, 0.92), jit(TIN, 0.04), rot=(D(-12), 0, 0), kind="metal")
+    B.box((0.8, 0.5, 0.05), (0, fy - 0.22, 0.92), jit(TIN, 0.04), rot=(D(12), 0, 0), kind="metal")
     for sx in (-1, 1):
         rod((sx * 0.36, fy - 0.42, 0.14), (sx * 0.36, fy - 0.42, 0.88), 0.03, WOOD)
     B.box((0.7, 0.3, 0.08), (0, fy - 0.2, 0.1), PLANK)
@@ -142,9 +142,9 @@ def tent():
     slope = math.atan2(H, W / 2)
     side = math.hypot(H, W / 2)
     for s in (-1, 1):
-        B.box((L, side, 0.035), (0, s * W / 4, H / 2), jit(CANVAS, 0.05), rot=(s * (math.pi / 2 - slope), 0, 0), jitter=0.05)
+        B.box((L, side, 0.035), (0, s * W / 4, H / 2), jit(CANVAS, 0.05), rot=(-s * slope, 0, 0), jitter=0.05)
         # seam stripes
-        B.box((L + 0.01, 0.04, 0.04), (0, s * W / 4 * 0.5, H * 0.75), CANVAS_DK, rot=(s * (math.pi / 2 - slope), 0, 0))
+        B.box((L + 0.01, 0.04, 0.04), (0, s * W / 4 * 0.5, H * 0.75), CANVAS_DK, rot=(-s * slope, 0, 0))
     B.box((L + 0.06, 0.06, 0.06), (0, 0, H), CANVAS_DK)
     # back wall and front: a dark opening with one flap tied back
     for x, open_ in ((L / 2, False), (-L / 2, True)):
@@ -176,8 +176,8 @@ def command_tent():
         B.box((0.62, 0.05, Hw), (sx * 0.69, -S / 2, Hw / 2), jit(CANVAS, 0.04))
     B.box((0.76, 0.05, 0.22), (0, -S / 2, Hw - 0.11), CANVAS)
     B.box((0.76, 0.04, Hw - 0.22), (0, -S / 2 + 0.3, (Hw - 0.22) / 2), DARK)
-    B.box((0.3, 0.6, 0.05), (-0.42, -S / 2 - 0.25, 0.62), CANVAS_DK, rot=(D(-35), 0, 0))
-    B.box((0.3, 0.6, 0.05), (0.42, -S / 2 - 0.25, 0.62), CANVAS_DK, rot=(D(-35), 0, 0))
+    B.box((0.3, 0.6, 0.05), (-0.42, -S / 2 - 0.25, 0.62), CANVAS_DK, rot=(D(35), 0, 0))
+    B.box((0.3, 0.6, 0.05), (0.42, -S / 2 - 0.25, 0.62), CANVAS_DK, rot=(D(35), 0, 0))
     B.cone(S * 0.78, 0.06, 0.75, (0, 0, Hw + 0.37), jit(CANVAS_DK, 0.03), segs=4, rot=(0, 0, D(45)))
     B.box((S + 0.1, S + 0.1, 0.06), (0, 0, Hw + 0.02), CANVAS_DK)
     # map table seen through the door
