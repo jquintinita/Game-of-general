@@ -41,5 +41,7 @@ npm run typecheck
 2. Add **Upstash for Redis** from the Vercel Marketplace (Storage tab) and connect it to the project. It sets
    `KV_REST_API_URL` and `KV_REST_API_TOKEN`, which the server reads.
 3. Redeploy.
+4. Page views and visitors show in the project's **Analytics** tab (Vercel Web Analytics, switched on there). Room codes
+   are removed from the page address before it is sent.
 
 Usage on free tiers: each player polls about once a second during a game.
