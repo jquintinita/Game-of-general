@@ -1,4 +1,5 @@
 import type { RoomView } from '@gog/shared';
+import { useLobby } from '../lobby.ts';
 import { useGame } from '../store.ts';
 import { themeInfo } from '../scene/themes.ts';
 
@@ -28,6 +29,8 @@ async function copyText(text: string) {
 export function WaitingRoom({ view }: { view: RoomView }) {
   const leave = useGame((s) => s.leave);
   const notify = useGame((s) => s.notify);
+  const lobby = useLobby((s) => s.view);
+  const invited = lobby?.sent.filter((i) => !i.declined).map((i) => i.name) ?? [];
   const link = `${location.origin}/?room=${view.code}`;
 
   const copy = async () => {
@@ -68,7 +71,9 @@ export function WaitingRoom({ view }: { view: RoomView }) {
           <div className="radar" aria-hidden="true">
             <span />
           </div>
-          <p className="queue-text">Waiting for opponent…</p>
+          <p className="queue-text">
+            {invited.length ? `Waiting for ${invited.join(', ')} to answer…` : 'Waiting for opponent…'}
+          </p>
         </div>
         <button className="btn btn-ghost" onClick={leave}>
           Leave

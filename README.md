@@ -8,7 +8,9 @@ A 3D, browser-based Game of the Generals for two players online. The game server
 ## Status
 
 Playable: online 1v1 with private rooms and quick match, full rules, 3D board with animations.
-Not yet built: accounts, ratings, match history, computer opponent.
+The lobby has a public chat with a list of players online, who can be invited to a game. Messages pass a word filter
+(`packages/shared/src/moderation.ts`), and players can mute or report each other.
+Not yet built: accounts, ratings, match history.
 
 ## Stack
 
@@ -44,4 +46,5 @@ npm run typecheck
 4. Page views and visitors show in the project's **Analytics** tab (Vercel Web Analytics, switched on there). Room codes
    are removed from the page address before it is sent.
 
-Usage on free tiers: each player polls about once a second during a game.
+Usage on free tiers: each player polls about once a second during a game, and every 4 seconds in
+the lobby (slower when idle, stopping after 10 minutes).

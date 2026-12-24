@@ -51,6 +51,55 @@ export interface ChatMessage {
   at: number;
 }
 
+/** Messages the public chat remembers, and for how long. */
+export const LOBBY_KEEP = 40;
+export const LOBBY_KEEP_MS = 6 * 60 * 60 * 1000;
+/** Messages one player may send to the public chat in any CHAT_WINDOW_MS. */
+export const LOBBY_BURST = 4;
+/** A game invite can be answered for this long. */
+export const INVITE_MS = 60_000;
+/** Reports from this many different connections hide a player's messages and block them for a while. */
+export const REPORTS_TO_BLOCK = 3;
+
+/** Someone in the lobby. The id is public; it cannot be used to act as them. */
+export interface LobbyPlayer {
+  id: string;
+  name: string;
+  avatar: AvatarId;
+}
+
+export interface LobbyMessage {
+  id: string;
+  /** Sender's player id. */
+  from: string;
+  name: string;
+  text: string;
+  /** Server time, epoch ms. */
+  at: number;
+}
+
+/** The public lobby as one player sees it. It never contains a room code. */
+export interface LobbyView {
+  /** Your own player id. */
+  you: string;
+  players: LobbyPlayer[];
+  /** Oldest first. */
+  messages: LobbyMessage[];
+  /** Players asking you for a game. */
+  invites: { from: LobbyPlayer; map: MapId; msLeft: number }[];
+  /** Invites you sent. */
+  sent: { to: string; name: string; declined: boolean }[];
+  /** Too many players reported you: no messages or invites for now. */
+  blocked: boolean;
+}
+
+/** Sent with every lobby request. `key` is a secret the browser makes up; the server derives the public id from it. */
+export interface LobbyIdentity {
+  key: string;
+  name: string;
+  avatar?: AvatarId;
+}
+
 export type RoomPhase = 'waiting' | 'setup' | 'playing' | 'finished';
 
 export interface SeatView {
@@ -130,7 +179,19 @@ export type ApiRequest =
   | { action: 'respondDraw'; code: string; token: string; accept: boolean }
   | { action: 'chat'; code: string; token: string; text: string }
   | { action: 'rematch'; code: string; token: string }
-  | { action: 'leave'; code: string; token: string };
+  | { action: 'leave'; code: string; token: string }
+  | LobbyRequest;
+
+export type LobbyRequest =
+  /** `room` is the private room this player is waiting in, if any: their invites stand only while it does. */
+  | ({ action: 'lobbyPoll'; room?: string } & LobbyIdentity)
+  | ({ action: 'lobbyChat'; text: string } & LobbyIdentity)
+  /** Uses the waiting room in `code`/`token`, or makes a new one and answers with its session. */
+  | ({ action: 'lobbyInvite'; to: string; map?: MapId; code?: string; token?: string } & LobbyIdentity)
+  /** Accepting seats this player in the inviter's room. */
+  | ({ action: 'lobbyAnswer'; from: string; accept: boolean } & LobbyIdentity)
+  | ({ action: 'lobbyReport'; player: string } & LobbyIdentity)
+  | ({ action: 'lobbyLeave' } & LobbyIdentity);
 
 export type ApiResponse =
   | {
@@ -139,5 +200,7 @@ export type ApiResponse =
       session?: { code: string; token: string };
       /** Omitted on a poll when nothing changed since `since`. */
       view?: RoomView;
+      /** Present after lobby requests. */
+      lobby?: LobbyView;
     }
   | { ok: false; error: string; /** The room or seat no longer exists. */ gone?: boolean };

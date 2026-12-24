@@ -6,6 +6,7 @@ import { GameOver } from './GameOver.tsx';
 import { useSoundEffects } from './hooks.ts';
 import { HowToPlay } from './HowToPlay.tsx';
 import { Lobby } from './Lobby.tsx';
+import { Lounge } from './Lounge.tsx';
 import { PlayingHud } from './PlayingHud.tsx';
 import { SetupHud } from './SetupHud.tsx';
 import { sfx } from './sound.ts';
@@ -41,6 +42,7 @@ export function Overlay() {
       <ConnectionBanner />
       {screen}
       {chat && <Chat key={view.code} view={view} />}
+      {(!view || view.phase === 'waiting') && <Lounge />}
       <UtilityButtons onRules={openRules} />
       <Notices />
       {rules && <HowToPlay onClose={closeRules} />}
