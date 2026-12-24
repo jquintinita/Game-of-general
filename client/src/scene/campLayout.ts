@@ -147,11 +147,12 @@ const LAYOUTS: Partial<Record<ThemeId, { move?: Moves; clear?: ClearArea[] }>> =
   },
   // An army truck instead of the barracks, and a second pup tent instead of the camp flag: the
   // Philippine flag flies by the sea wall. The nipa hut stands beyond the tents on the right.
+  // Truck and fire stand clear of the captured pieces at the board's far-left corner.
   el_nido: {
     move: {
-      0: ['truck', -8.3, -2.6, 2.25, 1, 0],
-      1: ['campfire', -5.95, -1.0, 0, 0.9, 0],
-      2: ['tent', -7.0, 0.9, LEFT + 0.3, 0.85, 0],
+      0: ['truck', -8.65, -2.75, 2.25, 1, 0],
+      1: ['campfire', -7.4, -0.75, 0, 0.85, 0],
+      2: ['tent', -7.1, 1.4, LEFT + 0.3, 0.85, 0],
       3: ['crates', -9.3, 0.2, 0.4, 0.95, 0],
       4: ['drums', -7.0, -5.3, 0, 1, 0],
       5: ['watchtower', -7.5, -7.3, 0.5, 1, 0],
