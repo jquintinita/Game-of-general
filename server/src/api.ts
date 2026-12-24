@@ -8,6 +8,8 @@ import {
   type MapId,
   type Player,
 } from '@gog/shared';
+import { ApiError } from './error.ts';
+import { Lounge, type Visitor } from './lounge.ts';
 import type { Store } from './store.ts';
 
 /** Rooms expire two hours after their last change. */
@@ -20,28 +22,24 @@ const roomKey = (code: string) => `gog:room:${code}`;
 const seenKey = (code: string, p: Player) => `gog:seen:${code}:${p}`;
 const lockKey = (key: string) => `${key}:lock`;
 
-class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly gone = false,
-  ) {
-    super(message);
-  }
-}
-
 /**
  * The arbiter. Stateless between requests: each one loads the room from the store, applies
  * the action with the room locked, saves it, and answers with that player's filtered view.
  */
 export class GameApi {
+  private readonly lounge: Lounge;
+
   constructor(
     private readonly store: Store,
     private readonly now: () => number = Date.now,
-  ) {}
+  ) {
+    this.lounge = new Lounge(store, now);
+  }
 
-  async handle(input: unknown): Promise<ApiResponse> {
+  /** `connection` tells callers apart for the public chat's limits; it is not an identity. */
+  async handle(input: unknown, connection = ''): Promise<ApiResponse> {
     try {
-      return await this.dispatch(parseRequest(input));
+      return await this.dispatch(parseRequest(input), connection);
     } catch (e) {
       if (e instanceof ApiError) return { ok: false, error: e.message, ...(e.gone ? { gone: true } : {}) };
       console.error(e);
@@ -49,7 +47,7 @@ export class GameApi {
     }
   }
 
-  private async dispatch(req: ApiRequest): Promise<ApiResponse> {
+  private async dispatch(req: ApiRequest, connection: string): Promise<ApiResponse> {
     switch (req.action) {
       case 'createRoom':
         return this.create(req.name, false, req.map, req.avatar);
@@ -75,7 +73,44 @@ export class GameApi {
         return this.act(req.code, req.token, (room, p, now) => R.requestRematch(room, p, now));
       case 'leave':
         return this.act(req.code, req.token, (room, p, now) => (R.leave(room, p, now), null));
+      case 'lobbyPoll':
+        return { ok: true, lobby: await this.lounge.poll({ ...req, connection }, req.room) };
+      case 'lobbyChat':
+        return { ok: true, lobby: await this.lounge.say({ ...req, connection }, req.text) };
+      case 'lobbyInvite':
+        return this.invite({ ...req, connection }, req.to, req.map, req.code, req.token);
+      case 'lobbyAnswer':
+        return this.answerInvite({ ...req, connection }, req.from, req.accept);
+      case 'lobbyReport':
+        return { ok: true, lobby: await this.lounge.report({ ...req, connection }, req.player) };
+      case 'lobbyLeave':
+        await this.lounge.leave(req.key);
+        return { ok: true };
     }
+  }
+
+  /** Asks someone in the lobby to join the sender's waiting room, making that room if there is none. */
+  private async invite(who: Visitor, to: string, map?: MapId, code?: string, token?: string): Promise<ApiResponse> {
+    await this.lounge.checkInvite(who, to);
+    let room = code ? await this.load(code) : null;
+    if (room && (room.phase !== 'waiting' || room.isPublic || R.seatOfToken(room, String(token)) === null)) room = null;
+    if (room) return { ok: true, lobby: await this.lounge.invite(who, to, room.code, cleanMap(room.map)) };
+    const made = await this.create(who.name, false, map, who.avatar);
+    if (!made.ok) return made;
+    return { ...made, lobby: await this.lounge.invite(who, to, made.session!.code, made.view!.map) };
+  }
+
+  private async answerInvite(who: Visitor, from: string, accept: boolean): Promise<ApiResponse> {
+    if (!accept) return { ok: true, lobby: await this.lounge.decline(who, from) };
+    const code = await this.lounge.takeInvite(who, from);
+    const [room, seen] = await Promise.all([this.load(code), this.seen(code)]);
+    const host = room?.seats.findIndex((s) => s !== null) ?? -1;
+    // A background tab may poll only every few seconds, so this is more patient than quick match.
+    const online = host >= 0 && this.now() - seen[host] < 15_000;
+    if (!room || room.phase !== 'waiting' || !online) throw new ApiError('That player is no longer waiting');
+    const joined = await this.join(code, who.name, who.avatar);
+    await this.lounge.leave(who.key);
+    return joined;
   }
 
   private async create(name: string, isPublic: boolean, map?: MapId, avatar?: AvatarId): Promise<ApiResponse> {
@@ -256,6 +291,24 @@ function parseRequest(input: unknown): ApiRequest {
     case 'rematch':
     case 'leave':
       return { action: b.action, code, token };
+    case 'lobbyPoll':
+    case 'lobbyChat':
+    case 'lobbyInvite':
+    case 'lobbyAnswer':
+    case 'lobbyReport':
+    case 'lobbyLeave': {
+      const who = { key: str('key'), name: str('name'), avatar: cleanAvatar(b.avatar) };
+      if (who.key.length < 16) throw new ApiError('Unknown player');
+      if (b.action === 'lobbyPoll') return { action: b.action, ...who, room: normalizeCode(b.room) };
+      if (b.action === 'lobbyChat') {
+        return { action: b.action, ...who, text: typeof b.text === 'string' ? b.text.slice(0, 1000) : '' };
+      }
+      if (b.action === 'lobbyInvite')
+        return { action: b.action, ...who, to: str('to'), map: cleanMap(b.map), code, token };
+      if (b.action === 'lobbyAnswer') return { action: b.action, ...who, from: str('from'), accept: b.accept === true };
+      if (b.action === 'lobbyReport') return { action: b.action, ...who, player: str('player') };
+      return { action: b.action, ...who };
+    }
     default:
       throw new ApiError('Unknown action');
   }

@@ -79,6 +79,8 @@ export interface GameStore {
   rematch(): void;
   /** Sends a chat message; resolves to false if it was not accepted. */
   sendChat(text: string): Promise<boolean>;
+  /** Sends a lobby request that may seat this player in a new room. The room they waited in before is left. */
+  enterRoom(body: ApiRequest): Promise<ApiResponse | null>;
   notify(text: string, kind?: Notice['kind']): void;
   dismissNotice(id: number): void;
 }
@@ -109,7 +111,10 @@ function clearSession() {
   localStorage.removeItem(SESSION_KEY);
 }
 
-async function post(body: ApiRequest): Promise<ApiResponse> {
+/** The seat this browser holds on the server, if any. */
+export const currentSession = (): Session | null => session;
+
+export async function post(body: ApiRequest): Promise<ApiResponse> {
   const res = await fetch('/api/game', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -250,15 +255,22 @@ export const useGame = create<GameStore>((set, get) => {
   const act = (action: SessionAction, extra: object = {}) => {
     if (local) return Promise.resolve(localAct(action, extra as Record<string, any>));
     if (!session) return Promise.resolve(false);
+    if (action === 'leave') {
+      // The answer is ignored: it still shows the room, and would bring the player back into it.
+      void post({ action, ...session }).catch(() => {});
+      return Promise.resolve(true);
+    }
     return request({ action, ...session, ...extra } as ApiRequest);
   };
 
   // Polling loop: the server pushes nothing, so each client asks about once a second.
   const pollOnce = async () => {
     if (!session || local) return;
-    const since = get().view?.code === session.code ? get().view?.version : undefined;
+    const polled = session;
+    const since = get().view?.code === polled.code ? get().view?.version : undefined;
     try {
-      const res = await post({ action: 'poll', ...session, since });
+      const res = await post({ action: 'poll', ...polled, since });
+      if (session?.token !== polled.token) return; // moved to another room, or left, meanwhile
       set({ connected: true });
       if (!res.ok) {
         if (res.gone) {
@@ -396,6 +408,20 @@ export const useGame = create<GameStore>((set, get) => {
     },
     sendChat(text) {
       return act('chat', { text });
+    },
+    async enterRoom(body) {
+      const before = session;
+      let res: ApiResponse;
+      try {
+        res = await post(body);
+      } catch {
+        set({ connected: false });
+        fail('Connection problem, please try again');
+        return null;
+      }
+      handle(res);
+      if (res.ok && res.session && before) void post({ action: 'leave', ...before }).catch(() => {});
+      return res;
     },
     notify(text, kind = 'info') {
       const id = ++noticeId;

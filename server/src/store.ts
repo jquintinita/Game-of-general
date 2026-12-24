@@ -8,10 +8,15 @@ export interface Store {
   /** Sets only if the key is absent. Returns true if it was set. */
   setNX(key: string, value: string, ttlMs: number): Promise<boolean>;
   del(key: string): Promise<void>;
+  /** All fields of a hash; empty if it does not exist. */
+  hgetall(key: string): Promise<Record<string, string>>;
+  hset(key: string, fields: Record<string, string>): Promise<void>;
+  hdel(key: string, fields: string[]): Promise<void>;
 }
 
 export class MemoryStore implements Store {
   private data = new Map<string, { value: string; expires: number }>();
+  private hashes = new Map<string, Record<string, string>>();
 
   private live(key: string) {
     const e = this.data.get(key);
@@ -35,6 +40,16 @@ export class MemoryStore implements Store {
   }
   async del(key: string) {
     this.data.delete(key);
+  }
+  async hgetall(key: string) {
+    return { ...this.hashes.get(key) };
+  }
+  async hset(key: string, fields: Record<string, string>) {
+    this.hashes.set(key, { ...this.hashes.get(key), ...fields });
+  }
+  async hdel(key: string, fields: string[]) {
+    const hash = this.hashes.get(key);
+    for (const f of fields) delete hash?.[f];
   }
 }
 
@@ -66,6 +81,19 @@ export class UpstashStore implements Store {
   }
   async del(key: string) {
     await this.command(['DEL', key]);
+  }
+  async hgetall(key: string) {
+    // The REST API answers with a flat list: field, value, field, value.
+    const flat = ((await this.command(['HGETALL', key])) ?? []) as string[];
+    const hash: Record<string, string> = {};
+    for (let i = 0; i + 1 < flat.length; i += 2) hash[flat[i]] = flat[i + 1];
+    return hash;
+  }
+  async hset(key: string, fields: Record<string, string>) {
+    await this.command(['HSET', key, ...Object.entries(fields).flat()]);
+  }
+  async hdel(key: string, fields: string[]) {
+    if (fields.length) await this.command(['HDEL', key, ...fields]);
   }
 }
 
