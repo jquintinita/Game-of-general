@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { MapId } from '@gog/shared';
 import { LOW_QUALITY } from './quality.ts';
-import { upgradeThemeMaterial, type FloorStyle } from './themeMaterials.ts';
+import { upgradeThemeMaterial, type FloorStyle, type PavedArea } from './themeMaterials.ts';
 
 /** Each map's main floor, drawn in detail by the scenery shader. */
 const FLOORS: Partial<Record<string, FloorStyle>> = {
@@ -12,6 +12,15 @@ const FLOORS: Partial<Record<string, FloorStyle>> = {
   banaue: 'pavers',
   chocolate_hills: 'planks',
   boracay: 'sand',
+};
+
+/** Maps whose pavers stop at the edge of the built part, with soil and grass beyond. */
+const PAVED: Partial<Record<string, PavedArea[]>> = {
+  // The walled terrace, and the park with the Cagsawa ruins behind it (Joseph's outline, 2026-12-24).
+  mayon: [
+    [-10.1, -10.2, 10.1, 9.4],
+    [-16, -34, 16, -9.6],
+  ],
 };
 
 /** Board themes: the classic war-room table, or a blocky Philippine landmark around the board. */
@@ -117,7 +126,7 @@ export function loadTheme(id: Exclude<ThemeId, 'classic'>): Promise<LoadedTheme>
         m.receiveShadow = !LOW_QUALITY;
         m.raycast = () => {};
         clearCameraCorridor(m.geometry);
-        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) upgradeThemeMaterial(mat, FLOORS[id]);
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) upgradeThemeMaterial(mat, FLOORS[id], PAVED[id]);
       });
       return { look, scene: gltf.scene };
     });

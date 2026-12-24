@@ -7,6 +7,9 @@ Every sound is built to loop without a seam: noise beds are shaped in the freque
 (an FFT is circular, so the end meets the start), slow swells use whole numbers of cycles over
 the loop, and one-off events (a bird, a bell, a wave) wrap around the end of the buffer.
 
+Joseph's rule (2026-12-24): map sounds are nature only: birds, waves, ambient wind and gusts of
+wind. No music, instruments, bells, voices, insects or gunfire. The music is a separate track.
+
 To make a new map's track, add a function to MAPS that mixes the building blocks below.
 """
 import os
@@ -80,23 +83,6 @@ def envelope(rng, cycles, depth):
     return 1 - depth + depth * e
 
 
-def adsr(n, attack, release_shape=6.0):
-    x = np.linspace(0, 1, n)
-    a = max(1, int(attack * n))
-    env = np.exp(-release_shape * x)
-    env[:a] *= np.linspace(0, 1, a)
-    return env
-
-
-def tone(freqs, dur, amps=None, decay=6.0, attack=0.01):
-    """Sum of sines (fixed partials) with an exponential decay."""
-    n = int(dur * SR)
-    t = np.arange(n) / SR
-    amps = amps if amps is not None else [1.0] * len(freqs)
-    s = sum(a * np.sin(2 * np.pi * f * t) for f, a in zip(freqs, amps))
-    return s * adsr(n, attack / dur, decay)
-
-
 def chirp(rng, f0, f1, dur, vib=0.0):
     """Bird note: a sine sweeping f0 -> f1 with a soft envelope."""
     n = int(dur * SR)
@@ -125,27 +111,6 @@ def gull(rng):
     return s * np.sin(np.pi * x) ** 0.8
 
 
-def cricket(rng, dur, carrier=4300, rate=28):
-    n = int(dur * SR)
-    t = np.arange(n) / SR
-    gate = (np.sin(2 * np.pi * rate * t) > 0.2).astype(float)
-    pulse = (np.sin(2 * np.pi * 2.2 * t + rng.uniform(0, 6)) > -0.1).astype(float)
-    s = np.sin(2 * np.pi * carrier * t) * gate * pulse
-    fade = np.minimum(1, np.minimum(t, t[::-1]) * 8)
-    return s * fade
-
-
-def bell(rng, f, dur=5.0):
-    """Distant church bell: inharmonic partials, high ones die fast."""
-    n = int(dur * SR)
-    t = np.arange(n) / SR
-    s = np.zeros(n)
-    for r, a, d in [(0.5, 0.6, 0.6), (1, 1, 0.9), (1.19, 0.5, 1.3), (1.5, 0.35, 1.6), (2, 0.3, 2.2), (2.5, 0.12, 3.5), (3, 0.08, 4)]:
-        s += a * np.sin(2 * np.pi * f * r * t) * np.exp(-d * t)
-    s *= np.minimum(1, t * 200)
-    return s
-
-
 def wave_swell(rng, dur):
     """One wave washing in: rising noise, a soft crash, then a long hiss back out."""
     n = int(dur * SR)
@@ -153,37 +118,8 @@ def wave_swell(rng, dur):
     env = np.where(x < 0.35, (x / 0.35) ** 2, np.exp(-(x - 0.35) * 4.5))
     noise = band_noise(rng, 180, 6000, -2.0, n)
     hiss = band_noise(rng, 2500, 12000, -1.0, n) * np.clip((x - 0.3) * 3, 0, 1) * np.exp(-(x - 0.3) * 3)
-    return noise * env + 0.35 * hiss
-
-
-def murmur(rng, voices=10):
-    """Crowd at a distance: band noise with syllable-rate wobble per voice."""
-    t = np.arange(N) / SR
-    s = np.zeros(N)
-    for _ in range(voices):
-        v = band_noise(rng, rng.uniform(250, 400), rng.uniform(900, 1600), -3)
-        rate = rng.uniform(3, 5.5)
-        syl = np.clip(np.sin(2 * np.pi * (round(rate * SECONDS) / SECONDS) * t + rng.uniform(0, 6)), 0, 1)
-        talk = envelope(rng, rng.integers(2, 6), 1.0) ** 2
-        s += v * syl * talk
-    return s / voices
-
-
-def hoof(rng):
-    """Kalesa clip-clop: two short hollow knocks."""
-    def knock(f):
-        n = int(0.07 * SR)
-        t = np.arange(n) / SR
-        return (np.sin(2 * np.pi * f * t) + 0.3 * band_noise(rng, 400, 2000, -3, n)) * np.exp(-t * 90)
-    gap = np.zeros(int(0.13 * SR))
-    return np.concatenate([knock(rng.uniform(600, 750)), gap, knock(rng.uniform(500, 650))])
-
-
-def splash_drops(m, count, gain, lo=700, hi=2200, pan=(-0.3, 0.3)):
-    """Bubbly fountain or stream: tiny rising blips."""
-    for at in m.times(count, 1.0):
-        f = m.rng.uniform(lo, hi)
-        m.add(chirp(m.rng, f, f * 1.6, m.rng.uniform(0.01, 0.03)), at, gain * m.rng.uniform(0.4, 1), m.rng.uniform(*pan))
+    tail = np.cos(np.pi / 2 * np.clip((x - 0.6) / 0.4, 0, 1)) ** 2      # die away fully, no cut at the end
+    return (noise * env + 0.35 * hiss) * tail
 
 
 def birds(m, count, gain, base=(2500, 4800)):
@@ -191,82 +127,67 @@ def birds(m, count, gain, base=(2500, 4800)):
         m.add(bird_phrase(m.rng, m.rng.uniform(*base)), at, gain * m.rng.uniform(0.4, 1), m.rng.uniform(-0.9, 0.9))
 
 
-def crickets(m, count, gain, carrier=(3800, 5200)):
-    for at in m.times(count, 1.0):
-        m.add(cricket(m.rng, m.rng.uniform(2, 6), m.rng.uniform(*carrier)), at, gain * m.rng.uniform(0.4, 1), m.rng.uniform(-1, 1))
+def gust(rng, dur, lo, hi):
+    """One gust of wind: a dull rush that rises, brightens at its peak and dies away."""
+    n = int(dur * SR)
+    x = np.linspace(0, 1, n)
+    peak = rng.uniform(0.35, 0.55)
+    env = np.where(x < peak, np.sin(np.pi / 2 * x / peak) ** 2, np.cos(np.pi / 2 * (x - peak) / (1 - peak)) ** 2)
+    flutter = 1 + 0.18 * np.interp(x, np.linspace(0, 1, int(dur * 5)), rng.uniform(-1, 1, int(dur * 5)))
+    dull = band_noise(rng, lo, hi, -3.0, n)
+    bright = band_noise(rng, hi * 0.6, hi * 3, -3.0, n)
+    return (dull * env + 0.35 * bright * env ** 3) * flutter
 
 
-def cicadas(m, gain):
-    s = band_noise(m.rng, 4200, 7500, 0)
-    t = np.arange(N) / SR
-    s *= 0.6 + 0.4 * np.sin(2 * np.pi * (round(60 * SECONDS) / SECONDS) * t)
-    s *= envelope(m.rng, 3, 0.9) ** 2
-    m.add(s, 0, gain, m.rng.uniform(-0.6, 0.6))
+def wind(m, lo, hi, ambient, gusts, strength):
+    """Steady ambient wind, plus `gusts` separate gusts drifting from side to side."""
+    m.bed(lo, hi, ambient, tilt=-3.0, swell=(3, 0.45))
+    for at in m.times(gusts, 0.35):
+        pan = m.rng.uniform(-0.6, 0.6)
+        dur = m.rng.uniform(5, 9)
+        level = strength * m.rng.uniform(0.6, 1)
+        m.add(gust(m.rng, dur, lo, hi), at, level, pan)
+        m.add(gust(m.rng, dur, lo, hi), at + 0.25 * SR, level * 0.6, -pan)
 
 
 # ---------------------------------------------------------------- maps
 def intramuros(m):
-    m.bed(120, 900, 0.05, tilt=-2, swell=(3, 0.6))            # warm evening breeze along the walls
-    m.add(murmur(m.rng, 12), 0, 0.05, -0.2)                      # people on the promenade
-    m.bed(40, 260, 0.035, tilt=-3, swell=(2, 0.4))              # far city hum
-    for at in m.times(3):                                         # kalesa trotting past
-        for k in range(m.rng.integers(6, 12)):
-            m.add(hoof(m.rng), at + k * 0.42 * SR, 0.03, -0.6 + k * 0.12)
-    for at in [N * 0.15, N * 0.62]:                              # cathedral bell, a few strikes
-        for k in range(3):
-            m.add(bell(m.rng, 196), at + k * 2.6 * SR, 0.12, 0.45)
-    birds(m, 10, 0.035, base=(2800, 4200))                       # swallows
-    crickets(m, 6, 0.012)                                         # first crickets of dusk
-    splash_drops(m, 120, 0.012, lo=500, hi=1400, pan=(-0.2, 0.2))  # moat lapping
+    wind(m, 110, 700, 0.045, 4, 0.06)                             # breeze along the walls
+    birds(m, 13, 0.05, base=(2800, 4200))                         # swallows
 
 
 def boracay(m):
-    m.bed(60, 500, 0.05, tilt=-3, swell=(2, 0.5))
-    m.bed(200, 4000, 0.05, tilt=-2.5, swell=(5, 0.5))              # steady surf between waves
-    for i, at in enumerate(m.times(6, 0.2)):
-        m.add(wave_swell(m.rng, m.rng.uniform(6.5, 8.5)), at, 0.22, m.rng.uniform(-0.4, 0.4))
-    for at in m.times(4):
+    m.bed(60, 500, 0.035, tilt=-3, swell=(2, 0.5))               # the sea further out
+    for at in m.times(7, 0.2):
+        m.add(wave_swell(m.rng, m.rng.uniform(6.5, 8.5)), at, 0.16, m.rng.uniform(-0.4, 0.4))
+    wind(m, 200, 900, 0.02, 3, 0.03)                              # sea breeze
+    for at in m.times(5):
         m.add(gull(m.rng), at, 0.05, m.rng.uniform(-0.8, 0.8))
-    m.bed(400, 2000, 0.02, swell=(4, 0.8))                        # sea breeze
-    m.add(murmur(m.rng, 6), 0, 0.025, 0.5)
 
 
 def chocolate_hills(m):
-    m.bed(150, 1200, 0.06, tilt=-1.5, swell=(3, 0.7))           # wind over the hills
-    cicadas(m, 0.02)
-    birds(m, 16, 0.04, base=(2200, 4500))
-    crickets(m, 4, 0.01)
+    wind(m, 120, 800, 0.045, 5, 0.07)                             # open hilltop
+    birds(m, 18, 0.05, base=(2200, 4500))
 
 
 def banaue(m):
-    m.bed(120, 1000, 0.05, tilt=-2, swell=(3, 0.6))             # mountain wind
-    m.bed(900, 6000, 0.02, tilt=-1, swell=(5, 0.3))             # water running between paddies
-    splash_drops(m, 220, 0.015)
-    birds(m, 12, 0.035, base=(2000, 3800))
-    crickets(m, 8, 0.012)
+    wind(m, 90, 650, 0.055, 5, 0.09)                              # mountain wind
+    birds(m, 12, 0.05, base=(2000, 3800))
 
 
 def mayon(m):
-    m.bed(20, 90, 0.07, tilt=-4, swell=(2, 0.8))                 # deep volcano rumble
-    m.bed(150, 1100, 0.04, tilt=-2, swell=(3, 0.6))
-    cicadas(m, 0.015)
-    birds(m, 12, 0.035, base=(2300, 4300))
-    m.bed(1200, 5000, 0.012, swell=(4, 0.4))                      # stream by the ruins
+    wind(m, 100, 700, 0.05, 4, 0.07)
+    birds(m, 14, 0.05, base=(2300, 4300))
 
 
 def rizal_park(m):
-    m.bed(900, 9000, 0.05, tilt=-1.2)                             # the fountain
-    splash_drops(m, 260, 0.02, lo=600, hi=2400, pan=(0.3, 0.8))
-    m.add(murmur(m.rng, 14), 0, 0.06, -0.1)                       # people in the park
-    m.bed(40, 300, 0.04, tilt=-3, swell=(2, 0.5))                 # Manila traffic far away
-    birds(m, 12, 0.03, base=(2600, 4600))
-    m.bed(150, 800, 0.025, swell=(3, 0.6))                        # breeze
+    wind(m, 140, 900, 0.04, 3, 0.05)                              # breeze through the acacias
+    birds(m, 20, 0.05, base=(2600, 4600))                         # maya sparrows
 
 
 def classic(m):
-    m.bed(100, 700, 0.05, tilt=-2.5, swell=(3, 0.7))             # wind on the command tent
-    crickets(m, 14, 0.015)
-    m.bed(30, 120, 0.03, tilt=-4, swell=(2, 0.6))                 # distant camp
+    wind(m, 90, 600, 0.055, 5, 0.09)                              # wind across the camp
+    birds(m, 7, 0.04, base=(2400, 3800))
 
 
 MAPS = dict(intramuros=intramuros, boracay=boracay, chocolate_hills=chocolate_hills, banaue=banaue,
@@ -277,8 +198,8 @@ def render(name):
     m = Mix(seed=sum(map(ord, name)))
     MAPS[name](m)
     st = np.stack([m.l, m.r], 1)
-    peak = np.abs(st).max()
-    st *= 0.7 / max(peak, 1e-9)                                   # leave headroom; the game sets loudness
+    st *= 0.09 / max(np.sqrt(np.mean(st ** 2)), 1e-9)             # every map equally loud; the game sets the volume
+    st = np.tanh(st / 0.85) * 0.85                                # soft limit
     pcm = (st * 32767).astype("<i2")
     os.makedirs(OUT, exist_ok=True)
     dst = os.path.abspath(os.path.join(OUT, f"{name}.mp3"))
