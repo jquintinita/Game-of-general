@@ -11,11 +11,14 @@ export function Modal({
   title,
   onClose,
   children,
+  footer,
   wide,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  /** Stays in view under the scrolling part. */
+  footer?: ReactNode;
   /** 'full' uses the width of a computer screen. */
   wide?: boolean | 'full';
 }) {
@@ -40,6 +43,7 @@ export function Modal({
           </button>
         </header>
         <div className="modal-body">{children}</div>
+        {footer && <footer className="modal-foot">{footer}</footer>}
       </div>
     </div>
   );
@@ -246,22 +250,33 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
   );
 }
 
-/** Grid of maps: the classic table or a Philippine landmark. Sets the map for games you create. */
+/** Grid of maps: the classic table or a Philippine landmark. Sets the map for games you create, once confirmed. */
 export function ThemePicker({ onClose }: { onClose: () => void }) {
   const theme = useViewMode((s) => s.theme);
   const setTheme = useViewMode((s) => s.setTheme);
+  const [picked, setPicked] = useState(theme);
+  const confirm = () => {
+    setTheme(picked);
+    onClose();
+  };
   return (
-    <Modal title="Choose the map" onClose={onClose} wide>
+    <Modal
+      title="Choose the map"
+      onClose={onClose}
+      wide
+      footer={
+        <button className="btn btn-primary" onClick={confirm}>
+          Confirm map
+        </button>
+      }
+    >
       <div className="theme-grid">
         {THEMES.map((t) => (
           <button
             key={t.id}
-            className={`theme-card ${theme === t.id ? 'is-on' : ''}`}
-            aria-pressed={theme === t.id}
-            onClick={() => {
-              setTheme(t.id);
-              onClose();
-            }}
+            className={`theme-card ${picked === t.id ? 'is-on' : ''}`}
+            aria-pressed={picked === t.id}
+            onClick={() => setPicked(t.id)}
           >
             {t.id === 'classic' ? (
               <span className="theme-thumb theme-thumb-classic" aria-hidden="true" />

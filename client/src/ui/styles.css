@@ -1644,7 +1644,8 @@ body,
 }
 .ui-root .theme-card.is-on {
   border-color: #e8bd4f;
-  box-shadow: 0 0 0 2px rgba(232, 189, 79, 0.45);
+  background: rgba(214, 178, 94, 0.28);
+  box-shadow: 0 0 0 2px #e8bd4f;
 }
 .theme-thumb {
   display: block;
@@ -2397,4 +2398,11 @@ body,
   grid-column: 1 / -1;
   font: 500 0.9rem/1.4 var(--font-ui);
   color: var(--ink);
+}
+
+.modal-foot {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  padding: 10px 22px 18px;
 }
