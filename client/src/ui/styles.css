@@ -391,12 +391,12 @@ body,
 .lobby {
   background: radial-gradient(ellipse at center, rgba(10, 11, 8, 0.15) 0%, rgba(10, 11, 8, 0.65) 100%);
 }
-/* Wide screens: the card sits on the right, clear of the round buttons, and the public chat on the left. */
+/* Wide screens: the card sits on the left, and the public chat on the right. */
 @media (min-width: 900px) {
   .lobby {
-    justify-items: end;
-    padding-right: max(76px, 5vw);
-    background: linear-gradient(270deg, rgba(10, 11, 8, 0.6) 0%, rgba(10, 11, 8, 0.15) 45%, rgba(10, 11, 8, 0) 70%);
+    justify-items: start;
+    padding-left: max(32px, 5vw);
+    background: linear-gradient(90deg, rgba(10, 11, 8, 0.6) 0%, rgba(10, 11, 8, 0.15) 45%, rgba(10, 11, 8, 0) 70%);
   }
 }
 /* Lobby buttons in two columns; the room-code form takes a whole row. */
@@ -2140,7 +2140,8 @@ body,
 
 .lounge {
   position: absolute;
-  left: max(20px, 2.5vw);
+  /* Clear of the round buttons in the top right corner. */
+  right: max(66px, 5vw);
   bottom: calc(20px + var(--safe-bottom));
   width: 350px;
   height: min(560px, calc(100% - 40px));
