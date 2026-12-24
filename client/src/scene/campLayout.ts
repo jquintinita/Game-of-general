@@ -8,6 +8,7 @@ import type { ThemeId } from './themes.ts';
  */
 type Prop =
   | 'barracks'
+  | 'truck'
   | 'tent'
   | 'command_tent'
   | 'sandbags'
@@ -143,6 +144,29 @@ const LAYOUTS: Partial<Record<ThemeId, { move?: Moves; clear?: ClearArea[] }>> =
       13: ['watchtower', 7.3, -8.1, -0.5, 1, 0],
     },
     clear: [[-8.5, -3.0, -7.6, -0.6]],
+  },
+  // An army truck instead of the barracks, and a second pup tent instead of the camp flag: the
+  // Philippine flag flies by the sea wall. The nipa hut stands beyond the tents on the right.
+  el_nido: {
+    move: {
+      0: ['truck', -8.3, -2.6, 2.25, 1, 0],
+      1: ['campfire', -5.95, -1.0, 0, 0.9, 0],
+      2: ['tent', -7.0, 0.9, LEFT + 0.3, 0.85, 0],
+      3: ['crates', -9.3, 0.2, 0.4, 0.95, 0],
+      4: ['drums', -7.0, -5.3, 0, 1, 0],
+      5: ['watchtower', -7.5, -7.3, 0.5, 1, 0],
+      6: ['tent', 8.45, -3.85, RIGHT - 0.2, 0.85, 0],
+      7: ['sandbags_line', -2.8, -6.1, 0, 1, 0],
+      8: ['hedgehogs', -0.3, -7.2, 0, 1, 0],
+      9: ['sandbags_line', 2.8, -6.1, 0, 1, 0],
+      10: ['command_tent', 8.2, 0.4, RIGHT, 0.8, 0],
+      11: ['tent', 7.7, -1.9, RIGHT, 0.85, 0],
+      12: ['ammo', 6.9, -6.3, RIGHT, 1, 0],
+      13: ['watchtower', 7.9, -7.6, -0.5, 1, 0],
+      14: ['field_gun', 7.9, 3.2, AWAY + 0.35, 0.75, 0],
+      15: ['sandbags', 7.4, 2.7, AWAY + 0.35, 0.8, 0],
+      16: ['drums', 4.6, -7.4, 0.3, 1, 0],
+    },
   },
 };
 

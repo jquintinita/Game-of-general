@@ -18,6 +18,7 @@ export const MAP_IDS = [
   'intramuros',
   'rizal_park',
   'boracay',
+  'el_nido',
 ] as const;
 export type MapId = (typeof MAP_IDS)[number];
 export const isMapId = (v: unknown): v is MapId => typeof v === 'string' && (MAP_IDS as readonly string[]).includes(v);
