@@ -187,17 +187,6 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
         {inGame && (
           <>
             {!hasMoves && cameraRound}
-            {hasMoves && (
-              <button
-                className={`icon-btn panel-btn ${moves ? 'is-on' : ''}`}
-                onClick={toggleMoves}
-                aria-pressed={moves}
-                aria-label={moves ? 'Hide moves' : 'Show moves'}
-                title={moves ? 'Hide moves' : 'Show moves'}
-              >
-                <ListIcon />
-              </button>
-            )}
             <div className="mixer-wrap">
               <button
                 className={`icon-btn panel-btn ${labels ? 'is-on' : ''}`}
@@ -232,6 +221,17 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
                 </div>
               )}
             </div>
+            {hasMoves && (
+              <button
+                className={`icon-btn panel-btn ${moves ? 'is-on' : ''}`}
+                onClick={toggleMoves}
+                aria-pressed={moves}
+                aria-label={moves ? 'Hide moves' : 'Show moves'}
+                title={moves ? 'Hide moves' : 'Show moves'}
+              >
+                <ListIcon />
+              </button>
+            )}
           </>
         )}
         </div>
