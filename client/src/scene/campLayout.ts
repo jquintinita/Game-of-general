@@ -56,7 +56,7 @@ const BASE: Spot[] = [
 
 /** Changed spots, by index into BASE. */
 type Moves = Record<number, Spot>;
-/** Scenery removed whole to make room, in the viewer's frame: [x0, z0, x1, z1]. */
+/** Scenery below head height removed whole to make room, in the viewer's frame: [x0, z0, x1, z1]. */
 export type ClearArea = [number, number, number, number];
 
 /** Rizal Park and Intramuros: walls stand 8 units out on both sides, so the camp sits closer in. */
@@ -124,6 +124,9 @@ const LAYOUTS: Partial<Record<ThemeId, { move?: Moves; clear?: ClearArea[] }>> =
       [7.0, -9.3, 9.2, -7.5],
       [-7.9, -0.3, -6.8, 2.9],
       [6.7, -0.3, 7.8, 2.9],
+      // Leftovers of two potted plants by the near corners.
+      [-9.2, 5.6, -7.1, 7.6],
+      [7.1, 5.6, 9.2, 7.6],
     ],
   },
   // Between the beach umbrellas, torches and sandcastles.

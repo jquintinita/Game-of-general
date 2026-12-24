@@ -182,6 +182,8 @@ function light(mat: THREE.MeshStandardMaterial, key: string, flicker: boolean): 
 
 /** How a map's main floor is drawn over the exported colours (reference renders, 2026-12-23). */
 export type FloorStyle = 'pavers' | 'planks' | 'sand';
+/** Where a map's pavers lie, in the viewer's frame: [x0, z0, x1, z1]. Soil and grass elsewhere. */
+export type PavedArea = [number, number, number, number];
 
 /**
  * Floor detail in world space, on upward-facing matte surfaces at the board's level only:
@@ -213,6 +215,24 @@ const FLOOR_GLSL = /* glsl */ `
     return min(d, 1.0) * 0.46 + gNoise(vec3(p * 1.3, 7.0)) * 0.18;
   }
   #endif
+  #if defined(FLOOR_PATCH)
+  // Open ground: grass with worn, pebbly soil showing through, barest next to the paving.
+  void groundPattern(vec2 p, float nearPaving, out vec3 col, out vec2 tilt) {
+    float big = gNoise(vec3(p * 0.16, 3.0)) * 0.65 + gNoise(vec3(p * 0.55, 6.0)) * 0.35;
+    float mid = gNoise(vec3(p * 1.9, 11.0));
+    float bare = smoothstep(0.5, 0.62, big + (mid - 0.5) * 0.22 + nearPaving * 0.2);
+    float fine = 1.0 - smoothstep(0.02, 0.09, max(fwidth(p.x), fwidth(p.y)));
+    float blades = gNoise(vec3(p.x * 26.0, p.y * 11.0, 2.0)) - 0.5;
+    vec3 grass = mix(vec3(0.17, 0.27, 0.06), vec3(0.3, 0.4, 0.11), gNoise(vec3(p * 0.7, 21.0)));
+    grass *= 1.0 + 0.5 * blades * fine + 0.25 * (mid - 0.5);
+    vec3 soil = mix(vec3(0.3, 0.19, 0.1), vec3(0.44, 0.3, 0.17), gNoise(vec3(p * 1.1, 31.0)));
+    float pebble = step(0.955, fHash(floor(p * 9.0))) * (1.0 - smoothstep(0.25, 0.4, length(fract(p * 9.0) - 0.5)));
+    soil = mix(soil * (1.0 + 0.2 * (fHash(floor(p * 40.0)) - 0.5) * fine), vec3(0.5, 0.45, 0.38), pebble * fine);
+    col = mix(grass, soil, bare);
+    float h0 = gNoise(vec3(p * 1.4, 8.0));
+    tilt = -vec2(gNoise(vec3((p + vec2(0.1, 0.0)) * 1.4, 8.0)) - h0, gNoise(vec3((p + vec2(0.0, 0.1)) * 1.4, 8.0)) - h0) * 1.6;
+  }
+  #endif
   // Returns colour in rgb (or a multiplier for sand), tilt in world xz, occlusion in w.
   void floorPattern(vec2 p, vec3 base, out vec3 col, out vec2 tilt, out float occ) {
     tilt = vec2(0.0); occ = 1.0; col = base;
@@ -226,6 +246,15 @@ const FLOOR_GLSL = /* glsl */ `
     vec2 f = vec2(fract(p.x / sz.x + off), fract(p.y / sz.y)) * sz;
     vec2 e = min(f, sz - f);
     float edge = min(e.x, e.y);
+  #if defined(FLOOR_PATCH)
+    // Whole slabs only: each one is laid or left out by where its centre falls.
+    float facing = dot(p, vFloorAt) < 0.0 ? -1.0 : 1.0;
+    float out_ = pavedDistance(vec2((colI + 0.5 - off) * sz.x, (row + 0.5) * sz.y) * facing);
+    if (out_ + fHash(vec2(colI * 3.1, row * 1.7)) * 0.7 > 0.35) {
+      groundPattern(p, 1.0 - smoothstep(0.0, 3.0, out_), col, tilt);
+      return;
+    }
+  #endif
     float h = fHash(vec2(colI, row));
     float h2 = fHash(vec2(colI + 5.3, row - 2.1));
     vec3 stone = mix(vec3(0.5, 0.48, 0.45), vec3(0.66, 0.63, 0.58), h);
@@ -283,13 +312,29 @@ const FLOOR_DEFINE: Record<FloorStyle, string> = {
   sand: 'FLOOR_SAND',
 };
 
-function addFloor(mat: THREE.MeshStandardMaterial, style: FloorStyle): void {
-  mat.defines = { ...(mat.defines ?? {}), [FLOOR_DEFINE[style]]: '' };
+/** GLSL for the paved areas: how far a spot (viewer's frame) is outside them, negative inside. */
+function pavedGlsl(areas: PavedArea[]): string {
+  const f = (v: number) => v.toFixed(3);
+  const rects = areas.map(
+    ([x0, z0, x1, z1]) =>
+      `d = min(d, max(max(${f(x0)} - v.x, v.x - ${f(x1)}), max(${f(z0)} - v.y, v.y - ${f(z1)})));`,
+  );
+  return `varying vec2 vFloorAt;\nfloat pavedDistance(vec2 v) { float d = 1e3; ${rects.join(' ')} return d; }`;
+}
+
+function addFloor(mat: THREE.MeshStandardMaterial, style: FloorStyle, paved?: PavedArea[]): void {
+  mat.defines = { ...(mat.defines ?? {}), [FLOOR_DEFINE[style]]: '', ...(paved ? { FLOOR_PATCH: '' } : {}) };
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     prev.call(mat, shader, renderer);
+    if (paved) {
+      // Scenery model space is the viewer's frame turned half a circle, whichever side you play.
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vFloorAt;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFloorAt = -position.xz;');
+    }
     shader.fragmentShader = shader.fragmentShader
-      .replace('void main() {', `${FLOOR_GLSL}\nvoid main() {`)
+      .replace('void main() {', `${paved ? pavedGlsl(paved) : ''}\n${FLOOR_GLSL}\nvoid main() {`)
       .replace(
         '#include <normal_fragment_maps>',
         /* glsl */ `#include <normal_fragment_maps>
@@ -329,11 +374,11 @@ function addFloor(mat: THREE.MeshStandardMaterial, style: FloorStyle): void {
       );
   };
   const key = mat.customProgramCacheKey();
-  mat.customProgramCacheKey = () => `${key}-floor-${style}`;
+  mat.customProgramCacheKey = () => `${key}-floor-${style}-${paved ? paved.join('_') : ''}`;
 }
 
 /** Gives one exported scenery material its look and motion, by its name. */
-export function upgradeThemeMaterial(material: THREE.Material, floor?: FloorStyle): void {
+export function upgradeThemeMaterial(material: THREE.Material, floor?: FloorStyle, paved?: PavedArea[]): void {
   const mat = material as THREE.MeshStandardMaterial;
   if (!mat.isMeshStandardMaterial || mat.userData.themeUpgraded) return;
   mat.userData.themeUpgraded = true;
@@ -354,7 +399,7 @@ export function upgradeThemeMaterial(material: THREE.Material, floor?: FloorStyl
       if (kind === 'matte') mat.flatShading = true;
       mat.roughness = Math.max(mat.roughness, kind === 'matte' ? 0.92 : 0.5);
       patch(mat, kind, () => {});
-      if (kind === 'matte' && floor) addFloor(mat, floor);
+      if (kind === 'matte' && floor) addFloor(mat, floor, paved);
       break;
     case 'metal':
       patch(mat, 'metal', () => {});

@@ -52,7 +52,8 @@ function clearFootprints(scene: THREE.Object3D, spots: Spot[], areas: ClearArea[
       const inside =
         y > groundY + 0.12 &&
         (circles.some(([cx, cz, r2]) => (x - cx) ** 2 + (z - cz) ** 2 < r2) ||
-          areas.some(([x0, z0, x1, z1]) => -x > x0 && -x < x1 && -z > z0 && -z < z1));
+          // Low things only, so palm crowns overhead stay.
+          (y < groundY + 3 && areas.some(([x0, z0, x1, z1]) => -x > x0 && -x < x1 && -z > z0 && -z < z1)));
       if (!inside) keep.push(a, b, c);
     }
     if (keep.length < count) g.setIndex(keep);
