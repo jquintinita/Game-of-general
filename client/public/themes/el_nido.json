@@ -1,0 +1,23 @@
+{
+  "sky": "#e9cf9c",
+  "fog": "#ecd6a8",
+  "sun": "#ffd79a",
+  "hideTable": true,
+  "sunAt": [
+    3.0,
+    -46.0
+  ],
+  "board": {
+    "light": "#ece2cb",
+    "dark": "#b8a27c",
+    "line": "#fbf6ea",
+    "corner": "#b5553a"
+  },
+  "id": "el_nido",
+  "ground": -0.3,
+  "clearZone": [
+    7.2,
+    6.6
+  ],
+  "tris": 79952
+}

@@ -104,12 +104,12 @@ function patch(
   mat.customProgramCacheKey = () => `theme-${key}`;
 }
 
-function water(mat: THREE.MeshStandardMaterial): void {
+function water(mat: THREE.MeshStandardMaterial, glint: number): void {
   // Rough enough that the low sun's glitter stays a soft path, not a blown-out patch under bloom.
   mat.roughness = 0.22;
   mat.metalness = 0.05;
   mat.envMapIntensity = 1.4;
-  patch(mat, 'water', (shader) => {
+  patch(mat, `water-${glint}`, (shader) => {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <normal_fragment_maps>',
@@ -133,7 +133,7 @@ function water(mat: THREE.MeshStandardMaterial): void {
         '#include <lights_fragment_end>',
         // Dim the sun's direct glint on the water so its path glitters without glaring.
         /* glsl */ `#include <lights_fragment_end>
-        reflectedLight.directSpecular *= 0.25;`,
+        reflectedLight.directSpecular *= ${(0.25 * glint).toFixed(4)};`,
       )
       .replace(
         '#include <color_fragment>',
@@ -182,8 +182,10 @@ function light(mat: THREE.MeshStandardMaterial, key: string, flicker: boolean): 
 
 /** How a map's main floor is drawn over the exported colours (reference renders, 2026-12-23). */
 export type FloorStyle = 'pavers' | 'planks' | 'sand';
-/** Where a map's pavers lie, in the viewer's frame: [x0, z0, x1, z1]. Soil and grass elsewhere. */
+/** Where a map's pavers lie, in the viewer's frame: [x0, z0, x1, z1]. Open ground elsewhere. */
 export type PavedArea = [number, number, number, number];
+/** The open ground past the pavers. */
+export type OpenGround = 'grass' | 'sand';
 
 /**
  * Floor detail in world space, on upward-facing matte surfaces at the board's level only:
@@ -201,7 +203,7 @@ const FLOOR_GLSL = /* glsl */ `
     return step(0.9, nw.y) * (1.0 - smoothstep(0.05, 0.1, abs(w.y)));
   #endif
   }
-  #if defined(FLOOR_SAND)
+  #if defined(FLOOR_SAND) || defined(PATCH_SAND)
   float sandHeight(vec2 p) {
     // Wind-scooped hollows, wider than deep, that meet in crisp broken crests.
     vec2 q = p * vec2(0.62, 1.05) + (vec2(gNoise(vec3(p * 0.8, 5.0)), gNoise(vec3(p * 0.8, 9.0))) - 0.5) * 0.9;
@@ -214,8 +216,28 @@ const FLOOR_GLSL = /* glsl */ `
     }
     return min(d, 1.0) * 0.46 + gNoise(vec3(p * 1.3, 7.0)) * 0.18;
   }
+  // Small wind-blown dunes with a soft crest, and fine grain up close (matched to Joseph's
+  // reference render of the Boracay beach, 2026-12-23).
+  void sandPattern(vec2 p, out vec3 col, out vec2 tilt) {
+    float hc = sandHeight(p);
+    tilt = -vec2(sandHeight(p + vec2(0.05, 0.0)) - hc, sandHeight(p + vec2(0.0, 0.05)) - hc) / 0.05;
+    float fine = 1.0 - smoothstep(0.012, 0.05, max(fwidth(p.x), fwidth(p.y)));
+    float speck = fHash(floor(p * 45.0)) - 0.5;
+    col = mix(vec3(0.48, 0.38, 0.275), vec3(0.67, 0.55, 0.415), smoothstep(0.05, 0.42, hc));
+    col *= 1.0 + 0.12 * (gNoise(vec3(p * 0.5, 2.0)) - 0.5) + 0.16 * speck * fine;
+  }
   #endif
-  #if defined(FLOOR_PATCH)
+  #if defined(PATCH_SAND)
+  // Set by floorPattern: how much of this spot is open sand rather than stone.
+  float floorSand = 0.0;
+  // Beach sand, darker where the exported ground is (the wet edge of the sea, baked shade).
+  void beachPattern(vec2 p, vec3 base, out vec3 col, out vec2 tilt) {
+    sandPattern(p, col, tilt);
+    float shade = clamp(dot(base, vec3(0.299, 0.587, 0.114)) / 0.8, 0.4, 1.0);
+    col *= shade;
+    tilt *= smoothstep(0.6, 0.95, shade);
+  }
+  #elif defined(FLOOR_PATCH)
   // Open ground: grass with worn, pebbly soil showing through, barest next to the paving.
   void groundPattern(vec2 p, float nearPaving, out vec3 col, out vec2 tilt) {
     float big = gNoise(vec3(p * 0.16, 3.0)) * 0.65 + gNoise(vec3(p * 0.55, 6.0)) * 0.35;
@@ -251,7 +273,12 @@ const FLOOR_GLSL = /* glsl */ `
     float facing = dot(p, vFloorAt) < 0.0 ? -1.0 : 1.0;
     float out_ = pavedDistance(vec2((colI + 0.5 - off) * sz.x, (row + 0.5) * sz.y) * facing);
     if (out_ + fHash(vec2(colI * 3.1, row * 1.7)) * 0.7 > 0.35) {
+    #if defined(PATCH_SAND)
+      beachPattern(p, base, col, tilt);
+      floorSand = 1.0;
+    #else
       groundPattern(p, 1.0 - smoothstep(0.0, 3.0, out_), col, tilt);
+    #endif
       return;
     }
   #endif
@@ -273,6 +300,19 @@ const FLOOR_GLSL = /* glsl */ `
     tilt = (e.x < e.y ? vec2(away.x, 0.0) : vec2(0.0, away.y)) * bevel * 0.4 * (1.0 - mortar);
     col = mix(stone, vec3(0.27, 0.25, 0.23), mortar);
     occ = 1.0 - 0.16 * bevel;
+  #if defined(PATCH_SAND)
+    // Sand blown over the outer slabs, filling their joints first.
+    float rim = smoothstep(-2.4, 0.2, pavedDistance(p * facing));
+    float drift = smoothstep(0.62, 0.8, gNoise(vec3(p * 0.9, 13.0)) * 0.7 + rim * 0.45 + (mortar + 0.5 * bevel) * 0.12);
+    if (drift > 0.0) {
+      vec3 sc; vec2 st;
+      beachPattern(p, base, sc, st);
+      col = mix(col, sc, drift);
+      tilt = mix(tilt, st, drift);
+      occ = mix(occ, 1.0, drift);
+      floorSand = drift;
+    }
+  #endif
   #elif defined(FLOOR_PLANKS)
     float w = 0.4;
     float board = floor(p.x / w);
@@ -293,15 +333,7 @@ const FLOOR_GLSL = /* glsl */ `
     col = mix(wood, vec3(0.1, 0.07, 0.05), gap);
     occ = 1.0 - 0.2 * round_;
   #elif defined(FLOOR_SAND)
-    // Small wind-blown dunes with a soft crest, and fine grain up close (matched to Joseph's
-    // reference render of the Boracay beach, 2026-12-23).
-    float hc = sandHeight(p);
-    vec2 slope = vec2(sandHeight(p + vec2(0.05, 0.0)) - hc, sandHeight(p + vec2(0.0, 0.05)) - hc) / 0.05;
-    tilt = -slope;
-    float fine = 1.0 - smoothstep(0.012, 0.05, max(fwidth(p.x), fwidth(p.y)));
-    float speck = fHash(floor(p * 45.0)) - 0.5;
-    col = mix(vec3(0.48, 0.38, 0.275), vec3(0.67, 0.55, 0.415), smoothstep(0.05, 0.42, hc));
-    col *= 1.0 + 0.12 * (gNoise(vec3(p * 0.5, 2.0)) - 0.5) + 0.16 * speck * fine;
+    sandPattern(p, col, tilt);
   #endif
   }
 `;
@@ -322,8 +354,8 @@ function pavedGlsl(areas: PavedArea[]): string {
   return `varying vec2 vFloorAt;\nfloat pavedDistance(vec2 v) { float d = 1e3; ${rects.join(' ')} return d; }`;
 }
 
-function addFloor(mat: THREE.MeshStandardMaterial, style: FloorStyle, paved?: PavedArea[]): void {
-  mat.defines = { ...(mat.defines ?? {}), [FLOOR_DEFINE[style]]: '', ...(paved ? { FLOOR_PATCH: '' } : {}) };
+function addFloor(mat: THREE.MeshStandardMaterial, style: FloorStyle, paved?: PavedArea[], beyond: OpenGround = 'grass'): void {
+  mat.defines = { ...(mat.defines ?? {}), [FLOOR_DEFINE[style]]: '', ...(paved ? { FLOOR_PATCH: '' } : {}), ...(paved && beyond === 'sand' ? { PATCH_SAND: '' } : {}) };
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     prev.call(mat, shader, renderer);
@@ -349,6 +381,8 @@ function addFloor(mat: THREE.MeshStandardMaterial, style: FloorStyle, paved?: Pa
             // Lean towards the key light, which is low here, so lit sand is bright enough for
             // the long shadows of the pieces to read. The key is first: it casts the shadows.
             normal = normalize(normal + directionalLights[0].direction * 0.4 * fm);
+          #elif defined(PATCH_SAND) && NUM_DIR_LIGHTS > 0
+            normal = normalize(normal + directionalLights[0].direction * 0.4 * fm * floorSand);
           #endif
           }
         }`,
@@ -374,18 +408,18 @@ function addFloor(mat: THREE.MeshStandardMaterial, style: FloorStyle, paved?: Pa
       );
   };
   const key = mat.customProgramCacheKey();
-  mat.customProgramCacheKey = () => `${key}-floor-${style}-${paved ? paved.join('_') : ''}`;
+  mat.customProgramCacheKey = () => `${key}-floor-${style}-${paved ? `${beyond}-${paved.join('_')}` : ''}`;
 }
 
 /** Gives one exported scenery material its look and motion, by its name. */
-export function upgradeThemeMaterial(material: THREE.Material, floor?: FloorStyle, paved?: PavedArea[]): void {
+export function upgradeThemeMaterial(material: THREE.Material, floor?: FloorStyle, paved?: PavedArea[], beyond?: OpenGround, glint = 1): void {
   const mat = material as THREE.MeshStandardMaterial;
   if (!mat.isMeshStandardMaterial || mat.userData.themeUpgraded) return;
   mat.userData.themeUpgraded = true;
   const kind = mat.name.replace(/^Theme /, '').replace(/\.\d+$/, '');
   switch (kind) {
     case 'water':
-      water(mat);
+      water(mat, glint);
       break;
     case 'leaf':
       sway(mat, 'leaf', 0.018, 0.09, 1.6);
@@ -399,7 +433,7 @@ export function upgradeThemeMaterial(material: THREE.Material, floor?: FloorStyl
       if (kind === 'matte') mat.flatShading = true;
       mat.roughness = Math.max(mat.roughness, kind === 'matte' ? 0.92 : 0.5);
       patch(mat, kind, () => {});
-      if (kind === 'matte' && floor) addFloor(mat, floor, paved);
+      if (kind === 'matte' && floor) addFloor(mat, floor, paved, beyond);
       break;
     case 'metal':
       patch(mat, 'metal', () => {});

@@ -226,7 +226,7 @@ def grass_tufts(n, rmin, rmax, seed, color=(0.2, 0.45, 0.12)):
                   jit(color, 0.15, r), rot=(r.uniform(-0.3, 0.3), r.uniform(-0.3, 0.3), 0))
 
 # ------------------------------------------------------------------ props
-def palm(x, y, h=None, lean=None, ang=None, s=1.0, r=None):
+def _old_palm(x, y, h=None, lean=None, ang=None, s=1.0, r=None):
     r = r or rnd
     h = h or r.uniform(3.6, 5.2) * s
     lean = r.uniform(0.15, 0.45) if lean is None else lean
@@ -2529,6 +2529,56 @@ def tree(x, y, s=1.0, palette=((0.13, 0.36, 0.11), (0.18, 0.43, 0.13), (0.1, 0.3
         B.blob(0.42 * s, end + V((0, 0, 0.12 * s)), leaf(), scale=(1.25, 1.15, 0.7), subdiv=1, kind="leaf", seed=sd())
     if lod == 2:
         _foot(x, y, s, rr, palette)
+
+def coconut_palm(x, y, h, lean, ang, s, r):
+    """Coconut palm: a ringed, curving trunk and a full crown of long fronds that arch and droop."""
+    near = math.hypot(x, y) < 19
+    dx, dy = math.cos(ang), math.sin(ang)
+    pt = lambda t: V((x + dx * lean * h * t ** 1.8, y + dy * lean * h * t ** 1.8, G - 0.05 + h * t))
+    rings = []
+    for i in range(9):
+        t = i / 8
+        c = pt(t)
+        rad = (0.17 - 0.07 * t + (0.07 if i == 0 else 0) + (0.012 if i % 2 else 0)) * s
+        rings.append([(c.x + rad * math.cos(k * TAU / 7), c.y + rad * math.sin(k * TAU / 7), c.z) for k in range(7)])
+    B.loft(rings, lambda f: jit((0.34, 0.25, 0.16), 0.16, r), jitter=0)
+    top = pt(1.0)
+    for k in range(5):
+        a = k * TAU / 5 + 0.3
+        B.cone(0.11 * s, 0.08 * s, 0.18 * s, (top.x + 0.17 * s * math.cos(a), top.y + 0.17 * s * math.sin(a), top.z - 0.1 * s),
+               (0.33, 0.35, 0.12) if k % 2 else (0.36, 0.25, 0.12), segs=6)
+    n, segs = (13, 7) if near else (9, 4)
+    for k in range(n):
+        a = k * TAU / n + r.uniform(-0.16, 0.16)
+        up = r.uniform(0.35, 1.05) if k % 2 else r.uniform(-0.05, 0.4)
+        L = r.uniform(1.75, 2.2) * s
+        base = jit(r.choice([(0.17, 0.4, 0.09), (0.24, 0.46, 0.11), (0.13, 0.33, 0.08), (0.32, 0.47, 0.13)]), 0.1, r)
+        ca, sa = math.cos(a), math.sin(a)
+        prev = None
+        for i in range(segs + 1):
+            u = i / segs
+            d = L * (u - 0.17 * u * u)
+            z = top.z + 0.06 * s + L * (up * u - (0.55 + 0.45 * up) * u * u)
+            w = 0.36 * s * (0.18 + 0.82 * math.sin(math.pi * min(1.0, 0.1 + 0.88 * u)) ** 0.7)
+            jag = 1.0 if i % 2 else 0.72  # ragged edge, read as leaflets
+            sag = 0.34 * w
+            q = lambda o, zz: (top.x + ca * d - sa * o, top.y + sa * d + ca * o, zz)
+            cur = (q(-w * jag, z - sag), q(0, z), q(w * jag, z - sag))
+            if prev:
+                for m in (0, 1):
+                    f = [prev[m], cur[m], cur[m + 1], prev[m + 1]]
+                    c = mix(base, (0.42, 0.5, 0.16), u * 0.5)
+                    c = c if m else tuple(v * 0.84 for v in c)
+                    B.quad(f, c, kind="leaf")
+            prev = cur
+
+def palm(x, y, h=None, lean=None, ang=None, s=1.0, r=None):
+    r = r or rnd
+    h = h or r.uniform(3.6, 5.2) * s
+    lean = r.uniform(0.15, 0.45) if lean is None else lean
+    ang = r.uniform(0, TAU) if ang is None else ang
+    _replay(_old_palm, x, y, h, lean, ang, s, r)
+    coconut_palm(x, y, h, lean, ang, s, _seeded(x, y, 6))
 
 def acacia(x, y, s=1.0, r=None):
     _replay(_old_acacia, x, y, s, r)

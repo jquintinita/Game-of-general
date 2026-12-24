@@ -165,6 +165,14 @@ def boracay(m):
         m.add(gull(m.rng), at, 0.05, m.rng.uniform(-0.8, 0.8))
 
 
+def el_nido(m):
+    m.bed(60, 450, 0.025, tilt=-3, swell=(2, 0.5))               # open sea beyond the islands
+    for at in m.times(6, 0.2):
+        m.add(wave_swell(m.rng, m.rng.uniform(6.5, 9)), at, 0.11, m.rng.uniform(-0.4, 0.4))  # small waves in the cove
+    wind(m, 130, 800, 0.03, 4, 0.05)                              # gusts between the cliffs
+    birds(m, 10, 0.045, base=(2200, 4200))                        # jungle birds
+
+
 def chocolate_hills(m):
     wind(m, 120, 800, 0.045, 5, 0.07)                             # open hilltop
     birds(m, 18, 0.05, base=(2200, 4500))
@@ -191,7 +199,7 @@ def classic(m):
 
 
 MAPS = dict(intramuros=intramuros, boracay=boracay, chocolate_hills=chocolate_hills, banaue=banaue,
-            mayon=mayon, rizal_park=rizal_park, classic=classic)
+            mayon=mayon, rizal_park=rizal_park, el_nido=el_nido, classic=classic)
 
 
 def render(name):

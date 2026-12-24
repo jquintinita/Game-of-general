@@ -1,4 +1,4 @@
-"""Army camp kit for the landmark boards: barracks, tents, sandbags, crates, fuel drums, a watchtower,
+"""Army camp kit for the landmark boards: barracks, a truck, tents, sandbags, crates, fuel drums, a watchtower,
 a campfire, ammo boxes with a rifle rack, a field gun, tank traps and a camp flag.
 
 Usage:
@@ -323,9 +323,71 @@ def camp_flag():
     B.box((0.22, 0.03, 0.22), (0.45, 0, 2.9), YELLOW, kind="cloth", rot=(0, D(45), 0))
 
 
+def truck():
+    """Army cargo truck: canvas-covered bed on hoops, cab, bonnet, lamps, ten wheels."""
+    body, dk, canvas = (0.27, 0.3, 0.14), (0.17, 0.19, 0.09), (0.36, 0.36, 0.2)
+    B.box((0.7, 3.3, 0.14), (0, 0, 0.46), BLACK)
+    # cargo bed with slatted sides
+    B.box((1.4, 1.9, 0.1), (0, 0.72, 0.62), dk)
+    for sx in (-1, 1):
+        for k in range(3):
+            B.box((0.05, 1.9, 0.12), (sx * 0.7, 0.72, 0.74 + k * 0.15), jit(body, 0.05))
+        for k in range(5):
+            B.box((0.07, 0.07, 0.5), (sx * 0.71, -0.15 + k * 0.435, 0.85), dk)
+    B.box((1.4, 0.06, 0.42), (0, 1.68, 0.86), jit(body, 0.04))  # tailgate
+    for sx in (-0.5, 0.5):
+        B.box((0.16, 0.05, 0.1), (sx, 1.72, 0.52), RED, kind="gloss")
+    # canvas: a rounded tilt in facets, with the hoops showing through
+    n, zc, hw, rise = 8, 1.1, 0.74, 0.62
+    arch = lambda k: (-hw * math.cos(math.pi * k / n) * (1 if k in (0, n) else 1.02), zc + rise * math.sin(math.pi * k / n) ** 0.72)
+    for k in range(n):
+        (xa, za), (xb, zb) = arch(k), arch(k + 1)
+        for j in range(4):
+            y0, y1 = -0.25 + j * 0.485, -0.25 + (j + 1) * 0.485
+            B.quad([(xa, y0, za), (xb, y0, zb), (xb, y1, zb), (xa, y1, za)][::-1], jit(canvas, 0.06))
+        for j in range(5):
+            y = -0.25 + j * 0.485
+            dx, dz = xb - xa, zb - za
+            B.box((math.hypot(dx, dz) + 0.02, 0.05, 0.03), ((xa + xb) / 2, y, (za + zb) / 2), mix(canvas, dk, 0.5), rot=(0, -math.atan2(dz, dx), 0))
+    ends = [arch(k) for k in range(n + 1)]
+    for y, flip in ((1.69, True), (-0.25, False)):
+        for k in range(n):
+            t = [(0, y, zc), (ends[k][0], y, ends[k][1]), (ends[k + 1][0], y, ends[k + 1][1])]
+            B.tri(t[::-1] if flip else t, mix(canvas, dk, 0.25))
+    for sx in (-1, 1):
+        B.box((0.05, 1.94, 0.12), (sx * 0.73, 0.72, 1.08), mix(canvas, dk, 0.3))
+    B.box((0.3, 0.02, 0.22), (0, 1.71, 1.36), DARK)  # rear window flap
+    # cab
+    B.box((1.3, 0.75, 0.5), (0, -0.68, 0.8), jit(body, 0.03))
+    B.box((1.2, 0.68, 0.46), (0, -0.66, 1.26), body)
+    B.box((1.3, 0.8, 0.07), (0, -0.66, 1.52), jit(dk, 0.03))
+    B.box((1.02, 0.04, 0.3), (0, -1.01, 1.29), GLASS_LT, kind="gloss")
+    B.box((0.05, 0.06, 0.32), (0, -1.02, 1.29), dk)
+    for sx in (-1, 1):
+        B.box((0.04, 0.44, 0.3), (sx * 0.6, -0.66, 1.29), GLASS_LT, kind="gloss")
+        B.box((0.02, 0.6, 0.02), (sx * 0.655, -0.68, 0.98), dk)
+        B.box((0.05, 0.1, 0.03), (sx * 0.66, -0.48, 0.88), BLACK)
+        B.box((0.16, 0.05, 0.16), (sx * 0.76, -1.05, 1.24), BLACK)
+        B.box((0.3, 0.62, 0.05), (sx * 0.55, -1.42, 0.72), jit(body, 0.03))  # wings
+        B.box((0.24, 0.36, 0.05), (sx * 0.62, -0.72, 0.4), dk)  # step
+        cyl(0.09, 0.06, (sx * 0.5, -1.7, 0.78), (0.95, 0.9, 0.7), segs=10, rot=(D(90), 0, 0), kind="gloss")
+    B.box((0.74, 0.72, 0.42), (0, -1.36, 0.82), jit(body, 0.03))  # bonnet
+    B.box((0.64, 0.7, 0.06), (0, -1.36, 1.05), jit(body, 0.03))
+    for k in range(6):
+        B.box((0.05, 0.03, 0.32), (-0.25 + k * 0.1, -1.73, 0.8), BLACK)
+    B.box((1.35, 0.1, 0.14), (0, -1.84, 0.48), dk)
+    for sx in (-1, 1):  # white stars on the doors
+        B.cone(0.13, 0.13, 0.02, (sx * 0.66, -0.7, 0.8), (0.85, 0.85, 0.78), segs=5, rot=(D(90), 0, D(90)))
+    for (y, w) in ((-1.36, 0.2), (0.72, 0.32), (1.4, 0.32)):
+        for sx in (-1, 1):
+            cyl(0.32, w, (sx * 0.62, y, 0.32), jit(DARK, 0.04), segs=14, rot=(0, D(90), 0))
+            cyl(0.17, w + 0.03, (sx * 0.62, y, 0.32), dk, segs=10, rot=(0, D(90), 0))
+            cyl(0.06, w + 0.06, (sx * 0.62, y, 0.32), BLACK, segs=6, rot=(0, D(90), 0))
+
+
 PROPS = dict(barracks=barracks, tent=tent, command_tent=command_tent, sandbags=sandbags, sandbags_line=sandbags_line,
              crates=crates, drums=drums, watchtower=watchtower, campfire=campfire, ammo=ammo, field_gun=field_gun,
-             hedgehogs=hedgehogs, camp_flag=camp_flag)
+             hedgehogs=hedgehogs, camp_flag=camp_flag, truck=truck)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 objs = []
