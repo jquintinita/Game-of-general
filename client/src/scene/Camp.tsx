@@ -5,7 +5,6 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { Player } from '@gog/shared';
 import { LOW_QUALITY } from './quality.ts';
 import { upgradeThemeMaterial } from './themeMaterials.ts';
-import { setBattleAmbience } from '../ui/ambience.ts';
 import type { ThemeId } from './themes.ts';
 import { clearAreasFor, layoutFor, type ClearArea, type Spot } from './campLayout.ts';
 
@@ -88,9 +87,6 @@ function addFireGlow(g: THREE.Group, x: number, z: number, s: number): void {
   fires.push({ light, base: 5, seed: x * 1.3 + z, scale: s, puffs });
 }
 
-/** Loudness of the battle layer, on top of the map's own background audio. */
-const BATTLE_LEVEL = 0.4;
-
 export function Camp({
   theme,
   side,
@@ -121,11 +117,6 @@ export function Camp({
   useEffect(() => {
     if (scenery) clearFootprints(scenery, spots, clearAreasFor(theme), ground);
   }, [scenery, spots, theme, ground]);
-  // The camp brings its own sound: distant artillery, gunfire, wind and flapping canvas.
-  useEffect(() => {
-    setBattleAmbience(BATTLE_LEVEL);
-    return () => setBattleAmbience(0);
-  }, []);
 
   const group = useMemo(() => {
     if (!gltf) return null;
