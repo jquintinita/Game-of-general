@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { resultDelayMs, useSecondsLeft } from './hooks.ts';
 import { MoveLog } from './MoveLog.tsx';
 import { Sign } from './Metal.tsx';
-import { PAIR_LIMIT, RANKS, ladderStep, waitText, type EndReason, type RatingChange, type RoomView } from '@gog/shared';
+import { PAIR_LIMIT, waitText, type EndReason, type RatingChange, type RoomView } from '@gog/shared';
 import { useViewMode } from '../scene/viewMode.ts';
+import { RankImg, rankInfo } from './Account.tsx';
 import { useGame } from '../store.ts';
 
 function reasonText(reason: EndReason | null, won: boolean | null): string {
@@ -27,8 +28,6 @@ function reasonText(reason: EndReason | null, won: boolean | null): string {
   }
 }
 
-const rankName = (rating: number) => RANKS.find((r) => r.rank === ladderStep(rating).rank)!.name;
-
 /** What a ranked game did to the player's points, and any new military rank. */
 function Points({ change }: { change: RatingChange | null }) {
   const blockedSecs = useSecondsLeft(change?.blockedUntil ?? null) ?? 0;
@@ -44,9 +43,10 @@ function Points({ change }: { change: RatingChange | null }) {
     );
   }
   const diff = change.after - change.before;
-  const [was, is] = [rankName(change.before), rankName(change.after)];
+  const [was, is] = [rankInfo(change.before).name, rankInfo(change.after).name];
   return (
     <p className="points-line">
+      <RankImg rank={rankInfo(change.after)} className="points-badge" />
       <b className={diff < 0 ? 'points-down' : 'points-up'}>{diff < 0 ? `−${-diff}` : `+${diff}`}</b> points, now{' '}
       {change.after}
       {was !== is && <span className="points-rank">{diff > 0 ? `Promoted to ${is}!` : `Now ${is}`}</span>}

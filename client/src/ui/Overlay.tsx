@@ -1,5 +1,7 @@
 import { useCallback, useState, type PointerEvent } from 'react';
 import { CPU_CODE, useGame } from '../store.ts';
+import { usePage } from '../page.ts';
+import { LeaderboardPage, ProfilePage } from './Account.tsx';
 import { Chat } from './Chat.tsx';
 import { ConnectionBanner, Notices, UtilityButtons } from './common.tsx';
 import { GameOver } from './GameOver.tsx';
@@ -14,6 +16,8 @@ import { WaitingRoom } from './WaitingRoom.tsx';
 
 export function Overlay() {
   const view = useGame((s) => s.view);
+  // A game that starts meanwhile, such as a ranked match, comes first.
+  const page = usePage();
   const [rules, setRules] = useState(false);
   const openRules = useCallback(() => setRules(true), []);
   const closeRules = useCallback(() => setRules(false), []);
@@ -25,7 +29,9 @@ export function Overlay() {
   };
 
   let screen;
-  if (!view) screen = <Lobby onRules={openRules} />;
+  if (!view && page === 'profile') screen = <ProfilePage />;
+  else if (!view && page === 'leaderboard') screen = <LeaderboardPage />;
+  else if (!view) screen = <Lobby onRules={openRules} />;
   else if (view.phase === 'waiting') screen = <WaitingRoom view={view} />;
   else if (view.phase === 'setup') screen = <SetupHud view={view} />;
   else if (view.phase === 'playing') screen = <PlayingHud view={view} />;
@@ -42,7 +48,7 @@ export function Overlay() {
       <ConnectionBanner />
       {screen}
       {chat && <Chat key={view.code} view={view} />}
-      {(!view || view.phase === 'waiting') && <Lounge />}
+      {(view ? view.phase === 'waiting' : page === 'lobby') && <Lounge />}
       <UtilityButtons onRules={openRules} />
       <Notices />
       {rules && <HowToPlay onClose={closeRules} />}

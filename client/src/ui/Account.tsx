@@ -1,8 +1,21 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { PAIR_LIMIT, RANKS, START_RATING, ladderStep, type AccountView, type RecentMatch } from '@gog/shared';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  LADDER,
+  PAIR_LIMIT,
+  RANKS,
+  START_RATING,
+  ladderStep,
+  type AccountView,
+  type LeaderboardRow,
+  type RankInfo,
+  type RecentMatch,
+  waitText,
+} from '@gog/shared';
+import { goTo, type Page } from '../page.ts';
+import { useSecondsLeft } from './hooks.ts';
 import { useAccount } from '../account.ts';
 import { useGame } from '../store.ts';
-import { ConfirmDialog, Modal, PieceImg } from './common.tsx';
+import { ConfirmDialog, Modal } from './common.tsx';
 
 const GOOGLE_SCRIPT = 'https://accounts.google.com/gsi/client';
 
@@ -37,13 +50,19 @@ function loadGoogle(): Promise<GoogleId> {
 /** Google refuses to sign people in inside the browsers of the Facebook, Messenger and Instagram apps. */
 const IN_APP = /FBAN|FBAV|FB_IAB|Instagram/.test(navigator.userAgent);
 
-const rankInfo = (rating: number) => RANKS.find((r) => r.rank === ladderStep(rating).rank)!;
+export const rankInfo = (rating: number) => RANKS.find((r) => r.rank === ladderStep(rating).rank)!;
 
-/** A small figure of the military rank for these points. */
+/** The badge of a military rank. */
+export function RankImg({ rank, className }: { rank: RankInfo; className: string }) {
+  return <img className={className} src={`/ranks/${rank.art}.webp`} alt="" draggable={false} />;
+}
+
+/** The badge, short rank name and points of a player. */
 export function RankBadge({ rating, className = 'rank-badge' }: { rating: number; className?: string }) {
   const info = rankInfo(rating);
   return (
     <span className={className} title={`${info.name}, ${rating} points`}>
+      <RankImg rank={info} className="rank-mini" />
       <b>{info.short}</b> {rating}
     </span>
   );
@@ -133,7 +152,7 @@ export function AccountCard({ account, onOpen }: { account: AccountView; onOpen:
   const info = rankInfo(account.rating);
   return (
     <button className="account-card" onClick={onOpen} aria-label={`Your profile: ${account.name}, ${info.name}`}>
-      <PieceImg art={info.art} alt="" className="account-figure" />
+      <RankImg rank={info} className="account-figure" />
       <span className="map-pick-text">
         <span className="map-pick-name">{account.name}</span>
         <span className="map-pick-place">
@@ -162,7 +181,94 @@ function Recent({ match }: { match: RecentMatch }) {
   );
 }
 
-export function Profile({ account, onClose }: { account: AccountView; onClose: () => void }) {
+function Stat({ label, value }: { label: string; value: string | number }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
+/** Every rank with its badge and the points it takes. Marks the player's own when signed in. */
+function Ladder({ rating }: { rating?: number }) {
+  const mine = rating === undefined ? null : ladderStep(rating);
+  return (
+    <section className="panel profile-panel">
+      <h2 className="field-label">Ranks and points</h2>
+      <ol className="ladder">
+        {[...LADDER].reverse().map((l) => {
+          const r = RANKS.find((x) => x.rank === l.rank)!;
+          return (
+            <li
+              key={l.rank}
+              className={l.rank === mine?.rank ? 'is-you' : mine && l.from > mine.from ? 'is-locked' : ''}
+              aria-current={l.rank === mine?.rank || undefined}
+            >
+              <RankImg rank={r} className="ladder-figure" />
+              <span className="recent-name">{r.name}</span>
+              <span>{l.from || START_RATING}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** A full page over the board, with a way back to the lobby and across to the other page. */
+function PageFrame({ title, other, children }: { title: string; other: [Page, string]; children: ReactNode }) {
+  return (
+    <div className="screen profile-page">
+      <div className="profile-wrap rise-in">
+        <header className="profile-top">
+          <button className="btn" onClick={() => goTo('lobby')}>
+            Back
+          </button>
+          <h1 className="display">{title}</h1>
+          <button className="link-btn" onClick={() => goTo(other[0])}>
+            {other[1]}
+          </button>
+        </header>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** The profile page, at /profile. */
+export function ProfilePage() {
+  const { account, clientId, ready, refresh } = useAccount();
+  const [signingIn, setSigningIn] = useState(false);
+  useEffect(() => void refresh(), [refresh]);
+  return (
+    <>
+      <PageFrame title="Your profile" other={['leaderboard', 'Leaderboard']}>
+        {account ? (
+          <ProfileBody key={account.name} account={account} />
+        ) : (
+          <section className="panel profile-panel profile-empty">
+            {!ready ? (
+              <p className="muted">Loading…</p>
+            ) : clientId ? (
+              <>
+                <p>Sign in to see your rank, points and ranked games.</p>
+                <button className="btn btn-primary" onClick={() => setSigningIn(true)}>
+                  Sign in
+                </button>
+              </>
+            ) : (
+              <p>Profiles are not available right now.</p>
+            )}
+          </section>
+        )}
+      </PageFrame>
+      {signingIn && <SignIn onClose={() => setSigningIn(false)} />}
+    </>
+  );
+}
+
+function ProfileBody({ account }: { account: AccountView }) {
   const { rename, signOut, remove, busy } = useAccount();
   const [name, setName] = useState(account.name);
   const [deleting, setDeleting] = useState(false);
@@ -172,133 +278,169 @@ export function Profile({ account, onClose }: { account: AccountView; onClose: (
   // A Private's bar starts at the points everyone starts with, not at zero.
   const from = Math.max(step.from, START_RATING);
   const done = step.next ? Math.max(0, Math.min(1, (account.rating - from) / (step.next.from - from))) : 1;
+  const games = account.wins + account.losses + account.draws;
+  const blockedSecs = useSecondsLeft(account.blockedUntil) ?? 0;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (await rename(name)) {
-      setName(useAccount.getState().account?.name ?? name);
-      useGame.getState().notify('Name changed');
-    }
+    if (await rename(name)) useGame.getState().notify('Name changed');
   };
 
-  if (deleting) {
-    return (
-      <ConfirmDialog
-        title="Delete your account?"
-        message="This removes your name, points and sign-in for good. Past opponents keep their results, without your name."
-        confirmLabel="Delete account"
-        danger
-        onCancel={() => setDeleting(false)}
-        onConfirm={async () => {
-          if (await remove()) onClose();
-          else setDeleting(false);
-        }}
-      />
-    );
-  }
   return (
-    <Modal title="Your profile" onClose={onClose} wide>
-      <div className="profile-head">
-        <PieceImg art={info.art} alt="" className="profile-figure" />
-        <div className="profile-rank">
-          <span className="profile-title">{info.name}</span>
-          <span>{account.rating} points</span>
-          <div className="rank-bar" aria-hidden="true">
-            <span style={{ width: `${done * 100}%` }} />
+    <div className="profile-grid">
+      <section className="panel profile-panel">
+        <div className="profile-head">
+          <RankImg rank={info} className="profile-figure" />
+          <div className="profile-rank">
+            <span className="profile-name-big">{account.name}</span>
+            <span className="profile-title">{info.name}</span>
+            <span>{account.rating} points</span>
+            <div className="rank-bar" aria-hidden="true">
+              <span style={{ width: `${done * 100}%` }} />
+            </div>
+            <span className="muted small">
+              {next ? `${step.next!.from - account.rating} more points to ${next.name}` : 'The highest rank'}
+            </span>
           </div>
-          <span className="muted small">
-            {next ? `${step.next!.from - account.rating} more points to ${next.name}` : 'The highest rank'}
-          </span>
         </div>
-      </div>
-      <dl className="profile-stats">
-        <div>
-          <dt>Won – lost – drawn</dt>
-          <dd>{record(account)}</dd>
+        {blockedSecs > 0 && (
+          <p className="points-block">
+            You quit a ranked game early. Play ranked again in {waitText(blockedSecs * 1000)}.
+          </p>
+        )}
+        <dl className="profile-stats">
+          <Stat label="Leaderboard" value={account.place ? `#${account.place}` : '–'} />
+          <Stat label="Games won" value={games ? `${Math.round((account.wins / games) * 100)}%` : '–'} />
+          <Stat label="Ranked games" value={games} />
+          <Stat label="Won" value={account.wins} />
+          <Stat label="Lost" value={account.losses} />
+          <Stat label="Drawn" value={account.draws} />
+        </dl>
+        <form className="profile-name" onSubmit={submit}>
+          <label className="field">
+            <span className="field-label">Player name</span>
+            <input className="input" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <button className="btn" disabled={busy || name.trim() === account.name || name.trim().length < 3}>
+            Save
+          </button>
+        </form>
+        <div className="profile-links">
+          <button className="link-btn" onClick={() => void signOut().then(() => goTo('lobby'))}>
+            Sign out
+          </button>
+          <PrivacyLink />
+          <button className="link-btn" onClick={() => setDeleting(true)}>
+            Delete account
+          </button>
         </div>
-        <div>
-          <dt>Leaderboard</dt>
-          <dd>{account.place ? `#${account.place}` : 'Play a ranked game'}</dd>
-        </div>
-      </dl>
-      {account.recent.length > 0 && (
-        <>
-          <span className="field-label">Latest ranked games</span>
+      </section>
+
+      <section className="panel profile-panel">
+        <h2 className="field-label">Latest ranked games</h2>
+        {account.recent.length ? (
           <ul className="recent">
             {account.recent.map((m) => (
               <Recent key={m.id} match={m} />
             ))}
           </ul>
-        </>
-      )}
-      <form className="profile-name" onSubmit={submit}>
-        <label className="field">
-          <span className="field-label">Player name</span>
-          <input className="input" value={name} maxLength={20} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <button className="btn" disabled={busy || name.trim() === account.name || name.trim().length < 3}>
-          Save
-        </button>
-      </form>
-      <div className="profile-links">
-        <button
-          className="link-btn"
-          onClick={() => {
-            void signOut();
-            onClose();
+        ) : (
+          <p className="muted">No ranked games yet. Your results will show here.</p>
+        )}
+      </section>
+
+      <Ladder rating={account.rating} />
+
+      {deleting && (
+        <ConfirmDialog
+          title="Delete your account?"
+          message="This removes your name, points and sign-in for good. Past opponents keep their results, without your name."
+          confirmLabel="Delete account"
+          danger
+          onCancel={() => setDeleting(false)}
+          onConfirm={async () => {
+            if (await remove()) goTo('lobby');
+            else setDeleting(false);
           }}
-        >
-          Sign out
-        </button>
-        <PrivacyLink />
-        <button className="link-btn" onClick={() => setDeleting(true)}>
-          Delete account
-        </button>
-      </div>
-    </Modal>
+        />
+      )}
+    </div>
   );
 }
 
-export function Leaderboard({ onClose }: { onClose: () => void }) {
-  const board = useAccount((s) => s.board);
-  const loadBoard = useAccount((s) => s.loadBoard);
-  useEffect(() => void loadBoard(), [loadBoard]);
+/** The leaderboard page, at /leaderboard. */
+export function LeaderboardPage() {
+  const { account, board, loadBoard, refresh } = useAccount();
+  useEffect(() => {
+    void loadBoard();
+    void refresh();
+  }, [loadBoard, refresh]);
+  // A signed-in player below the last row still sees where they stand.
+  const outside = account?.place && board && !board.some((r) => r.you);
   return (
-    <Modal title="Leaderboard" onClose={onClose} wide>
-      {!board ? (
-        <p className="muted">Loading…</p>
-      ) : board.length === 0 ? (
-        <p className="muted">No ranked games yet. Win the first one and take the top spot.</p>
-      ) : (
-        <table className="board-table">
-          <thead>
-            <tr>
-              <th scope="col">#</th>
-              <th scope="col">Player</th>
-              <th scope="col">Rank and points</th>
-              <th scope="col" className="board-record">
-                Won – lost – drawn
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {board.map((r) => (
-              <tr key={r.name} className={r.you ? 'is-you' : ''}>
-                <td>{r.place}</td>
-                <td className="board-name">{r.name}</td>
-                <td>
-                  <RankBadge rating={r.rating} />
-                </td>
-                <td className="board-record">{record(r)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <p className="muted small">
-        Only ranked games count, and at most {PAIR_LIMIT} a day against the same player. Everyone starts at{' '}
-        {START_RATING} points.
-      </p>
-    </Modal>
+    <PageFrame title="Leaderboard" other={['profile', 'Your profile']}>
+      <div className="board-grid">
+        <section className="panel profile-panel">
+          {!board ? (
+            <p className="muted">Loading…</p>
+          ) : board.length === 0 ? (
+            <p className="muted">No ranked games yet. Win the first one and take the top spot.</p>
+          ) : (
+            <>
+              <ol className="podium">
+                {board.slice(0, 3).map((r) => {
+                  const info = rankInfo(r.rating);
+                  return (
+                    <li key={r.name} className={r.you ? 'is-you' : ''}>
+                      <span className="podium-place">#{r.place}</span>
+                      <RankImg rank={info} className="podium-badge" />
+                      <b className="board-name">{r.name}</b>
+                      <span className="muted small">{info.name}</span>
+                      <span>{r.rating}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+              <table className="board-table">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Player</th>
+                    <th scope="col">Rank and points</th>
+                    <th scope="col" className="board-record">
+                      Won – lost – drawn
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {board.map((r) => (
+                    <BoardRow key={r.name} row={r} you={r.you} />
+                  ))}
+                  {outside && <BoardRow row={{ ...account, place: account.place! }} you />}
+                </tbody>
+              </table>
+            </>
+          )}
+          <p className="muted small">
+            Only ranked games count, and at most {PAIR_LIMIT} a day against the same player. Everyone starts at{' '}
+            {START_RATING} points.
+          </p>
+        </section>
+        <Ladder rating={account?.rating} />
+      </div>
+    </PageFrame>
+  );
+}
+
+function BoardRow({ row, you }: { row: Omit<LeaderboardRow, 'you'>; you: boolean }) {
+  return (
+    <tr className={you ? 'is-you' : ''}>
+      <td>{row.place}</td>
+      <td className="board-name">{row.name}</td>
+      <td>
+        <RankBadge rating={row.rating} />
+      </td>
+      <td className="board-record">{record(row)}</td>
+    </tr>
   );
 }

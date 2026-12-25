@@ -7,6 +7,8 @@ export interface AccountStore {
   /** Google client id, 'dev' for the local test sign-in, or null while accounts are off. */
   clientId: string | null;
   account: AccountView | null;
+  /** The server has answered once. */
+  ready: boolean;
   board: LeaderboardRow[] | null;
   busy: boolean;
   refresh(): Promise<void>;
@@ -56,13 +58,14 @@ export const useAccount = create<AccountStore>((set) => {
   return {
     clientId: null,
     account: null,
+    ready: false,
     board: null,
     busy: false,
     async refresh() {
       try {
         const res = await ask({ action: 'account' });
         if (!res.ok) return;
-        set({ clientId: res.clientId ?? null });
+        set({ clientId: res.clientId ?? null, ready: true });
         apply(res.account ?? null);
       } catch {
         /* Guests can play without it; the next visit to the lobby asks again. */

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { waitText } from '@gog/shared';
 import { useSecondsLeft } from './hooks.ts';
+import { goTo } from '../page.ts';
 import { useAccount } from '../account.ts';
 import { useGame } from '../store.ts';
-import { AccountCard, Leaderboard, PrivacyLink, Profile, SignIn } from './Account.tsx';
+import { AccountCard, PrivacyLink, SignIn } from './Account.tsx';
 import { themeInfo } from '../scene/themes.ts';
 import { useViewMode } from '../scene/viewMode.ts';
 import { LevelPicker } from './LevelPicker.tsx';
@@ -53,7 +54,7 @@ export function Lobby({ onRules }: { onRules: () => void }) {
   const queuedRanked = useGame((s) => s.queuedRanked);
   const rankedMatch = useGame((s) => s.rankedMatch);
   const { account, clientId, refresh } = useAccount();
-  const [open, setOpen] = useState<'signIn' | 'profile' | 'board' | null>(null);
+  const [open, setOpen] = useState<'signIn' | null>(null);
   const close = () => setOpen(null);
   const blockedSecs = useSecondsLeft(account?.blockedUntil ?? null) ?? 0;
   const blocked = blockedSecs > 0;
@@ -94,15 +95,13 @@ export function Lobby({ onRules }: { onRules: () => void }) {
       {picking && <ThemePicker onClose={() => setPicking(false)} />}
       {leveling && <LevelPicker onClose={() => setLeveling(false)} onPick={(level) => playComputer(map, level)} />}
       {open === 'signIn' && <SignIn onClose={close} />}
-      {open === 'profile' && account && <Profile account={account} onClose={close} />}
-      {open === 'board' && <Leaderboard onClose={close} />}
       <div className="panel lobby-card rise-in">
         <h1 className="title">
           <Sign name="title" text="Game of the Generals. Salpakan, online 3D" />
         </h1>
 
         {account ? (
-          <AccountCard account={account} onOpen={() => setOpen('profile')} />
+          <AccountCard account={account} onOpen={() => goTo('profile')} />
         ) : (
           <label className="field">
             <span className="field-label">Your name</span>
@@ -215,7 +214,7 @@ export function Lobby({ onRules }: { onRules: () => void }) {
             How to play
           </button>
           {clientId && (
-            <button className="link-btn" onClick={() => setOpen('board')}>
+            <button className="link-btn" onClick={() => goTo('leaderboard')}>
               Leaderboard
             </button>
           )}
