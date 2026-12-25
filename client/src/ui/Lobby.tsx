@@ -54,6 +54,8 @@ export function Lobby({ onRules }: { onRules: () => void }) {
   const queuedRanked = useGame((s) => s.queuedRanked);
   const rankedMatch = useGame((s) => s.rankedMatch);
   const { account, clientId, refresh } = useAccount();
+  const avatar = useGame((s) => s.avatar);
+  const setAvatar = useGame((s) => s.setAvatar);
   const [open, setOpen] = useState<'signIn' | null>(null);
   const close = () => setOpen(null);
   const blockedSecs = useSecondsLeft(account?.blockedUntil ?? null) ?? 0;
@@ -118,7 +120,8 @@ export function Lobby({ onRules }: { onRules: () => void }) {
           </label>
         )}
 
-        <AvatarPicker disabled={queued} />
+        {/* Signed-in players choose it on their profile, and it goes with them to any device. */}
+        {!account && <AvatarPicker value={avatar} onPick={setAvatar} disabled={queued} />}
 
         {!queued && (
           <div className="field">

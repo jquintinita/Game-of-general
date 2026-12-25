@@ -6,6 +6,7 @@ import {
   START_RATING,
   ladderStep,
   type AccountView,
+  type AvatarId,
   type LeaderboardRow,
   type RankInfo,
   type RecentMatch,
@@ -15,6 +16,7 @@ import { goTo, type Page } from '../page.ts';
 import { useSecondsLeft } from './hooks.ts';
 import { useAccount } from '../account.ts';
 import { useGame } from '../store.ts';
+import { AvatarPicker, avatarThumb } from './AvatarPicker.tsx';
 import { ConfirmDialog, Modal } from './common.tsx';
 
 const GOOGLE_SCRIPT = 'https://accounts.google.com/gsi/client';
@@ -55,6 +57,16 @@ export const rankInfo = (rating: number) => RANKS.find((r) => r.rank === ladderS
 /** The badge of a military rank. */
 export function RankImg({ rank, className }: { rank: RankInfo; className: string }) {
   return <img className={className} src={`/ranks/${rank.art}.webp`} alt="" draggable={false} />;
+}
+
+/** A player's commander in a frame, with the badge of their rank in the corner. */
+function Portrait({ avatar, rating, className }: { avatar: AvatarId; rating?: number; className: string }) {
+  return (
+    <span className={`portrait ${className}`}>
+      <img src={avatarThumb(avatar)} alt="" draggable={false} />
+      {rating !== undefined && <RankImg rank={rankInfo(rating)} className="portrait-badge" />}
+    </span>
+  );
 }
 
 /** The badge, short rank name and points of a player. */
@@ -152,7 +164,7 @@ export function AccountCard({ account, onOpen }: { account: AccountView; onOpen:
   const info = rankInfo(account.rating);
   return (
     <button className="account-card" onClick={onOpen} aria-label={`Your profile: ${account.name}, ${info.name}`}>
-      <RankImg rank={info} className="account-figure" />
+      <Portrait avatar={account.avatar} rating={account.rating} className="account-figure" />
       <span className="map-pick-text">
         <span className="map-pick-name">{account.name}</span>
         <span className="map-pick-place">
@@ -269,7 +281,7 @@ export function ProfilePage() {
 }
 
 function ProfileBody({ account }: { account: AccountView }) {
-  const { rename, signOut, remove, busy } = useAccount();
+  const { rename, setAvatar, signOut, remove, busy } = useAccount();
   const [name, setName] = useState(account.name);
   const [deleting, setDeleting] = useState(false);
   const step = ladderStep(account.rating);
@@ -290,7 +302,7 @@ function ProfileBody({ account }: { account: AccountView }) {
     <div className="profile-grid">
       <section className="panel profile-panel">
         <div className="profile-head">
-          <RankImg rank={info} className="profile-figure" />
+          <Portrait avatar={account.avatar} rating={account.rating} className="profile-figure" />
           <div className="profile-rank">
             <span className="profile-name-big">{account.name}</span>
             <span className="profile-title">{info.name}</span>
@@ -316,6 +328,7 @@ function ProfileBody({ account }: { account: AccountView }) {
           <Stat label="Lost" value={account.losses} />
           <Stat label="Drawn" value={account.draws} />
         </dl>
+        <AvatarPicker value={account.avatar} onPick={(a) => void setAvatar(a)} disabled={busy} />
         <form className="profile-name" onSubmit={submit}>
           <label className="field">
             <span className="field-label">Player name</span>
@@ -393,7 +406,7 @@ export function LeaderboardPage() {
                   return (
                     <li key={r.name} className={r.you ? 'is-you' : ''}>
                       <span className="podium-place">#{r.place}</span>
-                      <RankImg rank={info} className="podium-badge" />
+                      <Portrait avatar={r.avatar} rating={r.rating} className="podium-figure" />
                       <b className="board-name">{r.name}</b>
                       <span className="muted small">{info.name}</span>
                       <span>{r.rating}</span>
@@ -436,7 +449,12 @@ function BoardRow({ row, you }: { row: Omit<LeaderboardRow, 'you'>; you: boolean
   return (
     <tr className={you ? 'is-you' : ''}>
       <td>{row.place}</td>
-      <td className="board-name">{row.name}</td>
+      <td className="board-name">
+        <span className="board-player">
+          <Portrait avatar={row.avatar} className="board-figure" />
+          {row.name}
+        </span>
+      </td>
       <td>
         <RankBadge rating={row.rating} />
       </td>

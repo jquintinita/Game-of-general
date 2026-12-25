@@ -9,6 +9,7 @@ import {
   START_RATING,
   randomPlacement,
   type AccountView,
+  type AvatarId,
 } from '@gog/shared';
 import { Accounts } from './accounts.ts';
 import { GameApi } from './api.ts';
@@ -92,6 +93,18 @@ describe('accounts', () => {
     expect(await t.me(b)).not.toBeNull();
     t.advance(61 * 24 * 60 * 60 * 1000);
     expect(await t.me(b)).toBeNull();
+  });
+
+  it('keeps the commander a player chooses', async () => {
+    const t = await setup();
+    const a = await t.signIn('g1', 'Maria');
+    expect(await t.me(a)).toMatchObject({ avatar: 'army' });
+    const pick = async (s: string | null, avatar: string) =>
+      (await t.accounts.handle({ action: 'setAvatar', avatar: avatar as AvatarId }, s)).response;
+    expect(await pick(a, 'navy')).toMatchObject({ ok: true, account: { avatar: 'navy' } });
+    expect((await pick(a, '../secret')).ok).toBe(false);
+    expect((await pick(null, 'marines')).ok).toBe(false);
+    expect(await t.me(a)).toMatchObject({ avatar: 'navy' });
   });
 
   it('refuses bad and reused sign-in tokens', async () => {

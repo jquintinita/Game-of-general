@@ -54,6 +54,7 @@ create table if not exists matches (
 );
 create index if not exists matches_player0 on matches (player0, ended_at desc);
 create index if not exists matches_player1 on matches (player1, ended_at desc);
+alter table players add column if not exists avatar text not null default 'army';
 `;
 /** Any fixed number: makes two servers starting together create the tables one after the other. */
 const SCHEMA_LOCK = 712_001;

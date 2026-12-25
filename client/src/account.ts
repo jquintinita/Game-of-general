@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { AccountRequest, AccountResponse, AccountView, LeaderboardRow } from '@gog/shared';
+import type { AccountRequest, AccountResponse, AccountView, AvatarId, LeaderboardRow } from '@gog/shared';
 import { useGame } from './store.ts';
 
 /** The signed-in player. The proof of who they are is a cookie this code cannot read. */
@@ -15,6 +15,7 @@ export interface AccountStore {
   signIn(credential: string): Promise<boolean>;
   signOut(): Promise<void>;
   rename(name: string): Promise<boolean>;
+  setAvatar(avatar: AvatarId): Promise<boolean>;
   remove(): Promise<boolean>;
   loadBoard(): Promise<void>;
 }
@@ -51,8 +52,10 @@ export const useAccount = create<AccountStore>((set) => {
   };
   const apply = (account: AccountView | null) => {
     set({ account });
-    // Unranked games and the public chat use the same name.
-    if (account) useGame.getState().setName(account.name);
+    if (!account) return;
+    // Every kind of game and the public chat use the account's name and commander.
+    useGame.getState().setName(account.name);
+    useGame.getState().setAvatar(account.avatar);
   };
 
   return {
@@ -71,11 +74,13 @@ export const useAccount = create<AccountStore>((set) => {
         /* Guests can play without it; the next visit to the lobby asks again. */
       }
     },
-    signIn: (credential) => act({ action: 'signIn', credential, name: useGame.getState().name }),
+    signIn: (credential) =>
+      act({ action: 'signIn', credential, name: useGame.getState().name, avatar: useGame.getState().avatar }),
     async signOut() {
       await act({ action: 'signOut' });
     },
     rename: (name) => act({ action: 'rename', name }),
+    setAvatar: (avatar) => act({ action: 'setAvatar', avatar }),
     remove: () => act({ action: 'deleteAccount' }),
     async loadBoard() {
       await act({ action: 'leaderboard' });

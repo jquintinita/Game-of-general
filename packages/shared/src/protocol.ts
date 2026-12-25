@@ -181,6 +181,8 @@ export interface RatingChange {
 /** A signed-in player as they see themselves. */
 export interface AccountView {
   name: string;
+  /** The commander they play with. */
+  avatar: AvatarId;
   rating: number;
   wins: number;
   losses: number;
@@ -207,6 +209,7 @@ export interface RecentMatch {
 export interface LeaderboardRow {
   place: number;
   name: string;
+  avatar: AvatarId;
   rating: number;
   wins: number;
   losses: number;
@@ -217,10 +220,11 @@ export interface LeaderboardRow {
 /** Account requests. Who is asking comes from a cookie the page cannot read. */
 export type AccountRequest =
   | { action: 'account' }
-  /** `credential` is the ID token from Google; `name` is a first choice of player name. */
-  | { action: 'signIn'; credential: string; name: string }
+  /** `credential` is the ID token from Google; `name` and `avatar` are first choices for a new player. */
+  | { action: 'signIn'; credential: string; name: string; avatar?: AvatarId }
   | { action: 'signOut' }
   | { action: 'rename'; name: string }
+  | { action: 'setAvatar'; avatar: AvatarId }
   | { action: 'leaderboard' }
   | { action: 'deleteAccount' };
 

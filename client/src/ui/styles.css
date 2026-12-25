@@ -2428,8 +2428,6 @@ body,
 }
 .account-figure {
   width: 54px;
-  height: 54px;
-  object-fit: contain;
 }
 .lobby .lobby-actions .ranked-btn {
   grid-column: 1 / -1;
@@ -2459,10 +2457,8 @@ body,
   gap: 18px;
 }
 .profile-figure {
-  width: 124px;
-  height: 124px;
-  margin-left: -8px;
-  object-fit: contain;
+  width: 112px;
+  margin: 0 10px 10px 0;
 }
 .profile-rank {
   flex: 1;
@@ -2713,9 +2709,9 @@ body,
   font-weight: 700;
   color: var(--letter-gold);
 }
-.podium-badge {
-  width: min(100%, 112px);
-  aspect-ratio: 1;
+.podium-figure {
+  width: min(100%, 104px);
+  margin: 2px 0 6px;
 }
 .ladder-figure {
   width: 38px;
@@ -2745,4 +2741,42 @@ body,
   .profile-top h1 {
     white-space: nowrap;
   }
+}
+
+/* ---------- Account avatars ---------- */
+
+.portrait {
+  position: relative;
+  display: block;
+  flex: none;
+  aspect-ratio: 1;
+  border: 1px solid #b98a42;
+  border-radius: 6px;
+}
+.portrait > img:first-child {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+  object-fit: cover;
+  object-position: top;
+}
+.portrait-badge {
+  position: absolute;
+  right: -14%;
+  bottom: -14%;
+  width: 52%;
+  height: 52%;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7));
+}
+.board-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.board-figure {
+  width: 34px;
+}
+.profile-panel .avatar-pick {
+  margin-bottom: 14px;
 }

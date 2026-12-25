@@ -4,8 +4,10 @@ import {
   QUIT_MEMORY_MS,
   START_RATING,
   Room as R,
+  cleanAvatar,
   cleanPublicText,
   isEarlyQuit,
+  isAvatarId,
   quitBlockMs,
   rate,
   type AccountRequest,
@@ -23,7 +25,7 @@ import type { Store } from './store.ts';
 const SESSION_DAYS = 60;
 const RECENT = 10;
 const BOARD_SIZE = 50;
-const ACTIONS = ['account', 'signIn', 'signOut', 'rename', 'leaderboard', 'deleteAccount'];
+const ACTIONS = ['account', 'signIn', 'signOut', 'rename', 'setAvatar', 'leaderboard', 'deleteAccount'];
 
 /** The signed-in player behind a request. */
 export interface Player {
@@ -67,7 +69,7 @@ export class Accounts {
   }
 
   private async dispatch(req: AccountRequest, session: string | null): Promise<AccountReply> {
-    if (req.action === 'signIn') return this.signIn(String(req.credential ?? ''), req.name);
+    if (req.action === 'signIn') return this.signIn(String(req.credential ?? ''), req.name, req.avatar);
     const me = await this.player(session);
     switch (req.action) {
       case 'account':
@@ -88,6 +90,11 @@ export class Accounts {
       if (!(await this.setName(me.id, name))) throw new ApiError('That name is taken');
       return { response: { ok: true, account: await this.view(me.id) } };
     }
+    if (req.action === 'setAvatar') {
+      if (!isAvatarId(req.avatar)) throw new ApiError('Please choose another commander');
+      await this.db.query('update players set avatar = $2 where id = $1', [me.id, req.avatar]);
+      return { response: { ok: true, account: await this.view(me.id) } };
+    }
     // Finished games stay for the other player's record, without this player's name.
     await this.db.tx(async (sql) => {
       await sql.query(`update matches set name0 = 'Deleted player' where player0 = $1`, [me.id]);
@@ -97,7 +104,7 @@ export class Accounts {
     return { response: { ok: true, account: null }, session: null };
   }
 
-  private async signIn(credential: string, wanted: string): Promise<AccountReply> {
+  private async signIn(credential: string, wanted: string, avatar: unknown): Promise<AccountReply> {
     const googleId = await this.verify(credential);
     if (!googleId) throw new ApiError('Google sign-in failed, please try again');
     // Each token signs in once, so a copied one is useless.
@@ -105,7 +112,7 @@ export class Accounts {
       throw new ApiError('Please sign in again');
     }
     const [known] = await this.db.query('select id from players where google_id = $1', [googleId]);
-    const id: string = known?.id ?? (await this.create(googleId, wanted));
+    const id: string = known?.id ?? (await this.create(googleId, wanted, cleanAvatar(avatar)));
     const secret = randomBytes(32).toString('base64url');
     const expires = new Date(this.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
     await this.db.query('delete from sessions where expires_at < $1', [new Date(this.now()).toISOString()]);
@@ -118,14 +125,14 @@ export class Accounts {
   }
 
   /** A new player keeps the name from the lobby if it is free, or gets it with a number. */
-  private async create(googleId: string, wanted: string): Promise<string> {
+  private async create(googleId: string, wanted: string, avatar: string): Promise<string> {
     const base = accountName(wanted) ?? 'Soldier';
     for (let i = 0; i < 8; i++) {
       const name =
         i === 0 && base !== 'Soldier' ? base : `${base.slice(0, 15)}${randomBytes(4).readUInt32BE() % 100000}`;
       const [made] = await this.db.query(
-        'insert into players (google_id, name, rating) values ($1, $2, $3) on conflict do nothing returning id',
-        [googleId, name, START_RATING],
+        'insert into players (google_id, name, rating, avatar) values ($1, $2, $3, $4) on conflict do nothing returning id',
+        [googleId, name, START_RATING, avatar],
       );
       if (made) return made.id;
       const [known] = await this.db.query('select id from players where google_id = $1', [googleId]);
@@ -160,7 +167,7 @@ export class Accounts {
   private async view(id: string): Promise<AccountView> {
     const [[p], games] = await Promise.all([
       this.db.query(
-        `select name, rating, wins, losses, draws, ${BLOCKED} as blocked,
+        `select name, avatar, rating, wins, losses, draws, ${BLOCKED} as blocked,
           case when ${played} then
             (select count(*)::int + 1 from players o where o.rating > p.rating and o.wins + o.losses + o.draws > 0)
           end as place
@@ -189,6 +196,7 @@ export class Accounts {
     });
     return {
       name: p.name,
+      avatar: p.avatar,
       rating: p.rating,
       wins: p.wins,
       losses: p.losses,
@@ -201,7 +209,7 @@ export class Accounts {
 
   private async leaderboard(me: Player | null): Promise<LeaderboardRow[]> {
     const rows = await this.db.query(
-      `select id, name, rating, wins, losses, draws, (rank() over (order by rating desc))::int as place
+      `select id, name, avatar, rating, wins, losses, draws, (rank() over (order by rating desc))::int as place
         from players where ${played} order by rating desc, name limit ${BOARD_SIZE}`,
     );
     return rows.map(({ id, ...r }) => ({ ...r, you: id === me?.id }) as LeaderboardRow);
