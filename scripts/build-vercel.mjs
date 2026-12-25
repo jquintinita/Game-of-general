@@ -18,6 +18,8 @@ await build({
   platform: 'node',
   target: 'node22',
   format: 'esm',
+  // Local-only database, and an optional native driver that is not installed.
+  external: ['@electric-sql/pglite', 'pg-native'],
   outfile: `${fn}/index.mjs`,
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
 });

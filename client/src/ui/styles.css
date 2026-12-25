@@ -2406,3 +2406,185 @@ body,
   justify-content: center;
   padding: 10px 22px 18px;
 }
+
+/* ---------- Accounts, ranks and the leaderboard ---------- */
+
+.account-card {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid #6d5426;
+  border-radius: 4px;
+  background: #14170f;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.account-card:hover {
+  border-color: var(--brass);
+}
+.account-figure {
+  width: 44px;
+  height: 54px;
+  object-fit: contain;
+}
+.lobby .lobby-actions .ranked-btn {
+  grid-column: 1 / -1;
+}
+.lobby-links,
+.profile-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 18px;
+}
+.google-button {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  margin: 14px 0;
+  color-scheme: light;
+}
+.account-note {
+  margin: 14px 0;
+  line-height: 1.5;
+}
+
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.profile-figure {
+  width: 96px;
+  height: 120px;
+  object-fit: contain;
+}
+.profile-rank {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+}
+.profile-title {
+  font: 800 1.7rem/1.1 var(--font-display);
+  color: var(--letter-gold);
+  text-shadow: var(--letter-3d);
+}
+.rank-bar {
+  height: 10px;
+  border: 1px solid #6d5426;
+  border-radius: 5px;
+  background: #14170f;
+  overflow: hidden;
+}
+.rank-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#f0cf86, #c4923f);
+}
+.profile-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 18px 0;
+}
+.profile-stats dt {
+  font-size: 0.8rem;
+  color: var(--ink-dim);
+}
+.profile-stats dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+}
+.recent {
+  list-style: none;
+  margin: 6px 0 18px;
+  padding: 0;
+}
+.recent-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(214, 178, 94, 0.16);
+}
+.recent-row > b {
+  width: 3em;
+}
+.recent-win,
+.points-up {
+  color: var(--ok);
+}
+.recent-loss,
+.points-down {
+  color: #f0837b;
+}
+.recent-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-change {
+  min-width: 2.6em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.profile-name {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.profile-name .field {
+  flex: 1;
+}
+
+.board-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.board-table th {
+  font-size: 0.8rem;
+  text-align: left;
+  color: var(--ink-dim);
+}
+.board-table th,
+.board-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid rgba(214, 178, 94, 0.16);
+}
+.board-table .is-you {
+  background: rgba(214, 178, 94, 0.14);
+}
+.board-name {
+  overflow-wrap: anywhere;
+}
+.rank-badge b,
+.chip-rank b {
+  color: var(--letter-gold);
+}
+.chip-rank {
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.points-line {
+  font-size: 1.05rem;
+}
+.points-rank {
+  display: block;
+  margin-top: 4px;
+  font-weight: 700;
+  color: var(--letter-gold);
+}
+@media (max-width: 520px) {
+  .board-record {
+    display: none;
+  }
+}

@@ -9,9 +9,12 @@
   },
   "dependencies": {
     "@gog/shared": "*",
+    "pg": "^8.23.1",
     "tsx": "^4.23.16"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0"
+    "@electric-sql/pglite": "^0.6.4",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.23.1"
   }
 }

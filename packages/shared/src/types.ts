@@ -98,6 +98,8 @@ export interface MoveRecord {
   to: Square;
   /** Rank of the moving piece. Secret: never sent to the other player before the game ends. */
   rank?: Rank;
+  /** Server time of the move, epoch ms (missing on games saved before moves were timed). */
+  at?: number;
   /** Present when the move was a challenge. */
   challenge?: {
     defenderId: string;

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useAccount } from '../account.ts';
 import { useGame } from '../store.ts';
+import { AccountCard, Leaderboard, PrivacyLink, Profile, SignIn } from './Account.tsx';
 import { themeInfo } from '../scene/themes.ts';
 import { useViewMode } from '../scene/viewMode.ts';
 import { LevelPicker } from './LevelPicker.tsx';
@@ -46,6 +48,13 @@ export function Lobby({ onRules }: { onRules: () => void }) {
   const [picking, setPicking] = useState(false);
   const [leveling, setLeveling] = useState(false);
   const mapInfo = themeInfo(map);
+  const queuedRanked = useGame((s) => s.queuedRanked);
+  const rankedMatch = useGame((s) => s.rankedMatch);
+  const { account, clientId, refresh } = useAccount();
+  const [open, setOpen] = useState<'signIn' | 'profile' | 'board' | null>(null);
+  const close = () => setOpen(null);
+  // Also after each game, for the new points.
+  useEffect(() => void refresh(), [refresh]);
 
   const [invite] = useState(readInviteCode);
   const [code, setCode] = useState(invite ?? '');
@@ -80,24 +89,31 @@ export function Lobby({ onRules }: { onRules: () => void }) {
     <div className="screen lobby">
       {picking && <ThemePicker onClose={() => setPicking(false)} />}
       {leveling && <LevelPicker onClose={() => setLeveling(false)} onPick={(level) => playComputer(map, level)} />}
+      {open === 'signIn' && <SignIn onClose={close} />}
+      {open === 'profile' && account && <Profile account={account} onClose={close} />}
+      {open === 'board' && <Leaderboard onClose={close} />}
       <div className="panel lobby-card rise-in">
         <h1 className="title">
           <Sign name="title" text="Game of the Generals. Salpakan, online 3D" />
         </h1>
 
-        <label className="field">
-          <span className="field-label">Your name</span>
-          <input
-            ref={nameRef}
-            className="input"
-            value={name}
-            maxLength={20}
-            placeholder="Commander"
-            autoComplete="nickname"
-            onChange={(e) => setName(e.target.value)}
-            disabled={queued}
-          />
-        </label>
+        {account ? (
+          <AccountCard account={account} onOpen={() => setOpen('profile')} />
+        ) : (
+          <label className="field">
+            <span className="field-label">Your name</span>
+            <input
+              ref={nameRef}
+              className="input"
+              value={name}
+              maxLength={20}
+              placeholder="Commander"
+              autoComplete="nickname"
+              onChange={(e) => setName(e.target.value)}
+              disabled={queued}
+            />
+          </label>
+        )}
 
         <AvatarPicker disabled={queued} />
 
@@ -128,13 +144,22 @@ export function Lobby({ onRules }: { onRules: () => void }) {
             <div className="radar" aria-hidden="true">
               <span />
             </div>
-            <p className="queue-text">Finding an opponent…</p>
+            <p className="queue-text">{queuedRanked ? 'Finding a ranked opponent…' : 'Finding an opponent…'}</p>
             <button className="btn btn-ghost" onClick={cancelQueue}>
               Cancel
             </button>
           </div>
         ) : (
           <div className="lobby-actions">
+            {clientId && (
+              <button
+                className="btn btn-primary ranked-btn"
+                onClick={() => (account ? rankedMatch(map) : setOpen('signIn'))}
+                disabled={!connected}
+              >
+                {account ? 'Ranked match' : 'Sign in to play ranked'}
+              </button>
+            )}
             <button className="btn btn-primary" onClick={() => quickMatch(map)} disabled={!connected}>
               Quick match
             </button>
@@ -177,9 +202,17 @@ export function Lobby({ onRules }: { onRules: () => void }) {
           </div>
         )}
 
-        <button className="link-btn" onClick={onRules}>
-          How to play
-        </button>
+        <div className="lobby-links">
+          <button className="link-btn" onClick={onRules}>
+            How to play
+          </button>
+          {clientId && (
+            <button className="link-btn" onClick={() => setOpen('board')}>
+              Leaderboard
+            </button>
+          )}
+          <PrivacyLink />
+        </div>
         {!connected && <p className="conn-note">Disconnected — reconnecting…</p>}
       </div>
     </div>

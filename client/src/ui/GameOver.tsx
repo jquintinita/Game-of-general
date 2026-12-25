@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { resultDelayMs } from './hooks.ts';
 import { MoveLog } from './MoveLog.tsx';
 import { Sign } from './Metal.tsx';
-import type { EndReason, RoomView } from '@gog/shared';
+import { PAIR_LIMIT, RANKS, ladderStep, type EndReason, type RatingChange, type RoomView } from '@gog/shared';
+import { useViewMode } from '../scene/viewMode.ts';
 import { useGame } from '../store.ts';
 
 function reasonText(reason: EndReason | null, won: boolean | null): string {
@@ -26,9 +27,32 @@ function reasonText(reason: EndReason | null, won: boolean | null): string {
   }
 }
 
+const rankName = (rating: number) => RANKS.find((r) => r.rank === ladderStep(rating).rank)!.name;
+
+/** What a ranked game did to the player's points, and any new military rank. */
+function Points({ change }: { change: RatingChange | null }) {
+  if (!change) return <p className="points-line">Saving your points…</p>;
+  if (!change.counted) {
+    return (
+      <p className="points-line">Not counted: only {PAIR_LIMIT} games a day against the same player change points.</p>
+    );
+  }
+  const diff = change.after - change.before;
+  const [was, is] = [rankName(change.before), rankName(change.after)];
+  return (
+    <p className="points-line">
+      <b className={diff < 0 ? 'points-down' : 'points-up'}>{diff < 0 ? `−${-diff}` : `+${diff}`}</b> points, now{' '}
+      {change.after}
+      {was !== is && <span className="points-rank">{diff > 0 ? `Promoted to ${is}!` : `Now ${is}`}</span>}
+    </p>
+  );
+}
+
 export function GameOver({ view }: { view: RoomView }) {
   const rematch = useGame((s) => s.rematch);
   const leave = useGame((s) => s.leave);
+  const rankedMatch = useGame((s) => s.rankedMatch);
+  const map = useViewMode((s) => s.theme);
   const [collapsed, setCollapsed] = useState(false);
   // Hold the result card back until the final move or fight has played out on the board.
   const [shown, setShown] = useState(false);
@@ -71,14 +95,27 @@ export function GameOver({ view }: { view: RoomView }) {
           <Sign name={outcome} text={title} />
         </h1>
         <p className="result-reason">{reasonText(view.endReason, won)}</p>
+        {view.ranked && <Points change={view.ratingChange} />}
         <p className="muted small">All ranks are now revealed on the board.</p>
 
         {offered && <p className="rematch-note">Opponent wants a rematch</p>}
 
         <div className="lobby-actions">
-          <button className="btn btn-primary btn-lg" onClick={rematch} disabled={requested || oppGone}>
-            {requested ? 'Rematch requested…' : offered ? 'Accept rematch' : 'Rematch'}
-          </button>
+          {view.ranked ? (
+            <button
+              className="btn btn-primary btn-lg"
+              onClick={() => {
+                leave();
+                rankedMatch(map);
+              }}
+            >
+              Next ranked match
+            </button>
+          ) : (
+            <button className="btn btn-primary btn-lg" onClick={rematch} disabled={requested || oppGone}>
+              {requested ? 'Rematch requested…' : offered ? 'Accept rematch' : 'Rematch'}
+            </button>
+          )}
           <div className="btn-row">
             <button className="btn btn-ghost grow" onClick={() => setCollapsed(true)}>
               View board
@@ -88,7 +125,7 @@ export function GameOver({ view }: { view: RoomView }) {
             </button>
           </div>
         </div>
-        {oppGone && <p className="muted small">Your opponent has left.</p>}
+        {oppGone && !view.ranked && <p className="muted small">Your opponent has left.</p>}
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ import { sfx } from './sound.ts';
 import { T_DEATH } from '../scene/anim.ts';
 import { MoveLog } from './MoveLog.tsx';
 import { Digits, Sign, type SignName } from './Metal.tsx';
+import { RankBadge } from './Account.tsx';
 import { AVATAR_NAMES, avatarThumb } from './AvatarPicker.tsx';
 
 function PlayerChip({ view, player, side }: { view: RoomView; player: Player; side: 'left' | 'right' }) {
@@ -37,6 +38,7 @@ function PlayerChip({ view, player, side }: { view: RoomView; player: Player; si
           </b>{' '}
           left<span className="chip-lost"> · {lost} lost</span>
         </span>
+        {seat?.rating !== undefined && <RankBadge rating={seat.rating} className="chip-rank" />}
       </div>
     </div>
   );

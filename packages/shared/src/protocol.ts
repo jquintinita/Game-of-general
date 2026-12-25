@@ -108,6 +108,8 @@ export interface SeatView {
   avatar: AvatarId;
   connected: boolean;
   ready: boolean;
+  /** Ranked games only: this player's points before the game. */
+  rating?: number;
 }
 
 /** One line of the move list, as one player may see it. */
@@ -161,7 +163,72 @@ export interface RoomView {
   log: LogEntry[];
   /** The latest chat messages, oldest first. Kept through a rematch. */
   chat: ChatMessage[];
+  /** A ranked game between two signed-in players. */
+  ranked: boolean;
+  /** What this ranked game did to your points; null until it is recorded. */
+  ratingChange: RatingChange | null;
 }
+
+export interface RatingChange {
+  before: number;
+  after: number;
+  /** False when these two players had already played the daily limit of counted games. */
+  counted: boolean;
+}
+
+/** A signed-in player as they see themselves. */
+export interface AccountView {
+  name: string;
+  rating: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  /** Place on the leaderboard, or null before the first counted game. */
+  place: number | null;
+  /** Latest ranked games, newest first. */
+  recent: RecentMatch[];
+}
+
+export interface RecentMatch {
+  id: string;
+  opponent: string;
+  result: 'win' | 'loss' | 'draw';
+  endReason: EndReason;
+  change: number;
+  counted: boolean;
+  /** Epoch ms. */
+  at: number;
+}
+
+export interface LeaderboardRow {
+  place: number;
+  name: string;
+  rating: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  you: boolean;
+}
+
+/** Account requests. Who is asking comes from a cookie the page cannot read. */
+export type AccountRequest =
+  | { action: 'account' }
+  /** `credential` is the ID token from Google; `name` is a first choice of player name. */
+  | { action: 'signIn'; credential: string; name: string }
+  | { action: 'signOut' }
+  | { action: 'rename'; name: string }
+  | { action: 'leaderboard' }
+  | { action: 'deleteAccount' };
+
+export type AccountResponse =
+  | {
+      ok: true;
+      /** Google client id; null when accounts are not set up on this server. */
+      clientId?: string | null;
+      account?: AccountView | null;
+      leaderboard?: LeaderboardRow[];
+    }
+  | { ok: false; error: string };
 
 /**
  * Requests to POST /api/game. Every request except create/join/quickMatch carries the room
@@ -171,6 +238,8 @@ export type ApiRequest =
   | { action: 'createRoom'; name: string; map?: MapId; avatar?: AvatarId }
   | { action: 'joinRoom'; code: string; name: string; avatar?: AvatarId }
   | { action: 'quickMatch'; name: string; map?: MapId; avatar?: AvatarId }
+  /** Needs an account. Sent again while waiting, with the waiting seat, to widen the search. */
+  | { action: 'rankedMatch'; map?: MapId; avatar?: AvatarId; code?: string; token?: string }
   | { action: 'poll'; code: string; token: string; since?: number }
   | { action: 'submitSetup'; code: string; token: string; placement: Placement[] }
   | { action: 'move'; code: string; token: string; pieceId: string; to: Square }
