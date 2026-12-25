@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { MOVE_SECONDS, PIECES_PER_PLAYER, cleanAvatar, type Player, type RoomView } from '@gog/shared';
+import { EARLY_MOVES, MOVE_SECONDS, PIECES_PER_PLAYER, cleanAvatar, type Player, type RoomView } from '@gog/shared';
 import { useGame } from '../store.ts';
 import { ConfirmDialog, TEAM } from './common.tsx';
 import { useSecondsLeft } from './hooks.ts';
@@ -192,7 +192,11 @@ export function PlayingHud({ view }: { view: RoomView }) {
       {confirmResign && (
         <ConfirmDialog
           title="Resign?"
-          message="Surrender the battle? Your opponent will be declared the winner."
+          message={
+            view.ranked && view.moveCount < EARLY_MOVES
+              ? 'It is still early in this ranked game. If you resign now, you lose points and cannot play ranked for a while: 5 minutes at first, and up to 24 hours if you do it often.'
+              : 'Surrender the battle? Your opponent will be declared the winner.'
+          }
           confirmLabel="Resign"
           danger
           onCancel={() => setConfirmResign(false)}

@@ -4,6 +4,7 @@ import {
   cleanAvatar,
   cleanMap,
   matchWindow,
+  waitText,
   type ApiRequest,
   type ApiResponse,
   type AvatarId,
@@ -206,7 +207,14 @@ export class GameApi {
     token?: string,
   ): Promise<ApiResponse> {
     if (!this.accounts) throw new ApiError('Ranked games are not available yet');
-    if (!me) throw new ApiError('Please sign in first');
+    // `gone` also takes a waiting browser out of the queue.
+    if (!me) throw new ApiError('Please sign in first', true);
+    if (me.blockedUntil) {
+      throw new ApiError(
+        `You quit a ranked game early. Play ranked again in ${waitText(me.blockedUntil - this.now())}.`,
+        true,
+      );
+    }
     return this.withLock(RANKED_KEY, async () => {
       const now = this.now();
       let own = code ? await this.load(code) : null;

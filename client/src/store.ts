@@ -319,7 +319,6 @@ export const useGame = create<GameStore>((set, get) => {
         if (res.ok && res.session) void post({ action: 'leave', ...res.session }).catch(() => {});
         return;
       }
-      if (!res.ok) set({ queued: false });
       handle(res);
     } catch {
       set({ connected: false });

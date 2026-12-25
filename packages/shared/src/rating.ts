@@ -1,4 +1,4 @@
-import { Rank } from './types.ts';
+import { Rank, type EndReason } from './types.ts';
 
 /** Everyone starts here. */
 export const START_RATING = 1200;
@@ -8,6 +8,29 @@ export const RATING_K = 32;
 export const MIN_RATING = 100;
 /** Ranked games the same two players can count in any 24 hours, so friends cannot trade wins. */
 export const PAIR_LIMIT = 3;
+/** Quitting before both players have made 10 moves is an early quit. */
+export const EARLY_MOVES = 20;
+/** Early quits are remembered this long. */
+export const QUIT_MEMORY_MS = 7 * 24 * 60 * 60 * 1000;
+/** Time away from ranked games for the first, second, and every later early quit within that time. */
+const BLOCK_MINUTES = [5, 30, 24 * 60];
+
+/** How long an early quit keeps a player out of ranked games, given their earlier ones. */
+export function quitBlockMs(earlier: number): number {
+  return BLOCK_MINUTES[Math.min(earlier, BLOCK_MINUTES.length - 1)] * 60_000;
+}
+
+/** Whether the losing side of a finished game quit it early: resigned, left, or let the clock run out. */
+export function isEarlyQuit(endReason: EndReason, moves: number): boolean {
+  return moves < EARLY_MOVES && ['resigned', 'abandoned', 'timeout'].includes(endReason);
+}
+
+/** "5 minutes", "1 hour": rounded up. */
+export function waitText(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  const [n, unit] = minutes < 60 ? [minutes, 'minute'] : [Math.ceil(minutes / 60), 'hour'];
+  return `${n} ${unit}${n === 1 ? '' : 's'}`;
+}
 
 /** Points needed for each military rank, lowest first. A new player is a Private. */
 export const LADDER: { rank: Rank; from: number }[] = [

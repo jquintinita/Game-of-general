@@ -1,9 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 import {
   PAIR_LIMIT,
+  QUIT_MEMORY_MS,
   START_RATING,
   Room as R,
   cleanPublicText,
+  isEarlyQuit,
+  quitBlockMs,
   rate,
   type AccountRequest,
   type AccountResponse,
@@ -27,12 +30,16 @@ export interface Player {
   id: string;
   name: string;
   rating: number;
+  /** No ranked games before this time (epoch ms), after quitting one early. */
+  blockedUntil: number | null;
 }
 
 /** `session` is set when the browser's cookie must change: a new secret, or null to clear it. */
 export type AccountReply = { response: AccountResponse; session?: string | null };
 
 const hash = (secret: string) => createHash('sha256').update(secret).digest('hex');
+/** `blocked_until` as epoch ms. */
+const BLOCKED = '(extract(epoch from blocked_until) * 1000)::float8';
 const played = 'wins + losses + draws > 0';
 
 export class Accounts {
@@ -139,17 +146,21 @@ export class Accounts {
   async player(session: string | null): Promise<Player | null> {
     if (!session) return null;
     const [row] = await this.db.query(
-      `select p.id, p.name, p.rating from sessions s join players p on p.id = s.player_id
+      `select p.id, p.name, p.rating, ${BLOCKED} as "blockedUntil" from sessions s join players p on p.id = s.player_id
         where s.token_hash = $1 and s.expires_at > $2`,
       [hash(session), new Date(this.now()).toISOString()],
     );
-    return (row as Player) ?? null;
+    return row ? { ...(row as Player), blockedUntil: this.stillBlocked(row.blockedUntil) } : null;
+  }
+
+  private stillBlocked(until: number | null): number | null {
+    return until !== null && until > this.now() ? until : null;
   }
 
   private async view(id: string): Promise<AccountView> {
     const [[p], games] = await Promise.all([
       this.db.query(
-        `select name, rating, wins, losses, draws,
+        `select name, rating, wins, losses, draws, ${BLOCKED} as blocked,
           case when ${played} then
             (select count(*)::int + 1 from players o where o.rating > p.rating and o.wins + o.losses + o.draws > 0)
           end as place
@@ -176,7 +187,16 @@ export class Accounts {
         at: g.at,
       };
     });
-    return { name: p.name, rating: p.rating, wins: p.wins, losses: p.losses, draws: p.draws, place: p.place, recent };
+    return {
+      name: p.name,
+      rating: p.rating,
+      wins: p.wins,
+      losses: p.losses,
+      draws: p.draws,
+      place: p.place,
+      blockedUntil: this.stillBlocked(p.blocked),
+      recent,
+    };
   }
 
   private async leaderboard(me: Player | null): Promise<LeaderboardRow[]> {
@@ -243,8 +263,31 @@ export class Accounts {
           ]);
         }
       }
-      return { counted, before, after };
+      const blockedUntil: [number | null, number | null] = [null, null];
+      if (game.winner !== null && isEarlyQuit(game.endReason!, game.history.length)) {
+        const quitter = game.winner === 0 ? 1 : 0;
+        if (found.some((p) => p.id === ids[quitter])) {
+          const until = this.now() + quitBlockMs(await this.earlyQuits(sql, ids[quitter]));
+          blockedUntil[quitter] = until;
+          await sql.query('update players set blocked_until = $2 where id = $1', [
+            ids[quitter],
+            new Date(until).toISOString(),
+          ]);
+          await sql.query('update matches set early_quit = true where id = $1', [ranked.matchId]);
+        }
+      }
+      return { counted, before, after, blockedUntil };
     });
+  }
+
+  /** How many ranked games this player quit early lately. */
+  private async earlyQuits(sql: Sql, id: string): Promise<number> {
+    const [row] = await sql.query(
+      `select count(*)::int as n from matches where early_quit and ended_at > $2
+        and ((player0 = $1 and winner = 1) or (player1 = $1 and winner = 0))`,
+      [id, new Date(this.now() - QUIT_MEMORY_MS).toISOString()],
+    );
+    return row.n;
   }
 
   private async countedToday(sql: Sql, [a, b]: string[]): Promise<number> {
@@ -261,7 +304,12 @@ export class Accounts {
     const [m] = await sql.query('select counted, before0, before1, after0, after1 from matches where id = $1', [
       matchId,
     ]);
-    return { counted: m.counted, before: [m.before0, m.before1], after: [m.after0, m.after1] };
+    return {
+      counted: m.counted,
+      before: [m.before0, m.before1],
+      after: [m.after0, m.after1],
+      blockedUntil: [null, null],
+    };
   }
 }
 

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { waitText } from '@gog/shared';
+import { useSecondsLeft } from './hooks.ts';
 import { useAccount } from '../account.ts';
 import { useGame } from '../store.ts';
 import { AccountCard, Leaderboard, PrivacyLink, Profile, SignIn } from './Account.tsx';
@@ -53,6 +55,8 @@ export function Lobby({ onRules }: { onRules: () => void }) {
   const { account, clientId, refresh } = useAccount();
   const [open, setOpen] = useState<'signIn' | 'profile' | 'board' | null>(null);
   const close = () => setOpen(null);
+  const blockedSecs = useSecondsLeft(account?.blockedUntil ?? null) ?? 0;
+  const blocked = blockedSecs > 0;
   // Also after each game, for the new points.
   useEffect(() => void refresh(), [refresh]);
 
@@ -155,9 +159,13 @@ export function Lobby({ onRules }: { onRules: () => void }) {
               <button
                 className="btn btn-primary ranked-btn"
                 onClick={() => (account ? rankedMatch(map) : setOpen('signIn'))}
-                disabled={!connected}
+                disabled={!connected || blocked}
               >
-                {account ? 'Ranked match' : 'Sign in to play ranked'}
+                {blocked
+                  ? `Ranked opens in ${waitText(blockedSecs * 1000)}`
+                  : account
+                    ? 'Ranked match'
+                    : 'Sign in to play ranked'}
               </button>
             )}
             <button className="btn btn-primary" onClick={() => quickMatch(map)} disabled={!connected}>

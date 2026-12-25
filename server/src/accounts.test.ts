@@ -2,7 +2,14 @@ import { createSign, generateKeyPairSync } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PAIR_LIMIT, RECONNECT_SECONDS, START_RATING, randomPlacement, type AccountView } from '@gog/shared';
+import {
+  EARLY_MOVES,
+  PAIR_LIMIT,
+  RECONNECT_SECONDS,
+  START_RATING,
+  randomPlacement,
+  type AccountView,
+} from '@gog/shared';
 import { Accounts } from './accounts.ts';
 import { GameApi } from './api.ts';
 import { memoryDb, postgresDb, type Db } from './db.ts';
@@ -123,9 +130,9 @@ describe('ranked games', () => {
     expect(JSON.stringify(mover)).not.toContain('account');
 
     const lost = (await t.ok({ action: 'resign', ...sa })).view!;
-    expect(lost.ratingChange).toEqual({ before: 1200, after: 1184, counted: true });
+    expect(lost.ratingChange).toEqual({ before: 1200, after: 1184, counted: true, blockedUntil: expect.any(Number) });
     const won = (await t.ok({ action: 'poll', ...sb })).view!;
-    expect(won.ratingChange).toEqual({ before: 1200, after: 1216, counted: true });
+    expect(won.ratingChange).toEqual({ before: 1200, after: 1216, counted: true, blockedUntil: null });
     await t.ok({ action: 'poll', ...sa });
     expect((await t.api.handle({ action: 'rematch', ...sa })).ok).toBe(false);
 
@@ -177,6 +184,46 @@ describe('ranked games', () => {
     expect(await t.me(b)).toMatchObject({ rating: 1216, wins: 1 });
   });
 
+  it('keeps early quitters out of ranked games, longer each time', async () => {
+    const t = await setup();
+    const [a, b, c] = [await t.signIn('g1', 'Ana'), await t.signIn('g2', 'Ben'), await t.signIn('g3', 'Cara')];
+    const MINUTE = 60_000;
+    for (const [i, minutes] of [5, 30, 24 * 60, 24 * 60].entries()) {
+      const { sa, sb } = await t.start(a, i % 2 ? b : c);
+      const end = (await t.ok({ action: 'resign', ...sa })).view!;
+      const until = end.ratingChange!.blockedUntil!;
+      expect((await t.me(a))!.blockedUntil).toBe(until);
+      expect((await t.ok({ action: 'poll', ...sb })).view!.ratingChange!.blockedUntil).toBeNull();
+      const refused = await t.api.handle({ action: 'rankedMatch' }, '', a);
+      expect(refused).toMatchObject({ ok: false, gone: true });
+      t.advance(minutes * MINUTE - 1000);
+      expect((await t.api.handle({ action: 'rankedMatch' }, '', a)).ok).toBe(false);
+      t.advance(1000);
+      expect((await t.me(a))!.blockedUntil).toBeNull();
+    }
+    // A week without early quits, and it starts again at 5 minutes.
+    t.advance(8 * 24 * 60 * MINUTE);
+    const { sa } = await t.start(a, b);
+    const early = (await t.ok({ action: 'resign', ...sa })).view!;
+    expect(await t.api.handle({ action: 'rankedMatch' }, '', a)).toMatchObject({
+      error: 'You quit a ranked game early. Play ranked again in 5 minutes.',
+    });
+    expect(early.ratingChange!.after).toBeLessThan(early.ratingChange!.before);
+  });
+
+  it('does not block resigning after both players made 10 moves', async () => {
+    const t = await setup();
+    const [a, b] = [await t.signIn('g1', 'Ana'), await t.signIn('g2', 'Ben')];
+    const { sa } = await t.start(a, b);
+    const key = `gog:room:${sa.code}`;
+    const room = JSON.parse((await t.store.mget([key]))[0]!);
+    const move = { player: 0, pieceId: 'x', from: { x: 0, y: 0 }, to: { x: 0, y: 1 } };
+    room.game.history = Array(EARLY_MOVES).fill(move);
+    await t.store.set(key, JSON.stringify(room), 1000);
+    const end = (await t.ok({ action: 'resign', ...sa })).view!;
+    expect(end.ratingChange).toMatchObject({ after: 1184, blockedUntil: null });
+  });
+
   it('stops counting after the daily limit for the same two players', async () => {
     const t = await setup();
     const [a, b] = [await t.signIn('g1', 'Ana'), await t.signIn('g2', 'Ben')];
@@ -184,10 +231,10 @@ describe('ranked games', () => {
       const { sa } = await t.start(a, b);
       const end = (await t.ok({ action: 'resign', ...sa })).view!;
       expect(end.ratingChange!.counted).toBe(i < PAIR_LIMIT);
-      t.advance(1000);
+      await db.query('update players set blocked_until = null');
     }
     expect(await t.me(b)).toMatchObject({ wins: PAIR_LIMIT });
-    t.advance(24 * 60 * 60 * 1000);
+    t.advance(25 * 60 * 60 * 1000);
     const { sa } = await t.start(a, b);
     expect((await t.ok({ action: 'resign', ...sa })).view!.ratingChange!.counted).toBe(true);
   });

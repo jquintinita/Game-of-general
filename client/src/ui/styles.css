@@ -2588,3 +2588,8 @@ body,
     display: none;
   }
 }
+.points-block {
+  display: block;
+  margin-top: 6px;
+  color: #f0837b;
+}

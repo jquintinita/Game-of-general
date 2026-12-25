@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { resultDelayMs } from './hooks.ts';
+import { resultDelayMs, useSecondsLeft } from './hooks.ts';
 import { MoveLog } from './MoveLog.tsx';
 import { Sign } from './Metal.tsx';
-import { PAIR_LIMIT, RANKS, ladderStep, type EndReason, type RatingChange, type RoomView } from '@gog/shared';
+import { PAIR_LIMIT, RANKS, ladderStep, waitText, type EndReason, type RatingChange, type RoomView } from '@gog/shared';
 import { useViewMode } from '../scene/viewMode.ts';
 import { useGame } from '../store.ts';
 
@@ -31,10 +31,16 @@ const rankName = (rating: number) => RANKS.find((r) => r.rank === ladderStep(rat
 
 /** What a ranked game did to the player's points, and any new military rank. */
 function Points({ change }: { change: RatingChange | null }) {
+  const blockedSecs = useSecondsLeft(change?.blockedUntil ?? null) ?? 0;
   if (!change) return <p className="points-line">Saving your points…</p>;
+  const block = blockedSecs > 0 && (
+    <span className="points-block">You quit early. Play ranked again in {waitText(blockedSecs * 1000)}.</span>
+  );
   if (!change.counted) {
     return (
-      <p className="points-line">Not counted: only {PAIR_LIMIT} games a day against the same player change points.</p>
+      <p className="points-line">
+        Not counted: only {PAIR_LIMIT} games a day against the same player change points.{block}
+      </p>
     );
   }
   const diff = change.after - change.before;
@@ -44,6 +50,7 @@ function Points({ change }: { change: RatingChange | null }) {
       <b className={diff < 0 ? 'points-down' : 'points-up'}>{diff < 0 ? `−${-diff}` : `+${diff}`}</b> points, now{' '}
       {change.after}
       {was !== is && <span className="points-rank">{diff > 0 ? `Promoted to ${is}!` : `Now ${is}`}</span>}
+      {block}
     </p>
   );
 }
@@ -101,7 +108,7 @@ export function GameOver({ view }: { view: RoomView }) {
         {offered && <p className="rematch-note">Opponent wants a rematch</p>}
 
         <div className="lobby-actions">
-          {view.ranked ? (
+          {view.ranked && view.ratingChange?.blockedUntil ? null : view.ranked ? (
             <button
               className="btn btn-primary btn-lg"
               onClick={() => {

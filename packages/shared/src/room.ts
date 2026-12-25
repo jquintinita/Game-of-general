@@ -52,6 +52,8 @@ export interface RankedResult {
   counted: boolean;
   before: [number, number];
   after: [number, number];
+  /** Set for a player who quit early: no ranked games before this time, epoch ms. */
+  blockedUntil: [number | null, number | null];
 }
 
 export interface RoomData {
@@ -321,7 +323,12 @@ export function roomView(room: RoomData, player: Player, now: number, seen: Seen
     chat: room.chat ?? [],
     ranked: !!room.ranked,
     ratingChange: result
-      ? { before: result.before[player], after: result.after[player], counted: result.counted }
+      ? {
+          before: result.before[player],
+          after: result.after[player],
+          counted: result.counted,
+          blockedUntil: result.blockedUntil[player],
+        }
       : null,
   };
 }

@@ -174,6 +174,8 @@ export interface RatingChange {
   after: number;
   /** False when these two players had already played the daily limit of counted games. */
   counted: boolean;
+  /** You quit early: no ranked games before this time, epoch ms. */
+  blockedUntil: number | null;
 }
 
 /** A signed-in player as they see themselves. */
@@ -185,6 +187,8 @@ export interface AccountView {
   draws: number;
   /** Place on the leaderboard, or null before the first counted game. */
   place: number | null;
+  /** No ranked games before this time (epoch ms), after quitting one early. */
+  blockedUntil: number | null;
   /** Latest ranked games, newest first. */
   recent: RecentMatch[];
 }

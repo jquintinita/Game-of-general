@@ -20,6 +20,7 @@ create table if not exists players (
   wins integer not null default 0,
   losses integer not null default 0,
   draws integer not null default 0,
+  blocked_until timestamptz,
   created_at timestamptz not null default now()
 );
 create unique index if not exists players_name on players (lower(name));
@@ -43,6 +44,7 @@ create table if not exists matches (
   before1 integer not null default 0,
   after0 integer not null default 0,
   after1 integer not null default 0,
+  early_quit boolean not null default false,
   map text not null,
   first_player smallint not null,
   setups jsonb not null,
