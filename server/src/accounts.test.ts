@@ -151,6 +151,13 @@ describe('ranked games', () => {
     const t = await setup();
     const [a, b] = [await t.signIn('g1', 'Ana'), await t.signIn('g2', 'Ben')];
     const { sb } = await t.start(a, b);
+    // Who starts is random. Ben moves if it is his turn, so that only Ana can run out of time.
+    const view = (await t.ok({ action: 'poll', ...sb })).view!;
+    if (view.turn === view.you) {
+      const taken = new Set(view.pieces.map((p) => `${p.x},${p.y}`));
+      const piece = view.pieces.find((p) => p.owner === view.you && !taken.has(`${p.x},${p.y - 1}`) && p.y > 0)!;
+      await t.ok({ action: 'move', ...sb, pieceId: piece.id, to: { x: piece.x, y: piece.y - 1 } });
+    }
     for (let i = 0; i <= RECONNECT_SECONDS; i += 5) {
       t.advance(5000);
       await t.ok({ action: 'poll', ...sb });
