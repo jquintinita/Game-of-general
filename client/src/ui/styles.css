@@ -2990,8 +2990,9 @@ body,
     height: min(22vh, calc(var(--room) * 0.116), 220px);
   }
   .lobby-home .player-card {
-    top: calc(max(10px, 3vh) + var(--safe-top));
-    left: var(--edge);
+    /* In the corner, level with the settings button. */
+    top: calc(10px + var(--safe-top));
+    left: 10px;
     width: min(26%, 330px);
   }
   .lobby-home .player-card.has-badge {
@@ -3685,9 +3686,20 @@ body,
   .lobby-home .map-pick {
     width: min(320px, 100%);
   }
+  /* In the top left corner, beside the settings button, with the title below. */
+  .player-card {
+    order: -1;
+    align-self: flex-start;
+    width: min(300px, 100% - 52px);
+    margin-left: -4px;
+  }
   .player-card.has-badge {
-    width: min(298px, 100% - 22px);
-    margin-left: 22px;
+    width: min(278px, 100% - 74px);
+    margin-left: 18px;
+  }
+  .player-rank {
+    font-size: 0.74rem;
+    white-space: nowrap;
   }
   .lobby-main {
     padding: 13px;
