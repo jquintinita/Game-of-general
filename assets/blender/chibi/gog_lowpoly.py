@@ -1229,7 +1229,7 @@ def pictures(rig):
     sc = bpy.context.scene
     sc.cycles.adaptive_threshold = .06
     tall = A.FLAG
-    front = (24, (.12, 0, 1.16), 3.7, 1.1, 45) if tall else (24, (.06, 0, .97), 3.35, 1.05, 47) if COMMANDER else (24, (0, 0, .97), 3.05, 1.05, 47)
+    front = (24, (.12, 0, 1.16), 3.7, 1.1, 45) if tall else (24, (-.12 if BRANCH == "airforce" else .06, 0, .97), 3.35, 1.05, 47) if COMMANDER else (24, (0, 0, .97), 3.05, 1.05, 47)
     camera(cam, *front)
     shot(NAME + "_front.png", (640, 960), 14)
     camera(cam, 204, (-.1 if tall else 0, 0, 1.10 if tall else .97), 3.6 if tall else 3.05, 1.1, 47)

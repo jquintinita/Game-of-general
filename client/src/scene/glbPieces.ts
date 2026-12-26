@@ -118,7 +118,7 @@ function load(rank: Rank, uniform: AvatarId, quiet = false): Promise<GLTF> {
       if (LOW_QUALITY) await lighten(gltf);
       return gltf;
     };
-    p = quiet ? run() : tracked(430_000, run);
+    p = quiet ? run() : tracked(405_000, run);
     // A failed download may be tried again the next time the piece is needed.
     p.catch(() => cache.delete(path));
     cache.set(path, p);
@@ -146,15 +146,18 @@ function shrink(t: THREE.Texture, size: number): THREE.Texture {
   return small;
 }
 
-/** Cut a model down for phones: about half the triangles, small textures and no normal map. */
-export async function lighten(gltf: GLTF): Promise<void> {
+/**
+ * Cut a model down for phones: about half the triangles, small textures and no normal map. The two
+ * commanders are seen up close, so they keep their shape and a sharper picture (`closeUp`).
+ */
+export async function lighten(gltf: GLTF, closeUp = false): Promise<void> {
   await MeshoptSimplifier.ready;
   const seen = new Set<THREE.Material>();
   gltf.scene.traverse((o) => {
     const mesh = o as THREE.Mesh;
     if (!mesh.isMesh) return;
     const { index, attributes } = mesh.geometry;
-    if (index && index.count > LOW_TRIANGLES * 3) {
+    if (!closeUp && index && index.count > LOW_TRIANGLES * 3) {
       const pos = attributes.position;
       const xyz = new Float32Array(pos.count * 3);
       for (let i = 0; i < pos.count; i++) {
@@ -168,7 +171,7 @@ export async function lighten(gltf: GLTF): Promise<void> {
     const m = mesh.material as THREE.MeshStandardMaterial;
     if (seen.has(m)) return;
     seen.add(m);
-    if (m.map) m.map = shrink(m.map, 512);
+    if (m.map) m.map = shrink(m.map, closeUp ? 1024 : 512);
     if (m.metalnessMap) m.metalnessMap = m.roughnessMap = shrink(m.metalnessMap, 256);
     m.normalMap?.dispose();
     m.normalMap = null;
@@ -178,7 +181,7 @@ export async function lighten(gltf: GLTF): Promise<void> {
 const RANKS = Object.values(Rank).filter((r): r is Rank => typeof r === 'number');
 
 /**
- * Start downloading an army (about 6.5 MB) so its pieces appear without pop-in. The plain soldier
+ * Start downloading an army (about 6 MB) so its pieces appear without pop-in. The plain soldier
  * that stands in for hidden pieces comes first.
  */
 export async function preloadArmy(uniform: AvatarId, quiet = false): Promise<void> {

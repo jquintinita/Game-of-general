@@ -31,7 +31,11 @@ for (const file of readdirSync(raw).filter((f) => f.endsWith('.glb') && f.starts
   for (const m of doc.getRoot().listMaterials()) {
     const base = m.getBaseColorTexture();
     if (base) {
-      const { data, info } = await sharp(base.getImage()).resize(COLOUR, COLOUR).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const { data, info } = await sharp(base.getImage())
+        .resize(COLOUR, COLOUR)
+        .removeAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
       for (let i = 0; i < data.length; i++) data[i] = curve[data[i]];
       base.setImage(await sharp(data, { raw: info }).webp({ quality: 82 }).toBuffer());
     }
