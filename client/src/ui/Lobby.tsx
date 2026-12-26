@@ -5,10 +5,10 @@ import { goTo } from '../page.ts';
 import { useAccount } from '../account.ts';
 import { useGame } from '../store.ts';
 import { AccountCard, PrivacyLink, SignIn } from './Account.tsx';
-import { themeInfo } from '../scene/themes.ts';
 import { useViewMode } from '../scene/viewMode.ts';
 import { LevelPicker } from './LevelPicker.tsx';
-import { Modal, ThemePicker } from './common.tsx';
+import { Modal } from './common.tsx';
+import { ThemePicker } from './MapPicker.tsx';
 import { AVATAR_NAMES, AvatarPicker, avatarThumb } from './AvatarPicker.tsx';
 import { ChatBar } from './Lounge.tsx';
 import { Sign } from './Metal.tsx';
@@ -38,6 +38,9 @@ function sanitizeCode(raw: string) {
     .slice(0, 6);
 }
 
+/** The map picked last, which is the one just confirmed when a game starts. */
+const pickedMap = () => useViewMode.getState().theme;
+
 export function Lobby({ onRules }: { onRules: () => void }) {
   const name = useGame((s) => s.name);
   const setName = useGame((s) => s.setName);
@@ -48,10 +51,9 @@ export function Lobby({ onRules }: { onRules: () => void }) {
   const createRoom = useGame((s) => s.createRoom);
   const playComputer = useGame((s) => s.playComputer);
   const joinRoom = useGame((s) => s.joinRoom);
-  const map = useViewMode((s) => s.theme);
-  const [picking, setPicking] = useState(false);
+  // Every new game asks for its map first; a game against the computer then asks for the level.
+  const [picking, setPicking] = useState<'ranked' | 'quick' | 'computer' | 'room' | null>(null);
   const [leveling, setLeveling] = useState(false);
-  const mapInfo = themeInfo(map);
   const queuedRanked = useGame((s) => s.queuedRanked);
   const rankedMatch = useGame((s) => s.rankedMatch);
   const { account, clientId, refresh } = useAccount();
@@ -84,6 +86,13 @@ export function Lobby({ onRules }: { onRules: () => void }) {
     joinRoom(invite);
   }, [invite, hadName, connected, joinRoom]);
 
+  const newGame = {
+    ranked: { confirm: 'Find opponent', start: () => rankedMatch(pickedMap()) },
+    quick: { confirm: 'Find opponent', start: () => quickMatch(pickedMap()) },
+    computer: { confirm: 'Next', start: () => setLeveling(true) },
+    room: { confirm: 'Create room', start: () => createRoom(pickedMap()) },
+  };
+
   const canJoin = code.length === 6 && connected;
 
   const submitJoin = (e: FormEvent) => {
@@ -95,8 +104,17 @@ export function Lobby({ onRules }: { onRules: () => void }) {
 
   return (
     <div className="screen lobby lobby-home">
-      {picking && <ThemePicker onClose={() => setPicking(false)} />}
-      {leveling && <LevelPicker onClose={() => setLeveling(false)} onPick={(level) => playComputer(map, level)} />}
+      {picking && (
+        <ThemePicker
+          confirm={newGame[picking].confirm}
+          disabled={picking !== 'computer' && !connected}
+          onConfirm={newGame[picking].start}
+          onClose={() => setPicking(null)}
+        />
+      )}
+      {leveling && (
+        <LevelPicker onClose={() => setLeveling(false)} onPick={(level) => playComputer(pickedMap(), level)} />
+      )}
       {open === 'signIn' && <SignIn onClose={close} />}
       {open === 'commander' && (
         <Modal
@@ -167,7 +185,7 @@ export function Lobby({ onRules }: { onRules: () => void }) {
             {clientId && (
               <button
                 className="btn btn-primary ranked-btn"
-                onClick={() => (account ? rankedMatch(map) : setOpen('signIn'))}
+                onClick={() => (account ? setPicking('ranked') : setOpen('signIn'))}
                 disabled={!connected || blocked}
               >
                 <Wing />
@@ -176,13 +194,13 @@ export function Lobby({ onRules }: { onRules: () => void }) {
               </button>
             )}
             <div className="lobby-actions">
-              <button className="btn btn-primary" onClick={() => quickMatch(map)} disabled={!connected}>
+              <button className="btn btn-primary" onClick={() => setPicking('quick')} disabled={!connected}>
                 Quick match
               </button>
-              <button className="btn" onClick={() => setLeveling(true)}>
+              <button className="btn" onClick={() => setPicking('computer')}>
                 Play vs computer
               </button>
-              <button className="btn" onClick={() => createRoom(map)} disabled={!connected}>
+              <button className="btn" onClick={() => setPicking('room')} disabled={!connected}>
                 Create private room
               </button>
               {joinOpen ? (
@@ -217,20 +235,6 @@ export function Lobby({ onRules }: { onRules: () => void }) {
               )}
             </div>
           </>
-        )}
-        {!queued && (
-          <button className="map-pick" onClick={() => setPicking(true)} aria-label={`Map: ${mapInfo.name}. Change map`}>
-            {map === 'classic' ? (
-              <span className="map-pick-thumb theme-thumb-classic" aria-hidden="true" />
-            ) : (
-              <img className="map-pick-thumb" src={`${import.meta.env.BASE_URL}themes/thumbs/${map}.webp`} alt="" />
-            )}
-            <span className="map-pick-text">
-              <span className="field-label">Map for your game</span>
-              <span className="map-pick-name">{mapInfo.name}</span>
-            </span>
-            <span className="map-pick-change">Change</span>
-          </button>
         )}
         {!connected && <p className="conn-note">Disconnected — reconnecting…</p>}
       </div>

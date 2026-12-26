@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { useGame } from '../store.ts';
 import { useViewMode } from '../scene/viewMode.ts';
-import { THEMES } from '../scene/themes.ts';
 
 export const TEAM = ['gold', 'crimson'] as const;
 
@@ -115,69 +114,6 @@ export function UtilityButtons({ onSettings }: { onSettings: () => void }) {
         </div>
       )}
     </>
-  );
-}
-
-/** Grid of maps: the classic table or a Philippine landmark. Sets the map for games you create, once confirmed. */
-export function ThemePicker({ onClose }: { onClose: () => void }) {
-  const theme = useViewMode((s) => s.theme);
-  const setTheme = useViewMode((s) => s.setTheme);
-  const [picked, setPicked] = useState(theme);
-  // On phones the maps are one row that slides sideways (see .theme-slider in styles.css).
-  const row = useRef<HTMLDivElement>(null);
-  const [ends, setEnds] = useState({ left: true, right: false });
-  const watchEnds = () => {
-    const { scrollLeft, scrollWidth, clientWidth } = row.current!;
-    setEnds({ left: scrollLeft < 4, right: scrollLeft + clientWidth > scrollWidth - 4 });
-  };
-  useEffect(() => {
-    row.current!.querySelector('.is-on')?.scrollIntoView({ block: 'nearest', inline: 'center' });
-    watchEnds();
-  }, []);
-  const slide = (way: 1 | -1) =>
-    row.current!.scrollBy({ left: way * row.current!.clientWidth * 0.75, behavior: 'smooth' });
-  const confirm = () => {
-    setTheme(picked);
-    onClose();
-  };
-  return (
-    <Modal
-      title="Choose the map"
-      onClose={onClose}
-      wide
-      footer={
-        <button className="btn btn-primary" onClick={confirm}>
-          Confirm map
-        </button>
-      }
-    >
-      <div className="theme-slider">
-        <button className="icon-btn slide-btn" onClick={() => slide(-1)} disabled={ends.left} aria-label="Earlier maps">
-          ‹
-        </button>
-        <div className="theme-grid" ref={row} onScroll={watchEnds}>
-          {THEMES.map((t) => (
-            <button
-              key={t.id}
-              className={`theme-card ${picked === t.id ? 'is-on' : ''}`}
-              aria-pressed={picked === t.id}
-              onClick={() => setPicked(t.id)}
-            >
-              {t.id === 'classic' ? (
-                <span className="theme-thumb theme-thumb-classic" aria-hidden="true" />
-              ) : (
-                <img className="theme-thumb" src={`${import.meta.env.BASE_URL}themes/thumbs/${t.id}.webp`} alt="" />
-              )}
-              <span className="theme-name">{t.name}</span>
-              <span className="theme-place">{t.place}</span>
-            </button>
-          ))}
-        </div>
-        <button className="icon-btn slide-btn" onClick={() => slide(1)} disabled={ends.right} aria-label="More maps">
-          ›
-        </button>
-      </div>
-    </Modal>
   );
 }
 

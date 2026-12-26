@@ -1612,9 +1612,6 @@ body,
 }
 
 /* Board theme picker. */
-.slide-btn {
-  display: none;
-}
 .theme-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -1664,56 +1661,6 @@ body,
 .theme-place {
   font-size: 12px;
   opacity: 0.7;
-}
-
-/* Lobby: the map the creator picks for the game. */
-.ui-root .map-pick {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 6px;
-  text-align: left;
-  color: inherit;
-  font: inherit;
-  background: rgba(12, 14, 9, 0.6);
-  border: 1px solid #6d5426;
-  border-radius: 4px;
-  cursor: pointer;
-}
-.ui-root .map-pick:hover {
-  border-color: rgba(232, 189, 79, 0.6);
-}
-.map-pick-thumb {
-  display: block;
-  flex: none;
-  width: 72px;
-  aspect-ratio: 16 / 10;
-  object-fit: cover;
-  border-radius: 3px;
-}
-.map-pick-text {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-.map-pick-name {
-  font: 800 1.2rem/1.1 var(--font-display);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--letter-gold);
-}
-.map-pick-place {
-  font-size: 12px;
-  opacity: 0.7;
-}
-.map-pick-change {
-  flex: none;
-  padding-right: 6px;
-  font: 700 0.7rem var(--font-ui);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--brass);
 }
 
 /* Settings window. */
@@ -1968,9 +1915,6 @@ body,
   .ui-root .avatar-opt {
     font-size: 0.9rem;
     white-space: nowrap;
-  }
-  .map-pick-name {
-    font-size: 1.05rem;
   }
 }
 
@@ -2898,15 +2842,6 @@ body,
 .lobby-home .lounge-last:empty {
   display: none;
 }
-.lobby-home .map-pick .field-label {
-  font-size: 0.62rem;
-  letter-spacing: 0.05em;
-}
-.lobby-home .map-pick-text > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .lobby-foot {
   display: flex;
   justify-content: center;
@@ -2960,24 +2895,6 @@ body,
   }
   .rank-bar {
     height: 8px;
-  }
-  .lobby-home .map-pick {
-    padding: 4px;
-    gap: 8px;
-  }
-  .lobby-home .map-pick .field-label {
-    font-size: 0.56rem;
-    letter-spacing: 0.04em;
-    white-space: nowrap;
-  }
-  .lobby-home .map-pick-thumb {
-    width: 50px;
-  }
-  .lobby-home .map-pick-name {
-    font-size: 1rem;
-  }
-  .lobby-home .map-pick-change {
-    display: none;
   }
 }
 @media (min-aspect-ratio: 1/1) {
@@ -3597,15 +3514,6 @@ body,
   .lobby-home .code-input {
     min-height: 32px;
   }
-  .lobby-home .map-pick-thumb {
-    width: 38px;
-  }
-  .lobby-home .map-pick .field-label {
-    font-size: 0.5rem;
-  }
-  .lobby-home .map-pick-name {
-    font-size: 0.88rem;
-  }
   .lobby-foot .link-btn {
     font-size: 0.78rem;
   }
@@ -3736,9 +3644,6 @@ body,
     min-height: 48px;
     font-size: 1.4rem;
   }
-  .lobby-home .map-pick-thumb {
-    width: 54px;
-  }
   .lobby-foot .link-btn {
     font-size: 0.82rem;
   }
@@ -3797,44 +3702,62 @@ body,
   }
 }
 
-/* Choosing the map on a phone: one row that slides sideways, by a swipe or the arrows. */
-@media (min-aspect-ratio: 1/1) and (max-height: 500px), (max-aspect-ratio: 1/1) and (max-width: 700px) {
-  .theme-slider {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .slide-btn {
-    display: grid;
-    flex: none;
-    font-size: 1.8rem;
-  }
-  .slide-btn:disabled {
-    opacity: 0.35;
-    cursor: default;
-  }
-  .theme-grid {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    padding: 3px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x proximity;
-    scrollbar-width: none;
-    touch-action: pan-x;
-  }
-  .theme-grid::-webkit-scrollbar {
-    display: none;
-  }
-  .ui-root .theme-card {
-    flex: 0 0 200px;
-    scroll-snap-align: center;
-  }
-  .theme-name,
-  .theme-place {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+/* Choosing the map on a phone: one row that loops, with the picked map in the middle (MapPicker.tsx). */
+.map-slider {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 8px;
+}
+.slide-btn {
+  font-size: 1.8rem;
+}
+.map-track {
+  display: grid;
+  justify-items: center;
+  padding-block: 3px;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ui-root .map-track .theme-card {
+  grid-area: 1 / 1;
+  width: 200px;
+  transition: opacity 0.2s;
+  will-change: transform;
+}
+.ui-root .map-track .theme-card:not(.is-on) {
+  opacity: 0.6;
+}
+.map-track .theme-name,
+.map-track .theme-place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-dots {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+}
+.ui-root .map-dots button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.map-dots button::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+}
+.map-dots .is-on::before {
+  background: #f0c95c;
 }

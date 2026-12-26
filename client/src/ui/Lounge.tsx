@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { CHAT_MAX, type LobbyView } from '@gog/shared';
 import { useLobby } from '../lobby.ts';
 import { themeInfo } from '../scene/themes.ts';
+import { ThemePicker } from './MapPicker.tsx';
 import { useViewMode } from '../scene/viewMode.ts';
 import { useGame } from '../store.ts';
 import { avatarThumb } from './AvatarPicker.tsx';
@@ -96,7 +97,9 @@ function Panel({
   onClose: () => void;
 }) {
   const { away, busy, muted, say, invite, report, setMuted } = useLobby();
-  const map = useViewMode((s) => s.theme);
+  const inRoom = useGame((s) => !!s.view);
+  // The player to invite once the map for the new game is chosen.
+  const [inviting, setInviting] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -132,14 +135,18 @@ function Panel({
   const others = view?.players.filter((p) => p.id !== you) ?? [];
   const here = (id: string) => others.some((p) => p.id === id);
   const invited = (id: string) => !!view?.sent.some((s) => s.to === id);
+  const send = (id: string) => {
+    onClose();
+    void invite(id, useViewMode.getState().theme);
+  };
   const inviteButton = (id: string, name: string) => (
     <button
       className="btn lounge-small"
       disabled={busy || view?.blocked || invited(id)}
       onClick={() => {
         setPicked(null);
-        onClose();
-        void invite(id, map);
+        if (inRoom) send(id);
+        else setInviting(id);
       }}
       aria-label={`Invite ${name} to a game`}
     >
@@ -147,6 +154,10 @@ function Panel({
     </button>
   );
   const pick = (id: string, name: string) => id !== you && setPicked(picked?.id === id ? null : { id, name });
+
+  if (inviting) {
+    return <ThemePicker confirm="Send invite" onConfirm={() => send(inviting)} onClose={() => setInviting(null)} />;
+  }
 
   return (
     <section
