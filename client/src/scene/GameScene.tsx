@@ -391,8 +391,9 @@ function World() {
         <primitive
           object={scenery.scene}
           rotation-y={side === 1 ? 0 : Math.PI}
-          // A board set into the floor needs the scenery's ground level with the squares.
-          position-y={look?.board ? -(look.ground ?? -0.3) - 0.008 : 0}
+          // A board set into the floor needs the scenery's ground just under the lowest square
+          // (Board's tileLift goes down to -0.011), or the floor covers some of the squares.
+          position-y={look?.board ? -(look.ground ?? -0.3) - 0.03 : 0}
         />
       )}
       {scenery && look?.board && (

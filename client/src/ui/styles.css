@@ -70,6 +70,11 @@
   box-sizing: border-box;
 }
 
+html {
+  /* iPhones otherwise enlarge some lines of text by themselves. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 html,
 body,
 #root {
@@ -601,7 +606,14 @@ body,
 .cam-btn .cam-short {
   display: none;
 }
+/* Under the top bar for 3 seconds after "Look around" is pressed, then gone. */
 .cam-hint {
+  position: absolute;
+  top: calc(162px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  animation: cam-hint 3.4s linear forwards;
   padding: 5px 10px;
   border-radius: 4px;
   background: rgba(20, 23, 15, 0.88);
@@ -637,6 +649,14 @@ body,
   font-size: 0.85rem;
   color: #ffd2c8;
   animation: slide-down 0.3s ease;
+}
+/* In a game the sign sits below the bar at the top, so it never covers the title or the clock. */
+.ui-root:has(.setup-top, .topbar) .conn-banner {
+  top: calc(var(--safe-top) + 112px);
+  white-space: nowrap;
+}
+.ui-root:has(.topbar) .conn-banner {
+  top: calc(162px + var(--safe-top));
 }
 
 .notices {
@@ -1326,6 +1346,11 @@ body,
 .gameover {
   border-image: radial-gradient(ellipse at center, rgba(6, 7, 5, 0.25) 0%, rgba(6, 7, 5, 0.7) 100%) var(--bleed);
   animation: fade-in 0.5s ease;
+  place-items: safe center;
+}
+/* The card covers the board, so there is nothing to look around at. */
+.ui-root:has(.gameover) .cam-dock {
+  display: none;
 }
 .result-card {
   position: relative;
@@ -1394,6 +1419,17 @@ body,
 .setup-bottom.slide-up,
 .draw-offer.pop-in {
   animation-name: slide-up-x;
+}
+
+@keyframes cam-hint {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  6%,
+  88% {
+    opacity: 1;
+  }
 }
 
 @keyframes spin {
@@ -1552,6 +1588,10 @@ body,
   .turn-banner .sign {
     height: 46px;
   }
+  .cam-hint,
+  .ui-root:has(.topbar) .conn-banner {
+    top: calc(144px + var(--safe-top));
+  }
   .turn-banner.theirs .sign {
     height: 38px;
   }
@@ -1642,9 +1682,6 @@ body,
   .chip-avatar {
     display: none;
   }
-  .setup-bottom .btn-ghost {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1654,6 +1691,9 @@ body,
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .cam-hint {
+    animation-duration: 3.4s !important;
   }
 }
 
@@ -2000,9 +2040,6 @@ body,
   padding: 0 12px;
   background: rgba(20, 23, 15, 0.9);
 }
-.chat-input:disabled {
-  opacity: 0.6;
-}
 .chat-badge {
   position: absolute;
   top: -3px;
@@ -2133,6 +2170,15 @@ body,
   }
   .has-chat .notices {
     bottom: calc(126px + var(--safe-bottom));
+  }
+}
+/* The chat goes to the very bottom, and the result card stays above it with its buttons. */
+@media (max-width: 1040px) and (min-height: 501px) {
+  .has-chat:has(.gameover) .chat {
+    bottom: calc(10px + var(--safe-bottom));
+  }
+  .has-chat:has(.chat) .gameover {
+    padding-bottom: calc(66px + var(--safe-bottom));
   }
 }
 .ui-root .chat.over-keyboard {
@@ -2726,8 +2772,10 @@ body,
   border: 1px solid #b98a42;
   border-radius: 6px;
 }
+/* Out of the flow: iPhones otherwise stretch the square to the picture's own height. */
 .portrait > img:first-child {
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   border-radius: 5px;
@@ -2748,7 +2796,10 @@ body,
   gap: 10px;
 }
 .board-figure {
-  width: 34px;
+  /* 20px on the screen, also where phones shrink the page. */
+  width: calc(20px / var(--shrink, 1));
+  height: calc(20px / var(--shrink, 1));
+  border-radius: 4px;
 }
 .profile-panel .avatar-pick {
   margin-bottom: 14px;
@@ -3423,6 +3474,10 @@ body,
     padding: 0 6px 1px;
     font-size: 1.05rem;
   }
+  .cam-hint,
+  .ui-root:has(.topbar) .conn-banner {
+    top: calc(60px + var(--safe-top));
+  }
   .cam-dock {
     left: auto;
     right: 8px;
@@ -3523,9 +3578,6 @@ body,
   .result-card .btn-row .btn {
     padding: 0 6px 1px;
     font-size: 1.05rem;
-  }
-  .ui-root:has(.gameover) .cam-dock {
-    display: none;
   }
 }
 @media (min-width: 640px) and (max-width: 999px) and (max-height: 500px) {
