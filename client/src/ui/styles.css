@@ -606,7 +606,14 @@ body,
 .cam-btn .cam-short {
   display: none;
 }
+/* Under the top bar for 3 seconds after "Look around" is pressed, then gone. */
 .cam-hint {
+  position: absolute;
+  top: calc(162px + var(--safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  animation: cam-hint 3.4s linear forwards;
   padding: 5px 10px;
   border-radius: 4px;
   background: rgba(20, 23, 15, 0.88);
@@ -647,6 +654,9 @@ body,
 .ui-root:has(.setup-top, .topbar) .conn-banner {
   top: calc(var(--safe-top) + 112px);
   white-space: nowrap;
+}
+.ui-root:has(.topbar) .conn-banner {
+  top: calc(162px + var(--safe-top));
 }
 
 .notices {
@@ -1411,6 +1421,17 @@ body,
   animation-name: slide-up-x;
 }
 
+@keyframes cam-hint {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  6%,
+  88% {
+    opacity: 1;
+  }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -1567,6 +1588,10 @@ body,
   .turn-banner .sign {
     height: 46px;
   }
+  .cam-hint,
+  .ui-root:has(.topbar) .conn-banner {
+    top: calc(144px + var(--safe-top));
+  }
   .turn-banner.theirs .sign {
     height: 38px;
   }
@@ -1666,6 +1691,9 @@ body,
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  .cam-hint {
+    animation-duration: 3.4s !important;
   }
 }
 
@@ -3445,6 +3473,10 @@ body,
     min-height: 36px;
     padding: 0 6px 1px;
     font-size: 1.05rem;
+  }
+  .cam-hint,
+  .ui-root:has(.topbar) .conn-banner {
+    top: calc(60px + var(--safe-top));
   }
   .cam-dock {
     left: auto;

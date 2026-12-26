@@ -103,9 +103,12 @@ export function UtilityButtons({ onSettings }: { onSettings: () => void }) {
           </button>
         )}
       </div>
+      {/* Shows for a few seconds under the top bar, then fades (styles.css), so the board stays clear. */}
+      {freeCam && (phase === 'playing' || phase === 'finished') && (
+        <div className="cam-hint">Drag to turn · Scroll or pinch to zoom</div>
+      )}
       {(phase === 'playing' || phase === 'finished') && (
         <div className="cam-dock">
-          {freeCam && <div className="cam-hint">Drag to turn · Scroll or pinch to zoom</div>}
           <button className={`btn cam-btn ${freeCam ? 'is-on' : ''}`} {...camera}>
             {freeCam ? <LockIcon /> : <CameraIcon />}
             <span className="cam-long">{freeCam ? 'Reset view' : 'Look around'}</span>
