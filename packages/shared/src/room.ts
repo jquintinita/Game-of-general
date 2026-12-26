@@ -45,6 +45,8 @@ export interface Seat {
   left: boolean;
   /** Ranked rooms: the signed-in player, and their points when they sat down. Never sent out as is. */
   account?: { id: string; rating: number };
+  /** The map this player sees, when matched with a stranger; otherwise both see the room's map. */
+  map?: MapId;
 }
 
 /** What a ranked game did to each player's points. */
@@ -152,6 +154,7 @@ export function join(
   now: number,
   avatar?: AvatarId,
   account?: Seat['account'],
+  map?: MapId,
 ): { player: Player; token: string } | null {
   if (room.phase !== 'waiting') return null;
   const player: Player | null = room.seats[0] === null ? 0 : room.seats[1] === null ? 1 : null;
@@ -163,6 +166,7 @@ export function join(
     token,
     setup: null,
     left: false,
+    ...(map ? { map } : {}),
     ...(account ? { account } : {}),
   };
   if (room.seats[0] && room.seats[1]) startSetup(room, now);
@@ -305,7 +309,7 @@ export function roomView(room: RoomData, player: Player, now: number, seen: Seen
     code: room.code,
     version: room.version,
     isPublic: room.isPublic,
-    map: cleanMap(room.map),
+    map: cleanMap(room.seats[player]?.map ?? room.map),
     you: player,
     seats: [seat(0), seat(1)],
     phase: room.phase,

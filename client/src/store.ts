@@ -66,7 +66,7 @@ export interface GameStore {
 
   setName(name: string): void;
   setAvatar(avatar: AvatarId): void;
-  /** The map is used only if this player ends up creating the room. */
+  /** Only this player sees the map; the opponent sees the one they chose. */
   quickMatch(map: MapId): void;
   /** Looks for an opponent with similar points. The player must be signed in. */
   rankedMatch(map: MapId): void;

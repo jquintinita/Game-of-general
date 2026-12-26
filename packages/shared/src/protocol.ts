@@ -9,7 +9,8 @@ export const RECONNECT_SECONDS = 60;
 /** A player counts as connected if seen within this many seconds. */
 export const ONLINE_SECONDS = 8;
 
-/** Battlefield maps. The room's creator picks one; both players see it. */
+/** Battlefield maps. Scenery only, with no effect on the rules. In a private room both
+ * players see its creator's pick; in quick and ranked matches each player sees their own. */
 export const MAP_IDS = [
   'classic',
   'mayon',
@@ -142,7 +143,7 @@ export interface RoomView {
   version: number;
   /** Quick-match room still waiting for an opponent. */
   isPublic: boolean;
-  /** Battlefield chosen by the room's creator. */
+  /** The battlefield you see: your own pick in quick and ranked matches, else the room creator's. */
   map: MapId;
   you: Player;
   seats: [SeatView | null, SeatView | null];

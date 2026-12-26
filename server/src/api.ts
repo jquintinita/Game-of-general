@@ -159,7 +159,14 @@ export class GameApi {
     throw new ApiError('Could not create a room, please try again');
   }
 
-  private async join(rawCode: string, name: string, avatar?: AvatarId, account?: Account): Promise<ApiResponse> {
+  /** `map` is only for matched strangers, who each see their own. */
+  private async join(
+    rawCode: string,
+    name: string,
+    avatar?: AvatarId,
+    account?: Account,
+    map?: MapId,
+  ): Promise<ApiResponse> {
     const code = normalizeCode(rawCode);
     return this.withLock(roomKey(code), async () => {
       const now = this.now();
@@ -167,7 +174,7 @@ export class GameApi {
       // A ranked room only takes the player the ranked queue sends.
       if (!room || !!room.ranked !== !!account) throw new ApiError('Room not found');
       if (room.phase !== 'waiting') throw new ApiError('That game has already started');
-      const seat = R.join(room, name, now, avatar, account && { id: account.id, rating: account.rating });
+      const seat = R.join(room, name, now, avatar, account && { id: account.id, rating: account.rating }, map);
       if (!seat) throw new ApiError('Room is full');
       await this.save(room);
       await this.markSeen(code, seat.player, now);
@@ -186,7 +193,7 @@ export class GameApi {
         const hostOnline = seen[0] > 0 && now - seen[0] < 8000;
         if (room && room.phase === 'waiting' && room.isPublic && room.seats[0] && hostOnline) {
           await this.store.del(QUEUE_KEY);
-          return this.join(waitingCode, name, avatar);
+          return this.join(waitingCode, name, avatar, undefined, map);
         }
       }
       const res = await this.create(name, true, map, avatar);
@@ -248,7 +255,7 @@ export class GameApi {
       );
       const match = best as { id: string; code: string } | null;
       if (match) {
-        const joined = await this.join(match.code, me.name, avatar, me);
+        const joined = await this.join(match.code, me.name, avatar, me, own?.map ?? map);
         await this.store.hdel(RANKED_KEY, [...gone, match.id, me.id]);
         if (own) await this.store.del(roomKey(own.code));
         return joined;

@@ -270,7 +270,7 @@ describe('ranked games', () => {
     const [a, b, c] = [await t.signIn('g1', 'Ana'), await t.signIn('g2', 'Ben'), await t.signIn('g3', 'Cara')];
     await db.query(`update players set rating = 1600 where name = 'Ana'`);
     await db.query(`update players set rating = 1250 where name = 'Cara'`);
-    const sa = (await t.ok({ action: 'rankedMatch' }, a)).session!;
+    const sa = (await t.ok({ action: 'rankedMatch', map: 'mayon' }, a)).session!;
     // A second tab of the same player waits too, and does not join its own room.
     expect((await t.ok({ action: 'rankedMatch' }, a)).view!.phase).toBe('waiting');
     const again = (await t.ok({ action: 'rankedMatch', ...sa }, a)).view!;
@@ -286,7 +286,7 @@ describe('ranked games', () => {
     expect((await t.ok({ action: 'rankedMatch', ...sb }, b)).view!).toMatchObject({ phase: 'setup', code: sb.code });
 
     const d = await t.signIn('g4', 'Dan');
-    let sd = (await t.ok({ action: 'rankedMatch' }, d)).session!;
+    let sd = (await t.ok({ action: 'rankedMatch', map: 'banaue' }, d)).session!;
     for (let i = 0; i < 6; i++) {
       t.advance(4000);
       await t.ok({ action: 'poll', ...sa });
@@ -294,7 +294,9 @@ describe('ranked games', () => {
       if (r.session) sd = r.session;
     }
     expect(sd.code).toBe(sa.code);
-    expect((await t.ok({ action: 'poll', ...sa })).view!.phase).toBe('setup');
+    // Each sees the map they chose, also Dan, who left his own waiting room for this one.
+    expect((await t.ok({ action: 'poll', ...sa })).view!).toMatchObject({ phase: 'setup', map: 'mayon' });
+    expect((await t.ok({ action: 'poll', ...sd })).view!.map).toBe('banaue');
     expect(await t.store.hgetall('gog:ranked')).toEqual({});
   });
 });
