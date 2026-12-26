@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { create } from 'zustand';
 import { CHAT_MAX, type LobbyView } from '@gog/shared';
 import { useLobby } from '../lobby.ts';
 import { themeInfo } from '../scene/themes.ts';
@@ -10,36 +11,71 @@ import { sfx } from './sound.ts';
 
 type Invite = LobbyView['invites'][number];
 
-/**
- * Public chat and players online, beside the lobby card. On narrow screens it is a button at
- * the bottom that opens over the whole screen. Invites show on top of either.
- */
-export function Lounge() {
+/** Whether the public chat is open. The bar in the lobby and the players-online button open it. */
+const useLounge = create<{ open: boolean }>(() => ({ open: false }));
+const openLounge = () => useLounge.setState({ open: true });
+const closeLounge = () => useLounge.setState({ open: false });
+
+/** How many players are here, beside the round buttons. Opens the public chat, where they are listed. */
+export function OnlineButton() {
+  const count = useLobby((s) => s.view?.players.length);
+  if (!count) return null;
+  return (
+    <button className="btn online-btn" onClick={openLounge}>
+      <span className="online-dot" /> {count} online
+    </button>
+  );
+}
+
+/** The way into the public chat, with the last message and how many are unread. */
+export function ChatBar() {
   const view = useLobby((s) => s.view);
   const muted = useLobby((s) => s.muted);
-  const [open, setOpen] = useState(false);
+  const open = useLounge((s) => s.open);
 
   const messages = view?.messages.filter((m) => !muted.includes(m.from)) ?? [];
-  const invites = view?.invites.filter((i) => !muted.includes(i.from.id)) ?? [];
-  const last = messages.at(-1)?.id ?? '';
+  const latest = messages.at(-1);
+  const last = latest?.id ?? '';
 
-  // Unread on phones: what others wrote since the panel was last open. Old messages do not count.
+  // Unread: what others wrote since the chat was last open. Old messages do not count.
   const [read, setRead] = useState<string | null>(null);
   useEffect(() => {
     if (view && (open || read === null)) setRead(last);
   }, [view, open, read, last]);
   const unread = open || read === null ? 0 : messages.filter((m) => m.id > read && m.from !== view?.you).length;
 
+  return (
+    <button className="btn lounge-open" onClick={openLounge} aria-expanded={open}>
+      <ChatIcon />
+      <span>Public chat</span>
+      {view && <span className="lounge-count">{view.players.length} online</span>}
+      <span className="lounge-last">
+        {latest && (
+          <>
+            <b>{latest.from === view?.you ? 'You' : latest.name}</b> {latest.text}
+          </>
+        )}
+      </span>
+      {unread > 0 && <span className="chat-badge">{unread > 9 ? '9+' : unread}</span>}
+    </button>
+  );
+}
+
+/** Public chat and players online, over the lobby while open. Invites show on top at any time. */
+export function Lounge() {
+  const view = useLobby((s) => s.view);
+  const muted = useLobby((s) => s.muted);
+  const open = useLounge((s) => s.open);
+  useEffect(() => closeLounge, []);
+
+  const messages = view?.messages.filter((m) => !muted.includes(m.from)) ?? [];
+  const invites = view?.invites.filter((i) => !muted.includes(i.from.id)) ?? [];
+
   useDeclined(view);
 
   return (
     <>
-      <button className={`btn lounge-open ${open ? 'is-open' : ''}`} onClick={() => setOpen(true)} aria-expanded={open}>
-        <ChatIcon /> Public chat
-        {view && <span className="lounge-count">{view.players.length} online</span>}
-        {unread > 0 && <span className="chat-badge">{unread > 9 ? '9+' : unread}</span>}
-      </button>
-      <Panel view={view} messages={messages} open={open} onClose={() => setOpen(false)} />
+      {open && <Panel view={view} messages={messages} onClose={closeLounge} />}
       <InviteCards invites={invites} />
     </>
   );
@@ -64,12 +100,10 @@ function useDeclined(view: LobbyView | null) {
 function Panel({
   view,
   messages,
-  open,
   onClose,
 }: {
   view: LobbyView | null;
   messages: LobbyView['messages'];
-  open: boolean;
   onClose: () => void;
 }) {
   const { away, busy, muted, say, invite, report, setMuted } = useLobby();
@@ -85,18 +119,14 @@ function Panel({
   // Follow new messages, unless the reader has scrolled up.
   const last = messages.at(-1)?.id;
   useEffect(() => {
-    if (open) atEnd.current = true;
-  }, [open]);
-  useEffect(() => {
     if (atEnd.current) list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [last, open, keyboard, picked]);
+  }, [last, keyboard, picked]);
 
   useEffect(() => {
-    if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [onClose]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -131,7 +161,7 @@ function Panel({
 
   return (
     <section
-      className={`panel lounge rise-in ${open ? 'is-open' : ''}`}
+      className="panel lounge rise-in"
       style={{ '--keyboard': `${keyboard}px` } as CSSProperties}
       aria-label="Public chat"
     >

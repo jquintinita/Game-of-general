@@ -159,20 +159,37 @@ export function PrivacyLink() {
   );
 }
 
-/** The signed-in player in the lobby: rank, name and points. */
+/** How far the player is from one rank to the next. */
+function RankBar({ rating }: { rating: number }) {
+  const step = ladderStep(rating);
+  // A Private's bar starts at the points everyone starts with, not at zero.
+  const from = Math.max(step.from, START_RATING);
+  const done = step.next ? Math.max(0, Math.min(1, (rating - from) / (step.next.from - from))) : 1;
+  return (
+    <div className="rank-bar" aria-hidden="true">
+      <span style={{ width: `${done * 100}%` }} />
+    </div>
+  );
+}
+
+/** The signed-in player in the lobby: rank, name, points and the way to the profile. */
 export function AccountCard({ account, onOpen }: { account: AccountView; onOpen: () => void }) {
   const info = rankInfo(account.rating);
   return (
-    <button className="account-card" onClick={onOpen} aria-label={`Your profile: ${account.name}, ${info.name}`}>
-      <Portrait avatar={account.avatar} rating={account.rating} className="account-figure" />
-      <span className="map-pick-text">
-        <span className="map-pick-name">{account.name}</span>
-        <span className="map-pick-place">
-          {info.name} · {account.rating} points
+    <section className="panel player-card has-badge" aria-label="Your account">
+      <RankImg rank={info} className="player-badge" />
+      <div className="player-text">
+        <span className="player-name">{account.name}</span>
+        <span className="player-rank">
+          {info.name} · {account.rating}
+          <span className="player-points"> points</span>
         </span>
-      </span>
-      <span className="map-pick-change">Profile</span>
-    </button>
+      </div>
+      <button className="btn btn-primary btn-small" onClick={onOpen}>
+        Profile
+      </button>
+      <RankBar rating={account.rating} />
+    </section>
   );
 }
 
@@ -287,9 +304,6 @@ function ProfileBody({ account }: { account: AccountView }) {
   const step = ladderStep(account.rating);
   const info = rankInfo(account.rating);
   const next = step.next && RANKS.find((r) => r.rank === step.next!.rank)!;
-  // A Private's bar starts at the points everyone starts with, not at zero.
-  const from = Math.max(step.from, START_RATING);
-  const done = step.next ? Math.max(0, Math.min(1, (account.rating - from) / (step.next.from - from))) : 1;
   const games = account.wins + account.losses + account.draws;
   const blockedSecs = useSecondsLeft(account.blockedUntil) ?? 0;
 
@@ -307,9 +321,7 @@ function ProfileBody({ account }: { account: AccountView }) {
             <span className="profile-name-big">{account.name}</span>
             <span className="profile-title">{info.name}</span>
             <span>{account.rating} points</span>
-            <div className="rank-bar" aria-hidden="true">
-              <span style={{ width: `${done * 100}%` }} />
-            </div>
+            <RankBar rating={account.rating} />
             <span className="muted small">
               {next ? `${step.next!.from - account.rating} more points to ${next.name}` : 'The highest rank'}
             </span>

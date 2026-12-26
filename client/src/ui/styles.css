@@ -50,6 +50,13 @@
   --util-w: 0px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* The camera notch and round corners of a phone held sideways. */
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  /* What is left between them. */
+  --room: calc(100vw - var(--safe-left) - var(--safe-right));
+  /* Paints a shade past its box, over the strips beside the notch: border-image: <gradient> var(--bleed). */
+  --bleed: fill 0 / 0 / 0 var(--safe-right) 0 var(--safe-left);
 }
 
 *,
@@ -138,7 +145,7 @@ body,
 
 .ui-root {
   position: fixed;
-  inset: 0;
+  inset: 0 var(--safe-right) 0 var(--safe-left);
   z-index: 10;
   pointer-events: none;
   user-select: none;
@@ -389,19 +396,23 @@ body,
 /* ---------- Lobby / waiting ---------- */
 
 .lobby {
-  background: radial-gradient(ellipse at center, rgba(10, 11, 8, 0.15) 0%, rgba(10, 11, 8, 0.65) 100%);
+  border-image: radial-gradient(ellipse at center, rgba(10, 11, 8, 0.15) 0%, rgba(10, 11, 8, 0.65) 100%) var(--bleed);
 }
 /* Wide screens: the card sits on the left, and the public chat on the right. */
 @media (min-width: 900px) {
   .lobby {
     justify-items: start;
     padding-left: max(32px, 5vw);
-    background: linear-gradient(90deg, rgba(10, 11, 8, 0.6) 0%, rgba(10, 11, 8, 0.15) 45%, rgba(10, 11, 8, 0) 70%);
+    border-image: linear-gradient(90deg, rgba(10, 11, 8, 0.6) 0%, rgba(10, 11, 8, 0.15) 45%, rgba(10, 11, 8, 0) 70%)
+      var(--bleed);
   }
 }
-/* Lobby buttons in two columns; the room-code form takes a whole row. */
+/* Lobby buttons in two columns. */
 .lobby .lobby-actions {
   grid-template-columns: 1fr 1fr;
+}
+.lobby .lobby-actions .btn:only-child {
+  grid-column: 1 / -1;
 }
 .lobby .lobby-actions .btn {
   min-width: 0;
@@ -409,9 +420,6 @@ body,
   letter-spacing: 0.03em;
   padding-left: 10px;
   padding-right: 10px;
-}
-.lobby .lobby-actions .join-form {
-  grid-column: 1 / -1;
 }
 
 .lobby-card {
@@ -636,7 +644,7 @@ body,
   align-items: center;
   justify-content: center;
   padding: calc(16px + var(--safe-top)) 14px calc(16px + var(--safe-bottom));
-  background: rgba(6, 7, 5, 0.6);
+  border-image: linear-gradient(rgba(6, 7, 5, 0.6), rgba(6, 7, 5, 0.6)) var(--bleed);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   animation: fade-in 0.2s ease;
@@ -1282,7 +1290,7 @@ body,
 /* ---------- Game over ---------- */
 
 .gameover {
-  background: radial-gradient(ellipse at center, rgba(6, 7, 5, 0.25) 0%, rgba(6, 7, 5, 0.7) 100%);
+  border-image: radial-gradient(ellipse at center, rgba(6, 7, 5, 0.25) 0%, rgba(6, 7, 5, 0.7) 100%) var(--bleed);
   animation: fade-in 0.5s ease;
 }
 .result-card {
@@ -2067,7 +2075,7 @@ body,
 
 .bubbles {
   position: absolute;
-  inset: 0;
+  inset: 0 calc(-1 * var(--safe-right)) 0 calc(-1 * var(--safe-left));
   overflow: hidden;
   z-index: 5;
   pointer-events: none;
@@ -2137,20 +2145,19 @@ body,
   bottom: calc(var(--keyboard) + 8px);
 }
 
-/* ---------- Public chat: beside the lobby card, or over the whole screen on narrow ones ---------- */
+/* ---------- Public chat: over the lobby's buttons, or over the whole of an upright phone ---------- */
 
 .lounge {
   position: absolute;
-  /* Clear of the round buttons in the top right corner. */
-  right: max(66px, 5vw);
-  bottom: calc(20px + var(--safe-bottom));
-  width: 350px;
-  height: min(560px, calc(100% - 40px));
+  right: max(16px, 3.2vw);
+  bottom: max(calc(20px + var(--safe-bottom)), calc(var(--keyboard) + 4px));
+  width: min(600px, 46%);
+  height: min(600px, calc(100% - 40px));
   padding: 20px 20px 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  z-index: 6;
+  z-index: 30;
 }
 .lounge-head {
   display: flex;
@@ -2169,9 +2176,30 @@ body,
   text-shadow: none;
   color: var(--ok);
 }
-.lounge-close,
+.lounge-close {
+  margin-left: auto;
+  align-self: center;
+}
+/* The bar that opens it. */
 .lounge-open {
-  display: none;
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 1.15rem;
+}
+.lounge-last {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+  font: 500 0.78rem/1.4 var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+  text-shadow: none;
+  color: var(--ink-dim);
+}
+.lounge-last b {
+  color: var(--ink);
 }
 .lounge-players,
 .lounge .lounge-messages {
@@ -2279,36 +2307,11 @@ body,
   color: var(--ink-dim);
 }
 
-@media (max-width: 899px) {
+@media (max-aspect-ratio: 1/1) {
   .lounge {
-    display: none;
-  }
-  .lounge.is-open {
-    display: flex;
     inset: calc(8px + var(--safe-top)) 8px max(calc(8px + var(--safe-bottom)), calc(var(--keyboard) + 4px));
     width: auto;
     height: auto;
-    z-index: 30;
-  }
-  .ui-root .lounge .lounge-close {
-    display: grid;
-    margin-left: auto;
-    align-self: center;
-  }
-  .lounge-open {
-    position: absolute;
-    left: 50%;
-    bottom: calc(10px + var(--safe-bottom));
-    translate: -50% 0;
-    display: inline-flex;
-    z-index: 6;
-  }
-  .lounge-open.is-open {
-    visibility: hidden;
-  }
-  /* The last line of the lobby card can scroll clear of the button. */
-  .screen.lobby {
-    padding-bottom: calc(68px + var(--safe-bottom));
   }
 }
 
@@ -2409,30 +2412,6 @@ body,
 
 /* ---------- Accounts, ranks and the leaderboard ---------- */
 
-.account-card {
-  appearance: none;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 6px 12px 6px 8px;
-  border: 1px solid #6d5426;
-  border-radius: 4px;
-  background: #14170f;
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-.account-card:hover {
-  border-color: var(--brass);
-}
-.account-figure {
-  width: 54px;
-}
-.lobby .lobby-actions .ranked-btn {
-  grid-column: 1 / -1;
-}
-.lobby-links,
 .profile-links {
   display: flex;
   flex-wrap: wrap;
@@ -2596,7 +2575,7 @@ body,
 .profile-page {
   place-items: start center;
   pointer-events: auto;
-  background: rgba(10, 11, 8, 0.8);
+  border-image: linear-gradient(rgba(10, 11, 8, 0.8), rgba(10, 11, 8, 0.8)) var(--bleed);
 }
 .profile-wrap {
   width: min(1120px, 100%);
@@ -2779,4 +2758,773 @@ body,
 }
 .profile-panel .avatar-pick {
   margin-bottom: 14px;
+}
+
+/* ---------- The lobby: your commander on the left, the ways to play on the right ---------- */
+
+.lobby-home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: calc(10px + var(--safe-top)) 12px calc(8px + var(--safe-bottom));
+  border-image: linear-gradient(rgba(10, 11, 8, 0.35), rgba(10, 11, 8, 0) 30% 50%, rgba(10, 11, 8, 0.55)) var(--bleed);
+}
+.lobby-home > * {
+  flex: none;
+}
+.lobby-home .title {
+  margin: 0;
+  max-width: calc(100% - 100px);
+}
+.btn-small {
+  min-height: 38px;
+  padding: 0 14px 1px;
+  border-image-width: 11px;
+  font-size: 1.05rem;
+}
+
+.player-card {
+  width: min(420px, 100%);
+  padding: 12px 18px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px 12px;
+}
+.player-card.has-badge {
+  margin-left: 26px;
+  width: min(394px, 100% - 26px);
+}
+/* The shield hangs over the edge of the plate. */
+.player-badge {
+  grid-row: 1 / 3;
+  width: 88px;
+  height: 96px;
+  margin: -16px -4px -16px -52px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.6));
+}
+.player-text {
+  display: grid;
+  min-width: 0;
+}
+.player-name {
+  font: 800 1.5rem/1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--letter-gold);
+  text-shadow: var(--letter-3d);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-rank {
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.player-card .rank-bar {
+  grid-column: 2 / -1;
+}
+.player-card .input {
+  min-height: 36px;
+}
+.player-commander {
+  appearance: none;
+  width: 54px;
+  height: 58px;
+  padding: 0;
+  border: 1px solid #b98a42;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #14170f;
+  cursor: pointer;
+}
+.player-commander img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lobby-main {
+  width: min(420px, 100%);
+  margin-top: auto;
+  padding: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.lobby-home .lobby-actions,
+.lobby-home .queue {
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(214, 178, 94, 0.25);
+}
+.lobby-home .lobby-actions .btn {
+  overflow: hidden;
+}
+.ranked-btn {
+  width: 100%;
+  min-height: 64px;
+  gap: 14px;
+  font-size: 1.8rem;
+}
+.wing {
+  width: 1.9em;
+  flex: none;
+  fill: currentColor;
+  opacity: 0.75;
+}
+.wing:last-child {
+  transform: scaleX(-1);
+}
+.join-form {
+  min-width: 0;
+}
+.lobby-home .code-input {
+  padding: 0 0 0 0.2em;
+  letter-spacing: 0.2em;
+}
+.lobby-home .map-pick {
+  width: min(420px, 100%);
+}
+.lobby-home .map-pick .field-label {
+  font-size: 0.62rem;
+  letter-spacing: 0.05em;
+}
+.lobby-home .map-pick-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lobby-foot {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+}
+.lobby-foot .link-btn {
+  text-decoration: none;
+  color: var(--letter-gold);
+}
+
+.online-btn {
+  min-height: 42px;
+  padding: 0 14px 1px;
+  font-size: 1.1rem;
+}
+.online-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 8px var(--ok);
+}
+@media (max-width: 700px) and (max-aspect-ratio: 1/1) {
+  .online-btn {
+    display: none;
+  }
+}
+
+@media (min-aspect-ratio: 1/1) and (max-width: 1000px) {
+  .player-card {
+    padding: 9px 13px 10px;
+    gap: 4px 5px;
+  }
+  .player-name {
+    font-size: 1.2rem;
+  }
+  .player-rank {
+    font-size: 0.7rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .player-points {
+    display: none;
+  }
+  .player-badge {
+    width: 70px;
+    height: 76px;
+  }
+  .player-card .btn-small {
+    min-height: 32px;
+    padding: 0 7px 1px;
+    font-size: 0.86rem;
+  }
+  .player-card .field-label {
+    display: none;
+  }
+  .player-commander {
+    width: 44px;
+    height: 46px;
+  }
+  .rank-bar {
+    height: 8px;
+  }
+  .lobby-home .map-pick {
+    padding: 4px;
+    gap: 8px;
+  }
+  .lobby-home .map-pick .field-label {
+    font-size: 0.56rem;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+  }
+  .lobby-home .map-pick-thumb {
+    width: 50px;
+  }
+  .lobby-home .map-pick-name {
+    font-size: 1rem;
+  }
+  .ui-root .lobby-home .map-pick {
+    width: 186px;
+  }
+  .lobby-home .map-pick-change {
+    display: none;
+  }
+}
+@media (min-aspect-ratio: 1/1) {
+  .lobby-home {
+    display: block;
+    padding: 0;
+    overflow: visible;
+    --edge: max(16px, 3.2vw);
+    --foot: clamp(30px, 7vh, 54px);
+    border-image: linear-gradient(rgba(10, 11, 8, 0.4), rgba(10, 11, 8, 0) 32%) var(--bleed);
+  }
+  .lobby-home > * {
+    position: absolute;
+  }
+  .lobby-home .title {
+    top: calc(1.6vh + var(--safe-top));
+    left: 50%;
+    max-width: none;
+    transform: translateX(-50%);
+  }
+  .lobby-home .title .sign {
+    height: min(22vh, calc(var(--room) * 0.116), 220px);
+  }
+  .lobby-home .player-card {
+    top: calc(max(10px, 3vh) + var(--safe-top));
+    left: var(--edge);
+    width: min(30%, 400px);
+  }
+  .lobby-home .player-card.has-badge {
+    width: min(30% - 26px, 380px);
+    margin-left: 26px;
+  }
+  .lobby-main {
+    right: var(--edge);
+    bottom: calc(var(--foot) + var(--safe-bottom) + 3.4vh);
+    width: min(46%, 600px);
+    margin: 0;
+    padding: clamp(14px, 3.4vh, 30px) clamp(16px, 2.4vw, 32px);
+    gap: clamp(8px, 1.9vh, 16px);
+  }
+  .lobby-home .lobby-actions {
+    gap: clamp(7px, 1.7vh, 14px);
+    padding-bottom: clamp(8px, 1.9vh, 16px);
+  }
+  .lobby-main .btn {
+    min-height: clamp(38px, 8vh, 62px);
+    font-size: clamp(1rem, 2.9vh, 1.5rem);
+  }
+  .lobby-main .ranked-btn {
+    min-height: clamp(48px, 12vh, 96px);
+    font-size: clamp(1.5rem, 5vh, 2.6rem);
+  }
+  .lobby-home .map-pick {
+    left: var(--edge);
+    bottom: calc(var(--foot) + var(--safe-bottom) + 3.4vh);
+    width: min(24vw, 320px);
+    background: rgba(12, 14, 9, 0.85);
+  }
+  .lobby-foot {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(var(--foot) + var(--safe-bottom));
+    padding-bottom: var(--safe-bottom);
+    align-items: center;
+    gap: 40px;
+    border-image: linear-gradient(rgba(214, 178, 94, 0.35) 1px, rgba(12, 14, 9, 0.78) 1px) var(--bleed);
+  }
+  /* The round buttons stand in a row beside the players-online button, and the bar below has How to play. */
+  .utility.in-lobby {
+    top: calc(max(10px, 3vh) + var(--safe-top));
+    right: max(16px, 3.2vw);
+    flex-direction: row;
+  }
+  .utility.in-lobby .rules-btn,
+  .ui-root .utility.in-lobby .utility-gear {
+    display: none;
+  }
+  .utility.in-lobby .utility-items {
+    display: contents;
+  }
+  .utility.in-lobby .mixer {
+    top: calc(100% + 8px);
+    right: 0;
+  }
+}
+
+/* ---------- Turn your phone ---------- */
+
+.turn-phone {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  border-image: linear-gradient(rgba(14, 16, 10, 0.95), rgba(14, 16, 10, 0.95)) var(--bleed);
+  pointer-events: auto;
+}
+.turn-phone h2,
+.turn-phone p {
+  margin: 0;
+  max-width: 320px;
+}
+.turn-phone h2 {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+.turn-phone p {
+  line-height: 1.5;
+}
+.turn-phone-icon {
+  width: 110px;
+  fill: none;
+  stroke: var(--letter-gold);
+  stroke-width: 3;
+  stroke-linecap: round;
+  animation: turn-phone 2.6s ease-in-out infinite;
+}
+@keyframes turn-phone {
+  0%,
+  25% {
+    transform: none;
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+
+/* ---------- Phones held sideways: wide but very short ----------
+   The board needs the full height, so everything else moves to the sides. */
+
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  .modal-backdrop {
+    padding: 8px 14px calc(8px + var(--safe-bottom) / 2);
+  }
+  .modal-head {
+    padding: 10px 0 6px;
+  }
+  .modal-head h2 {
+    font-size: 1.4rem;
+  }
+  .modal-body {
+    padding: 10px 12px 6px;
+  }
+  .modal-foot {
+    padding: 6px 22px 12px;
+  }
+  .modal:has(.level-list),
+  .modal:has(.avatar-pick) {
+    width: min(720px, 100%);
+  }
+  .level-list {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .rules {
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+
+  .lounge {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    gap: 6px 16px;
+    top: 8px;
+    bottom: max(calc(8px + var(--safe-bottom) / 2), calc(var(--keyboard) + 4px));
+    width: min(680px, calc(100% - 2 * max(16px, 3.2vw)));
+    height: auto;
+    padding: 12px 20px 14px;
+  }
+  .lounge > * {
+    grid-column: 1 / -1;
+  }
+  .lounge > .lounge-players {
+    grid-column: 1;
+    max-height: none;
+  }
+  .lounge > .lounge-messages {
+    grid-column: 2;
+    min-height: 0;
+    border-top: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 0 6px 0 14px;
+  }
+  .lounge-note {
+    display: none;
+  }
+
+  .lobby-home {
+    --foot: 27px;
+  }
+  .lobby-main {
+    bottom: calc(var(--foot) + var(--safe-bottom) + 6px);
+    padding: 12px 16px 13px;
+    gap: 8px;
+  }
+  .lobby-home .lobby-actions {
+    gap: 7px;
+    padding-bottom: 9px;
+  }
+  .lobby-main .btn {
+    min-height: 37px;
+  }
+  .lobby-home .lobby-actions .btn {
+    padding: 0 4px 1px;
+    font-size: 0.96rem;
+    letter-spacing: 0.02em;
+  }
+  .lobby-main .ranked-btn {
+    min-height: 46px;
+  }
+  .lobby-home .map-pick {
+    bottom: calc(var(--foot) + var(--safe-bottom) + 6px);
+  }
+
+  /* The room code on the left, what to do with it on the right. */
+  .waiting-card {
+    width: min(680px, calc(100% - 110px));
+    padding: 22px 28px;
+    display: grid;
+    grid-template: repeat(4, auto) / 1fr 1fr;
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 8px 28px;
+  }
+  .waiting-card p {
+    margin: 0;
+  }
+  .waiting-card .radar {
+    display: none;
+  }
+  .screen.lobby:has(.waiting-card) {
+    justify-items: center;
+    padding-left: 16px;
+  }
+
+  /* The round buttons fold into the gear, and open in a row beside it. */
+  .ui-root .utility:not(.in-lobby) .utility-gear {
+    display: grid;
+  }
+  .utility:not(.in-lobby) {
+    flex-direction: row-reverse;
+    z-index: 25;
+  }
+  .utility:not(.in-lobby, .menu-open) .utility-items {
+    display: none;
+  }
+  .utility.menu-open .utility-items {
+    display: flex;
+    gap: 8px;
+    margin: -5px;
+    padding: 5px;
+    border-radius: 26px;
+    background: rgba(20, 23, 15, 0.94);
+  }
+  .utility .mixer {
+    top: calc(100% + 8px);
+    right: 0;
+  }
+
+  .profile-page {
+    padding-right: 64px;
+  }
+
+  /* Setup: the title on the left of the board, the buttons on the right. */
+  .setup-top {
+    left: 8px;
+    right: auto;
+    top: 8px;
+    width: 172px;
+    margin: 0;
+    transform: none;
+    grid-template: 'title' 'instr' 'clock' / 1fr;
+    gap: 6px;
+    padding: 13px 14px;
+    text-align: center;
+  }
+  .setup-top.slide-down {
+    animation-name: slide-down;
+  }
+  .setup-title .team-dot {
+    display: none;
+  }
+  .setup-title .sign {
+    height: auto;
+  }
+  .setup-instr {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+  .clock {
+    justify-self: center;
+    font-size: 1.4rem;
+  }
+  .setup-bottom {
+    left: auto;
+    right: 8px;
+    top: 58px;
+    bottom: auto;
+    width: 158px;
+    transform: none;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px 13px;
+  }
+  .setup-bottom.slide-up {
+    animation-name: slide-up;
+  }
+  .setup-status {
+    flex-direction: column;
+    gap: 0;
+  }
+  .setup-status .ready-pill {
+    max-width: 100%;
+    font-size: 0.75rem;
+    text-align: center;
+    white-space: normal;
+  }
+  .setup-status .link-btn {
+    font-size: 0.8rem;
+  }
+  .setup-bottom .btn-row {
+    flex-direction: column-reverse;
+    gap: 6px;
+  }
+  .setup-bottom .btn,
+  .setup-bottom .btn-ghost {
+    display: inline-flex;
+    flex: none;
+    min-height: 38px;
+    padding: 0 6px 1px;
+    font-size: 1.1rem;
+    white-space: normal;
+  }
+  .setup-bottom .btn.is-waiting {
+    padding: 6px;
+    font-size: 0.95rem;
+  }
+  /* Every rank at once, beside the buttons. */
+  .legend {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 8px);
+    display: grid;
+    grid-template-columns: repeat(5, 45px);
+    gap: 3px;
+    padding: 6px;
+    border-radius: 6px;
+    background: rgba(20, 23, 15, 0.94);
+  }
+  .legend-item {
+    width: auto;
+  }
+
+  /* Battle: names in a slim bar, whose move it is in the left corner, the buttons down the right side. */
+  .topbar {
+    left: 50%;
+    right: auto;
+    top: 6px;
+    width: min(460px, calc(100% - 300px));
+    margin: 0;
+    transform: translateX(-50%);
+    padding: 5px 13px;
+  }
+  .topbar.slide-down {
+    animation-name: slide-down-x;
+  }
+  .topbar .chip {
+    padding: 2px 6px;
+    gap: 6px;
+  }
+  .topbar .team-dot,
+  .topbar .chip-lost,
+  .topbar .you-tag {
+    display: none;
+  }
+  .chip-avatar {
+    width: 30px;
+    height: 33px;
+  }
+  .chip-name {
+    font-size: 1.02rem;
+    padding-bottom: 1px;
+  }
+  .chip-stats {
+    font-size: 0.68rem;
+  }
+  .chip-stats b {
+    font-size: 0.9rem;
+  }
+  .chip-rank {
+    font-size: 0.65rem;
+  }
+  .chip-rank .rank-mini {
+    width: 15px;
+    height: 15px;
+  }
+  .ring {
+    width: 42px;
+    height: 42px;
+  }
+  .ring-num {
+    font-size: 1.2rem;
+  }
+  .banner-wrap {
+    top: 66px;
+    left: 0;
+    width: 100%;
+    transform: none;
+  }
+  .turn-banner {
+    position: absolute;
+    top: -58px;
+    left: 8px;
+  }
+  .turn-banner .sign,
+  .turn-banner.theirs .sign {
+    width: auto;
+    height: auto;
+    max-width: 126px;
+    max-height: 40px;
+  }
+  .flag-alert,
+  .warn {
+    padding: 8px 18px;
+    font-size: 0.8rem;
+  }
+  .actions {
+    left: auto;
+    right: 8px;
+    bottom: calc(8px + var(--safe-bottom) / 2);
+    width: 116px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .actions .btn {
+    min-height: 36px;
+    padding: 0 6px 1px;
+    font-size: 1.05rem;
+  }
+  .cam-dock {
+    left: auto;
+    right: 8px;
+    bottom: calc(92px + var(--safe-bottom) / 2);
+    width: 116px;
+    transform: none;
+    align-items: flex-end;
+  }
+  .cam-btn {
+    width: 100%;
+    min-height: 36px;
+    padding: 0 6px 1px;
+    font-size: 1.05rem;
+  }
+  .cam-btn .cam-long {
+    display: none;
+  }
+  .cam-btn .cam-short {
+    display: inline;
+  }
+  .move-log {
+    top: 56px;
+    left: 8px;
+    right: auto;
+    bottom: auto;
+    width: 178px;
+    max-height: calc(100% - 180px);
+  }
+  .ui-root .chat:not(.over-keyboard) {
+    left: 8px;
+    bottom: calc(8px + var(--safe-bottom) / 2);
+  }
+  .chat {
+    width: 190px;
+  }
+  /* The keyboard has its own send key; the button comes back above it while typing. */
+  .chat:not(.over-keyboard) .chat-bar .icon-btn:last-child {
+    display: none;
+  }
+  .chat-log-head {
+    margin: 0 18px;
+  }
+  .chat-log-head .link-btn {
+    font-size: 0.7rem;
+    white-space: nowrap;
+  }
+  .chat.over-keyboard {
+    width: min(420px, calc(100% - 20px));
+  }
+  .ui-root .draw-offer {
+    bottom: calc(10px + var(--safe-bottom) / 2);
+    padding: 12px 20px 14px;
+  }
+  .draw-offer p {
+    margin-bottom: 8px;
+  }
+  .ui-root .notices {
+    bottom: calc(12px + var(--safe-bottom) / 2);
+  }
+
+  /* Result: the sign on the left, the rest on the right. */
+  .result-card {
+    width: min(700px, calc(100% - 100px));
+    padding: 20px 28px;
+    grid-template-columns: 1.1fr 1fr;
+    align-items: center;
+    gap: 6px 26px;
+  }
+  .result-card > * {
+    grid-column: 2;
+    margin: 0;
+  }
+  .result-card .result-title {
+    grid-area: 1 / 1 / span 7;
+  }
+  .result-title .sign {
+    height: auto;
+    max-height: 200px;
+  }
+  .result-card .points-badge {
+    width: 56px;
+    height: 56px;
+  }
+  .result-card .btn-lg {
+    min-height: 46px;
+    font-size: 1.3rem;
+  }
+  .result-card .btn-row .btn {
+    padding: 0 6px 1px;
+    font-size: 1.05rem;
+  }
+  .ui-root:has(.gameover) .cam-dock {
+    display: none;
+  }
+}
+@media (min-width: 740px) and (max-width: 999px) and (max-height: 500px) {
+  .profile-grid,
+  .board-grid {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
 }

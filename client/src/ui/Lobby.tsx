@@ -8,8 +8,9 @@ import { AccountCard, PrivacyLink, SignIn } from './Account.tsx';
 import { themeInfo } from '../scene/themes.ts';
 import { useViewMode } from '../scene/viewMode.ts';
 import { LevelPicker } from './LevelPicker.tsx';
-import { ThemePicker } from './common.tsx';
-import { AvatarPicker } from './AvatarPicker.tsx';
+import { Modal, ThemePicker } from './common.tsx';
+import { AVATAR_NAMES, AvatarPicker, avatarThumb } from './AvatarPicker.tsx';
+import { ChatBar } from './Lounge.tsx';
 import { Sign } from './Metal.tsx';
 
 /** The `?room=CODE` invite param is consumed once per page load. */
@@ -56,7 +57,7 @@ export function Lobby({ onRules }: { onRules: () => void }) {
   const { account, clientId, refresh } = useAccount();
   const avatar = useGame((s) => s.avatar);
   const setAvatar = useGame((s) => s.setAvatar);
-  const [open, setOpen] = useState<'signIn' | null>(null);
+  const [open, setOpen] = useState<'signIn' | 'commander' | null>(null);
   const close = () => setOpen(null);
   const blockedSecs = useSecondsLeft(account?.blockedUntil ?? null) ?? 0;
   const blocked = blockedSecs > 0;
@@ -93,19 +94,43 @@ export function Lobby({ onRules }: { onRules: () => void }) {
   };
 
   return (
-    <div className="screen lobby">
+    <div className="screen lobby lobby-home">
       {picking && <ThemePicker onClose={() => setPicking(false)} />}
       {leveling && <LevelPicker onClose={() => setLeveling(false)} onPick={(level) => playComputer(map, level)} />}
       {open === 'signIn' && <SignIn onClose={close} />}
-      <div className="panel lobby-card rise-in">
-        <h1 className="title">
-          <Sign name="title" text="Game of the Generals. Salpakan, online 3D" />
-        </h1>
+      {open === 'commander' && (
+        <Modal
+          title="Your commander"
+          onClose={close}
+          footer={
+            <button className="btn btn-primary" onClick={close}>
+              Done
+            </button>
+          }
+        >
+          <AvatarPicker value={avatar} onPick={setAvatar} />
+        </Modal>
+      )}
 
-        {account ? (
-          <AccountCard account={account} onOpen={() => goTo('profile')} />
-        ) : (
-          <label className="field">
+      <h1 className="title">
+        <Sign name="title" text="Game of the Generals. Salpakan, online 3D" />
+      </h1>
+
+      {account ? (
+        <AccountCard account={account} onOpen={() => goTo('profile')} />
+      ) : (
+        <section className="panel player-card" aria-label="You">
+          {/* Signed-in players choose it on their profile, and it goes with them to any device. */}
+          <button
+            className="player-commander"
+            onClick={() => setOpen('commander')}
+            disabled={queued}
+            aria-label={`Your commander: ${AVATAR_NAMES[avatar]}. Change commander`}
+            title="Change commander"
+          >
+            <img src={avatarThumb(avatar)} alt="" />
+          </button>
+          <label className="field player-text">
             <span className="field-label">Your name</span>
             <input
               ref={nameRef}
@@ -118,33 +143,15 @@ export function Lobby({ onRules }: { onRules: () => void }) {
               disabled={queued}
             />
           </label>
-        )}
-
-        {/* Signed-in players choose it on their profile, and it goes with them to any device. */}
-        {!account && <AvatarPicker value={avatar} onPick={setAvatar} disabled={queued} />}
-
-        {!queued && (
-          <div className="field">
-            <span className="field-label">Map for your game</span>
-            <button
-              className="map-pick"
-              onClick={() => setPicking(true)}
-              aria-label={`Map: ${mapInfo.name}. Change map`}
-            >
-              {map === 'classic' ? (
-                <span className="map-pick-thumb theme-thumb-classic" aria-hidden="true" />
-              ) : (
-                <img className="map-pick-thumb" src={`${import.meta.env.BASE_URL}themes/thumbs/${map}.webp`} alt="" />
-              )}
-              <span className="map-pick-text">
-                <span className="map-pick-name">{mapInfo.name}</span>
-                <span className="map-pick-place">{mapInfo.place}</span>
-              </span>
-              <span className="map-pick-change">Change</span>
+          {clientId && (
+            <button className="btn btn-small" onClick={() => setOpen('signIn')} disabled={queued}>
+              Sign in
             </button>
-          </div>
-        )}
+          )}
+        </section>
+      )}
 
+      <div className="panel lobby-main rise-in">
         {queued ? (
           <div className="queue">
             <div className="radar" aria-hidden="true">
@@ -156,75 +163,100 @@ export function Lobby({ onRules }: { onRules: () => void }) {
             </button>
           </div>
         ) : (
-          <div className="lobby-actions">
+          <>
             {clientId && (
               <button
                 className="btn btn-primary ranked-btn"
                 onClick={() => (account ? rankedMatch(map) : setOpen('signIn'))}
                 disabled={!connected || blocked}
               >
-                {blocked
-                  ? `Ranked opens in ${waitText(blockedSecs * 1000)}`
-                  : account
-                    ? 'Ranked match'
-                    : 'Sign in to play ranked'}
+                <Wing />
+                <span>{blocked ? `Ranked opens in ${waitText(blockedSecs * 1000)}` : 'Ranked match'}</span>
+                <Wing />
               </button>
             )}
-            <button className="btn btn-primary" onClick={() => quickMatch(map)} disabled={!connected}>
-              Quick match
-            </button>
-            <button className="btn" onClick={() => setLeveling(true)}>
-              Play vs computer
-            </button>
-            <button className="btn" onClick={() => createRoom(map)} disabled={!connected}>
-              Create private room
-            </button>
-            {joinOpen ? (
-              <form className="join-form" onSubmit={submitJoin}>
-                <input
-                  ref={codeRef}
-                  className="input code-input"
-                  value={code}
-                  onChange={(e) => setCode(sanitizeCode(e.target.value))}
-                  placeholder="CODE"
-                  aria-label="Room code"
-                  inputMode="text"
-                  autoCapitalize="characters"
-                  autoComplete="off"
-                  spellCheck={false}
-                  maxLength={6}
-                />
-                <button className="btn btn-primary" type="submit" disabled={!canJoin}>
-                  Join
+            <div className="lobby-actions">
+              <button className="btn btn-primary" onClick={() => quickMatch(map)} disabled={!connected}>
+                Quick match
+              </button>
+              <button className="btn" onClick={() => setLeveling(true)}>
+                Play vs computer
+              </button>
+              <button className="btn" onClick={() => createRoom(map)} disabled={!connected}>
+                Create private room
+              </button>
+              {joinOpen ? (
+                <form className="join-form" onSubmit={submitJoin}>
+                  <input
+                    ref={codeRef}
+                    className="input code-input"
+                    value={code}
+                    onChange={(e) => setCode(sanitizeCode(e.target.value))}
+                    placeholder="CODE"
+                    aria-label="Room code"
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={6}
+                  />
+                  <button className="btn btn-primary" type="submit" disabled={!canJoin}>
+                    Join
+                  </button>
+                </form>
+              ) : (
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setJoinOpen(true);
+                    requestAnimationFrame(() => codeRef.current?.focus());
+                  }}
+                >
+                  Join with code
                 </button>
-              </form>
-            ) : (
-              <button
-                className="btn"
-                onClick={() => {
-                  setJoinOpen(true);
-                  requestAnimationFrame(() => codeRef.current?.focus());
-                }}
-              >
-                Join with code
-              </button>
-            )}
-          </div>
+              )}
+            </div>
+          </>
         )}
-
-        <div className="lobby-links">
-          <button className="link-btn" onClick={onRules}>
-            How to play
-          </button>
-          {clientId && (
-            <button className="link-btn" onClick={() => goTo('leaderboard')}>
-              Leaderboard
-            </button>
-          )}
-          <PrivacyLink />
-        </div>
+        <ChatBar />
         {!connected && <p className="conn-note">Disconnected — reconnecting…</p>}
       </div>
+
+      {!queued && (
+        <button className="map-pick" onClick={() => setPicking(true)} aria-label={`Map: ${mapInfo.name}. Change map`}>
+          {map === 'classic' ? (
+            <span className="map-pick-thumb theme-thumb-classic" aria-hidden="true" />
+          ) : (
+            <img className="map-pick-thumb" src={`${import.meta.env.BASE_URL}themes/thumbs/${map}.webp`} alt="" />
+          )}
+          <span className="map-pick-text">
+            <span className="field-label">Map for your game</span>
+            <span className="map-pick-name">{mapInfo.name}</span>
+          </span>
+          <span className="map-pick-change">Change</span>
+        </button>
+      )}
+
+      <nav className="lobby-foot">
+        <button className="link-btn" onClick={onRules}>
+          How to play
+        </button>
+        {clientId && (
+          <button className="link-btn" onClick={() => goTo('leaderboard')}>
+            Leaderboard
+          </button>
+        )}
+        <PrivacyLink />
+      </nav>
     </div>
+  );
+}
+
+/** Stamped wing beside the words on the ranked button; the second one is mirrored in CSS. */
+function Wing() {
+  return (
+    <svg className="wing" viewBox="0 0 60 28" aria-hidden="true">
+      <path d="M1 2h42l14 14v11l-5-6H40l-5-5h9l-3-4H25l-5-4h22l-3-3H8Z" />
+    </svg>
   );
 }

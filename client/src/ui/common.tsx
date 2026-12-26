@@ -79,7 +79,7 @@ export function ConfirmDialog({
   );
 }
 
-export function UtilityButtons({ onRules }: { onRules: () => void }) {
+export function UtilityButtons({ onRules, lobby }: { onRules: () => void; lobby?: ReactNode }) {
   const [muted, setMuted] = useMuted();
   const inGame = useGame((s) => !!s.view && s.view.phase !== 'waiting');
   const { freeCam, labels, moves, labelSize, toggleFreeCam, toggleLabels, toggleMoves, setLabelSize } = useViewMode();
@@ -117,7 +117,7 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
   const [music, setMusicVolume] = useMusicVolume();
   return (
     <>
-      <div className={`utility ${menu ? 'menu-open' : ''}`}>
+      <div className={`utility ${menu ? 'menu-open' : ''} ${lobby ? 'in-lobby' : ''}`}>
         <button
           className={`icon-btn panel-btn utility-gear ${menu ? 'is-on' : ''}`}
           onClick={() => setMenu(!menu)}
@@ -185,7 +185,7 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
             </div>
           )}
         </div>
-        <button className="icon-btn panel-btn" onClick={onRules} aria-label="How to play" title="How to play">
+        <button className="icon-btn panel-btn rules-btn" onClick={onRules} aria-label="How to play" title="How to play">
           ?
         </button>
         {inGame && (
@@ -239,6 +239,7 @@ export function UtilityButtons({ onRules }: { onRules: () => void }) {
           </>
         )}
         </div>
+        {lobby}
       </div>
       {inGame && hasMoves && (
         <div className="cam-dock">

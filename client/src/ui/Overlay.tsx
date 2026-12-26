@@ -8,10 +8,11 @@ import { GameOver } from './GameOver.tsx';
 import { useSoundEffects } from './hooks.ts';
 import { HowToPlay } from './HowToPlay.tsx';
 import { Lobby } from './Lobby.tsx';
-import { Lounge } from './Lounge.tsx';
+import { Lounge, OnlineButton } from './Lounge.tsx';
 import { PlayingHud } from './PlayingHud.tsx';
 import { SetupHud } from './SetupHud.tsx';
 import { sfx } from './sound.ts';
+import { TurnPhone } from './TurnPhone.tsx';
 import { WaitingRoom } from './WaitingRoom.tsx';
 
 export function Overlay() {
@@ -49,8 +50,9 @@ export function Overlay() {
       {screen}
       {chat && <Chat key={view.code} view={view} />}
       {(view ? view.phase === 'waiting' : page === 'lobby') && <Lounge />}
-      <UtilityButtons onRules={openRules} />
+      <UtilityButtons onRules={openRules} lobby={!view && page === 'lobby' && <OnlineButton />} />
       <Notices />
+      <TurnPhone />
       {rules && <HowToPlay onClose={closeRules} />}
     </div>
   );
