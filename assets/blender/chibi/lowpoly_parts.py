@@ -37,6 +37,7 @@ class P(C.Part):
     def __init__(self, name, mirror=False, wire=True):
         super().__init__(name, mirror, wire)
         self.band = {}
+        self.share, self.rest = {}, 1.0     # how much of a point follows the arm, where the sleeve grows out of the coat
 
     def hem(self, mat, a, b, closed=False):
         """The rows a and b (names of points) are the two lines of a hem: remember the way along it."""
@@ -118,6 +119,66 @@ class P(C.Part):
 
 C.Part = P
 PARTS = []                  # (mesh, the bone group it belongs to)
+GHOST = "~"                 # material of faces that only lead the curve of an open edge and are left out after it
+LEVELS = [1]                # how often a round part is divided
+
+# Parts that become round: how much their points are evened out first, how closely the surface then follows them,
+# the angle from which an edge stays visible, and how hard that edge is. All other parts keep their planes.
+ROUND = {
+    "Head": (.30, .75, 75, .35), "Ears": (.10, .8, 180, 0), "Eyebrows": (0, .7, 180, 0), "Eyes": (0, 1, 180, 0), "Hair": (.45, .8, 70, .3),
+    "TShirt": (.40, .65, 80, .5), "Sleeve": (.12, .8, 85, .5), "Cuff": (0, .9, 80, .5), "Shorts": (.35, .7, 80, .5), "Arms": (.22, .8, 180, 0),
+    "Fist": (.10, .8, 180, 0), "Glove": (0, .9, 80, .4), "Boots": (.30, .8, 100, .2), "Sole": (0, .9, 60, .7), "Helmet": (.05, .9, 70, .5),
+    "Collar": (0, .8, 60, .5), "Stand": (0, .9, 60, .5), "Turned up": (.1, .9, 60, .4), "Cargo": (0, .9, 60, .65), "Pack": (0, .9, 60, .65),
+    "Pads": (0, .9, 60, .5), "Straps": (0, .9, 60, 1), "Chinstrap": (0, .9, 60, 1), "Cross": (0, .9, 60, 1), "Headset": (0, .9, 60, .6),
+}
+# edges between two materials that stay crisp
+CRISP = {frozenset(k): c for k, c in ((("lid", "eyewhite"), .7), (("skin", "lid"), .15), (("lip", "mouth"), .6), (("lip", "teeth"), .6), (("skin", "lip"), .1))}
+
+
+def rounded(bm, name):
+    """The part divided into round forms, and pulled back until it passes near its own points, so that it keeps its size."""
+    even, close, angle, hard = ROUND[name]
+    names = list(MATS)
+    crease, ghost = bm.edges.layers.float.new("crease_edge"), bm.faces.layers.int["ghost"]
+    bm.normal_update()
+    for e in bm.edges:
+        if len(e.link_faces) != 2:
+            continue
+        a, b = e.link_faces
+        c = CRISP.get(frozenset((names[a.material_index], names[b.material_index])), 0)
+        if a.normal.angle(b.normal, 0) > math.radians(angle):
+            c = max(c, hard)
+        e[crease] = c
+    if name == "Hair":                                      # the two small leaves at the crown
+        top = max(v.co.y for v in bm.verts)
+        for v in bm.verts:
+            if len(v.link_edges) == 3 and v.co.y > top * .6 and all(len(f.verts) == 3 for f in v.link_faces):
+                for e in {e for f in v.link_faces for e in f.edges}:
+                    e[crease] = .6
+    # even out the small bumps of the points, but leave eyes, lips, hems and open edges
+    keep = {v for e in bm.edges if e[crease] > 0 or len(e.link_faces) != 2 or e.link_faces[0][ghost] != e.link_faces[1][ghost] for v in e.verts}
+    new = {v: v.co.lerp(sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges), even) for v in bm.verts if v not in keep}
+    old = {v: v.co.copy() for v in new}
+    for v, p in new.items():
+        v.co = p - v.normal * (p - old[v]).dot(v.normal) * .5       # half of the shrinking comes back
+    me = bpy.data.meshes.new("cage")
+    bm.to_mesh(me)
+    ob = bpy.data.objects.new("cage", me)
+    bpy.context.collection.objects.link(ob)
+    mod = ob.modifiers.new("Round", "SUBSURF")
+    mod.levels = mod.render_levels = LEVELS[0]
+    want = [v.co.copy() for v in me.vertices]
+    for turn in range(4):
+        out = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+        if turn == 3:
+            break
+        for v, w, q in zip(me.vertices, want, [out.vertices[i].co.copy() for i in range(len(want))]):
+            v.co += (w - q) * close * .6
+        me.update()
+    bm.clear()
+    bm.from_mesh(out)
+    bpy.data.objects.remove(ob)
+    bpy.data.meshes.remove(me)
 
 
 def add(part, bone, flip=False, turn=True):
@@ -125,17 +186,21 @@ def add(part, bone, flip=False, turn=True):
     Returns the mesh, so that ornaments can be placed on it."""
     bm = bmesh.new()
     lay, way = bm.loops.layers.float.new("band"), bm.loops.layers.float.new("way")
+    share, ghost = bm.verts.layers.float.new("share"), bm.faces.layers.int.new("ghost")
     names = list(MATS)
     sides = [1, -1] if part.mirror else [-1 if flip else 1]
     for s in sides:
         vs = [bm.verts.new((p.x * s, p.y, p.z)) for p in part.v]
+        for i, v in enumerate(vs):
+            v[share] = part.share.get(i, part.rest)
         for ids, mat in part.f:
             loop = list(ids) if s > 0 else list(reversed(ids))
             try:
                 f = bm.faces.new([vs[i] for i in loop])
             except ValueError:
                 continue
-            f.material_index = names.index(mat)
+            f[ghost] = 1 if mat == GHOST else 2 if part.name == "soft" else 0
+            f.material_index = 0 if mat == GHOST else names.index(mat)
             hem = [part.band.get((mat, i), (0, 0, 0)) for i in loop]
             far = max(h[1] for h in hem)
             for l, (k, w, whole) in zip(f.loops, hem):
@@ -145,6 +210,10 @@ def add(part, bone, flip=False, turn=True):
         bmesh.ops.remove_doubles(bm, verts=[v for v in bm.verts if abs(v.co.x) < 1e-4], dist=1e-5)
     if turn:
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if part.name in ROUND:
+        rounded(bm, part.name)
+        ghost = bm.faces.layers.int["ghost"]
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f[ghost] == 1], context="FACES")
     bmesh.ops.dissolve_degenerate(bm, dist=1e-6, edges=bm.edges)
     bmesh.ops.triangulate(bm, faces=bm.faces, quad_method="BEAUTY", ngon_method="BEAUTY")
     PARTS.append((bm, bone))
@@ -224,6 +293,10 @@ def trousers(bloused=True, cargo=True):
     gone = set(m.names(" ".join(f"f{i}" for i in range(13)))) | set(range(len(m.v) - 13, len(m.v)))
     e = m.names(" ".join(f"e{i}" for i in range(13)))
     m.f = [f for f in m.f if not set(f[0]) & gone]
+    for row, k in (("a", .93), ("b", .955)):                # tucked in under the coat
+        for i in m.names(" ".join(f"{row}{q}" for q in range(10))):
+            p, y = m.v[i], (1840 - 1842) * S
+            m.v[i] = Vector((p.x * k, -y + (p.y + y) * k, p.z))
     turn = [math.atan2((1840 - m.v[i].y / S) - 1842, m.v[i].x / S - 112) for i in e]
     last = e
     for cu, ru, cd, rd, z in BLOUSED if bloused else STRAIGHT:
@@ -306,8 +379,8 @@ def helmet():
     top = m.ring([(0, 90, 1834)])[0]
     for i in range(seg):
         m.face(rings[-1][i], rings[-1][(i + 1) % seg], top, mat="helmet")
-    band = [m.raw(r) for r in (ring(210, 2055, 1637, 292, 308, 338, 1), ring(210, 2055, 1637, 292, 308, 338, 6),
-                               ring(209, 2053, 1638, 270, 285, 312, 6), ring(209, 2053, 1638, 270, 285, 312, 0))]
+    band = [m.raw(r) for r in (ring(210, 2055, 1637, 292, 308, 338, -4), ring(210, 2055, 1637, 292, 308, 338, 6),
+                               ring(209, 2053, 1638, 270, 285, 312, 6), ring(209, 2053, 1638, 270, 285, 312, -5))]
     for a, b in zip(band, band[1:]):
         m.bridge(a, b, mat="leather" if S_BAND[0] else "webbing")
     return add(m, "head")

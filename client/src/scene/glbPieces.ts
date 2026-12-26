@@ -9,7 +9,7 @@ import { tracked } from '../loading.ts';
 import { LOW_QUALITY } from './quality.ts';
 
 /**
- * Low-poly chibi soldiers made in Blender (assets/blender/chibi): one rigged, animated GLB for each
+ * Chibi soldiers made in Blender (assets/blender/chibi): one rigged, animated GLB for each
  * rank in each branch, so a side's army wears the uniform of the commander its player picked.
  * Each file has the clips Idle, Move, Attack, Salute and Death, plus the close-combat clips Punch,
  * Kick, Stab and Brawl. The Flag has a "FlagCloth" anchor where a waving cloth is added here. The
@@ -118,7 +118,7 @@ function load(rank: Rank, uniform: AvatarId, quiet = false): Promise<GLTF> {
       if (LOW_QUALITY) await lighten(gltf);
       return gltf;
     };
-    p = quiet ? run() : tracked(405_000, run);
+    p = quiet ? run() : tracked(441_000, run);
     // A failed download may be tried again the next time the piece is needed.
     p.catch(() => cache.delete(path));
     cache.set(path, p);
@@ -127,7 +127,7 @@ function load(rank: Rank, uniform: AvatarId, quiet = false): Promise<GLTF> {
 }
 
 /** Triangles kept per piece on phones and other low-quality devices. */
-const LOW_TRIANGLES = 3000;
+const LOW_TRIANGLES = 4500;
 
 /** Smaller texture for low quality; the full-size picture is released. */
 function shrink(t: THREE.Texture, size: number): THREE.Texture {
