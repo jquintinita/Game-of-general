@@ -3677,6 +3677,19 @@ body,
   .google-button {
     zoom: calc(1 / var(--shrink));
   }
+  /* How to play is long: a slim heading leaves more room for the rules. */
+  .modal-full .modal-head {
+    padding: 9px 0 5px;
+  }
+  .modal-full .modal-head h2 {
+    font-size: 1.15rem;
+  }
+  .modal-full .modal-head .icon-btn {
+    margin-block: -3px;
+  }
+  .modal-full .rules .lede {
+    font-size: 0.98rem;
+  }
   /* Small print would become too small. */
   .rules {
     font-size: 0.98rem;
