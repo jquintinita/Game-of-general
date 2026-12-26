@@ -31,6 +31,7 @@ RIFLE, FLAG, SPY = bool(S.get("rifle")), bool(S.get("flagpole")), RANK == "spy"
 
 # --------------------------------------------- what is kept, and which bone moves it
 COMMANDER = RANK == "commander"
+WIDE = False                       # set by gog_lowpoly.py: broad shoulders and a big head change a few moves
 BOTH, BAKED, LIGHT = 1, 0, 2       # in both meshes / only baked / only in the light mesh
 keep, bone = [None], ["head"]
 KEEP, BONE, GRIP = [], [], {}
@@ -560,8 +561,11 @@ def animate(rig, J):
         turns for the arm and forearm; hand is an extra turn of the hand itself."""
         a, e = J["arm." + q]
         h = J["hand." + q][1]
-        l1, l2 = (e - a).length, (h - e).length
         T = Vector(target) - a
+        if WIDE and hand is not None:      # the turned hand itself, not the wrist, ends up at the target
+            w = J["hand." + q][0]
+            T, h = T - hand @ (h - w), w
+        l1, l2 = (e - a).length, (h - e).length
         D = min(max(T.length, abs(l1 - l2) + .05), (l1 + l2) * .995)
         u = T.normalized()
         c = (l1 * l1 + D * D - l2 * l2) / (2 * l1 * D)
@@ -632,6 +636,10 @@ def animate(rig, J):
         aim = lambda k: {**stance, **body(7 - 3 * k, 0, 10), **head(0, 0, -8),
                          **HR(-1.45, -.95 + .28 * k, 3.75, pole=(-.7, 1, .1), hand=E(86 + 4 * k)),
                          **HL(-.75, -2.2 + .28 * k, 3.95, pole=(.9, 0, -.7))}
+        if WIDE:            # turned side-on, so that the other hand reaches the barrel
+            aim = lambda k: {**stance, **body(6 - 3 * k, 0, -44), **head(0, 0, 40),
+                             **HR(-1.20 - .14 * k, -1.42 + .14 * k, 4.05, pole=(-.8, 1, -.1), hand=E(0, 0, 50) @ E(86 + 4 * k)),
+                             **HL(-.22 - .14 * k, -2.18 + .14 * k, 4.10, pole=(.9, 0, -.7))}
         attack = [(1, {}), (6, aim(0))]
     elif FLAG:
         aim = lambda k: {**stance, **body(6, 0, 6), **HR(-1.75, -1.35 - .3 * k, 4.7, hand=E(16 + 8 * k)),
@@ -651,7 +659,7 @@ def animate(rig, J):
         gR = HR(-1.6, -1.25, 4.35, hand=E(hold))
         jR = HR(-1.15, -2.55, 4.75, hand=E(hold + 22))
         hR = HR(-.7, -2.45, 5.1, hand=E(hold + 26, 0, -18))
-        wR = HR(-2.35, -.5, 5.2, hand=E(hold - 30))
+        wR = HR(-2.75, -.5, 4.9, hand=E(hold - 30, -7)) if WIDE else HR(-2.35, -.5, 5.2, hand=E(hold - 30))
     else:
         gR, jR = HR(-.95, -1.75, 4.9, pole=(-.8, .2, -1)), HR(-.45, -3.0, 5.4)
         hR, wR = HR(.25, -2.6, 5.5, pole=(-1, 0, -.2)), HR(-2.9, .3, 6.2, pole=(-1, 0, -.4))
@@ -676,7 +684,7 @@ def animate(rig, J):
     if held:        # with something in the right hand the left one salutes across the chest
         sal = {**HL(-.35, -1.75, 4.75, pole=(1, 0, -.5)), **head(-3), **HR(R0.x, R0.y, R0.z, hand=E())}
     else:
-        sal = {**HR(-1.42, -1.42, 7.75, pole=(-1, .25, -.45)), **head(-3)}
+        sal = {**(HR(-1.66, -1.05, 7.95, pole=(-1, .1, -.3)) if WIDE else HR(-1.42, -1.42, 7.75, pole=(-1, .25, -.45))), **head(-3)}
     action("Salute", [(1, {}), (8, sal), (30, sal), (38, {})])
     down = {**body(-82, up=(0, 1.2, -1.9)), **legs(70, 10, 78, 6), **head(-12, 0, 14), **HL(2.9, .2, 4.4), **HR(-2.9, .2, 4.4)}
     action("Death", [(1, {}), (6, body(-12), HL(2.8, -1, 4.6), HR(-2.8, -1, 4.6)), (24, down), (36, down)])
