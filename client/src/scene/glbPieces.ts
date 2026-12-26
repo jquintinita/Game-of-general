@@ -196,7 +196,8 @@ export interface GlbInstance {
   root: THREE.Group;
   mixer: THREE.AnimationMixer;
   materials: THREE.MeshStandardMaterial[];
-  play(name: ClipName, opts?: { once?: boolean; fade?: number }): void;
+  /** `speed` is the pace of the clip (1 = as made in Blender). */
+  play(name: ClipName, opts?: { once?: boolean; fade?: number; speed?: number }): void;
   current: ClipName | null;
   /** Per-frame extras: the flag cloth waving, the pistol and knife shown only while used. */
   tick(t: number, phase: number): void;
@@ -271,11 +272,11 @@ function instantiate(gltf: GLTF): GlbInstance {
     materials,
     current: null,
     play(name, opts = {}) {
-      if (inst.current === name) return;
       const next = actions.get(name);
-      if (!next) return;
+      if (next) next.timeScale = opts.speed ?? 1;
+      if (!next || inst.current === name) return;
       const prev = inst.current ? actions.get(inst.current) : undefined;
-      next.reset();
+      next.reset(); // keeps the pace
       next.setLoop(opts.once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
       next.clampWhenFinished = !!opts.once;
       next.play();
