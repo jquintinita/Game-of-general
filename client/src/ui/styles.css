@@ -1612,6 +1612,9 @@ body,
 }
 
 /* Board theme picker. */
+.slide-btn {
+  display: none;
+}
 .theme-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
@@ -2880,8 +2883,20 @@ body,
   padding: 0 0 0 0.2em;
   letter-spacing: 0.2em;
 }
-.lobby-home .map-pick {
+.lobby-home > .lounge-open {
+  flex-wrap: wrap;
+  gap: 2px 8px;
   width: min(420px, 100%);
+  min-height: 50px;
+  padding-block: 7px;
+}
+/* The last message, on its own line. */
+.lobby-home .lounge-last {
+  flex: 0 0 100%;
+  text-align: left;
+}
+.lobby-home .lounge-last:empty {
+  display: none;
 }
 .lobby-home .map-pick .field-label {
   font-size: 0.62rem;
@@ -2961,9 +2976,6 @@ body,
   .lobby-home .map-pick-name {
     font-size: 1rem;
   }
-  .ui-root .lobby-home .map-pick {
-    width: 186px;
-  }
   .lobby-home .map-pick-change {
     display: none;
   }
@@ -3019,11 +3031,15 @@ body,
     min-height: clamp(48px, 9.6vh, 78px);
     font-size: clamp(1.5rem, 4vh, 2.1rem);
   }
-  .lobby-home .map-pick {
-    left: var(--edge);
-    bottom: calc(var(--foot) + var(--safe-bottom) + 3.4vh);
-    width: min(24vw, 320px);
-    background: rgba(12, 14, 9, 0.85);
+  .lobby-home > .lounge-open {
+    left: 10px;
+    bottom: calc(var(--foot) + var(--safe-bottom) + 14px);
+    width: min(24%, 330px);
+  }
+  /* Opens from its own side, so the ways to play stay in view. */
+  .lobby-home ~ .lounge {
+    left: 10px;
+    right: auto;
   }
   .lobby-foot {
     left: 0;
@@ -3183,8 +3199,20 @@ body,
     min-height: 42px;
     font-size: 1.35rem;
   }
-  .lobby-home .map-pick {
+  .lobby-home > .lounge-open {
     bottom: calc(var(--foot) + 5px);
+    width: 178px;
+    min-height: 34px;
+    padding-inline: 11px;
+    gap: 6px;
+    border-image-width: 11px;
+    font-size: 0.86rem;
+  }
+  .lobby-home .lounge-count {
+    font-size: 0.68rem;
+  }
+  .lobby-home .lounge-last {
+    display: none;
   }
 
   /* The room code on the left, what to do with it on the right. */
@@ -3506,7 +3534,7 @@ body,
     display: none;
   }
 }
-@media (min-width: 740px) and (max-width: 999px) and (max-height: 500px) {
+@media (min-width: 640px) and (max-width: 999px) and (max-height: 500px) {
   .profile-grid,
   .board-grid {
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
@@ -3566,17 +3594,8 @@ body,
     gap: 9px;
     font-size: 1.15rem;
   }
-  .lobby-main .lounge-open {
-    padding-inline: 14px;
-  }
-  .lobby-main .lounge-count {
-    font-size: 0.68rem;
-  }
   .lobby-home .code-input {
     min-height: 32px;
-  }
-  .ui-root .lobby-home .map-pick {
-    width: 152px;
   }
   .lobby-home .map-pick-thumb {
     width: 38px;
@@ -3683,7 +3702,7 @@ body,
   }
   .player-card,
   .lobby-main,
-  .lobby-home .map-pick {
+  .lobby-home > .lounge-open {
     width: min(320px, 100%);
   }
   /* In the top left corner, beside the settings button, with the title below. */
@@ -3722,5 +3741,100 @@ body,
   }
   .lobby-foot .link-btn {
     font-size: 0.82rem;
+  }
+}
+
+/* Windows, cards and full pages on phones: the same design, drawn smaller. */
+@media (min-aspect-ratio: 1/1) and (max-height: 500px), (max-aspect-ratio: 1/1) and (max-width: 700px) {
+  :root {
+    --shrink: 0.8;
+  }
+  .modal,
+  .lounge,
+  .waiting-card,
+  .result-card,
+  .draw-offer,
+  .invite-card,
+  .profile-wrap {
+    zoom: var(--shrink);
+  }
+  .move-log > *,
+  .chat-log > * {
+    zoom: 0.86;
+  }
+  /* Text fields stay at 16px, or an iPhone zooms the whole page in while typing. */
+  .modal .input,
+  .lounge .input,
+  .profile-wrap .input {
+    font-size: calc(1rem / var(--shrink));
+  }
+  /* Google draws its own button and needs it at full size. */
+  .google-button {
+    zoom: calc(1 / var(--shrink));
+  }
+  /* Small print would become too small. */
+  .rules {
+    font-size: 0.98rem;
+  }
+  .modal .small,
+  .profile-wrap .small,
+  .waiting-card .small,
+  .result-card .small,
+  .rank-name small,
+  .theme-place,
+  .lounge-note {
+    font-size: 0.88rem;
+  }
+}
+@media (max-aspect-ratio: 1/1) and (max-width: 700px) {
+  .lounge {
+    bottom: max(calc(8px + var(--safe-bottom)), calc(var(--keyboard) / var(--shrink) + 4px));
+  }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  .lounge {
+    bottom: max(calc(8px + var(--safe-bottom) / 2), calc(var(--keyboard) / var(--shrink) + 4px));
+  }
+}
+
+/* Choosing the map on a phone: one row that slides sideways, by a swipe or the arrows. */
+@media (min-aspect-ratio: 1/1) and (max-height: 500px), (max-aspect-ratio: 1/1) and (max-width: 700px) {
+  .theme-slider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .slide-btn {
+    display: grid;
+    flex: none;
+    font-size: 1.8rem;
+  }
+  .slide-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .theme-grid {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    padding: 3px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    touch-action: pan-x;
+  }
+  .theme-grid::-webkit-scrollbar {
+    display: none;
+  }
+  .ui-root .theme-card {
+    flex: 0 0 200px;
+    scroll-snap-align: center;
+  }
+  .theme-name,
+  .theme-place {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }

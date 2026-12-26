@@ -218,24 +218,24 @@ export function Lobby({ onRules }: { onRules: () => void }) {
             </div>
           </>
         )}
-        <ChatBar />
+        {!queued && (
+          <button className="map-pick" onClick={() => setPicking(true)} aria-label={`Map: ${mapInfo.name}. Change map`}>
+            {map === 'classic' ? (
+              <span className="map-pick-thumb theme-thumb-classic" aria-hidden="true" />
+            ) : (
+              <img className="map-pick-thumb" src={`${import.meta.env.BASE_URL}themes/thumbs/${map}.webp`} alt="" />
+            )}
+            <span className="map-pick-text">
+              <span className="field-label">Map for your game</span>
+              <span className="map-pick-name">{mapInfo.name}</span>
+            </span>
+            <span className="map-pick-change">Change</span>
+          </button>
+        )}
         {!connected && <p className="conn-note">Disconnected — reconnecting…</p>}
       </div>
 
-      {!queued && (
-        <button className="map-pick" onClick={() => setPicking(true)} aria-label={`Map: ${mapInfo.name}. Change map`}>
-          {map === 'classic' ? (
-            <span className="map-pick-thumb theme-thumb-classic" aria-hidden="true" />
-          ) : (
-            <img className="map-pick-thumb" src={`${import.meta.env.BASE_URL}themes/thumbs/${map}.webp`} alt="" />
-          )}
-          <span className="map-pick-text">
-            <span className="field-label">Map for your game</span>
-            <span className="map-pick-name">{mapInfo.name}</span>
-          </span>
-          <span className="map-pick-change">Change</span>
-        </button>
-      )}
+      <ChatBar />
 
       <nav className="lobby-foot">
         <button className="link-btn" onClick={onRules}>
