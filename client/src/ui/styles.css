@@ -70,6 +70,11 @@
   box-sizing: border-box;
 }
 
+html {
+  /* iPhones otherwise enlarge some lines of text by themselves. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 html,
 body,
 #root {
@@ -2739,8 +2744,10 @@ body,
   border: 1px solid #b98a42;
   border-radius: 6px;
 }
+/* Out of the flow: iPhones otherwise stretch the square to the picture's own height. */
 .portrait > img:first-child {
-  display: block;
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   border-radius: 5px;
@@ -2761,7 +2768,10 @@ body,
   gap: 10px;
 }
 .board-figure {
-  width: 34px;
+  /* 20px on the screen, also where phones shrink the page. */
+  width: calc(20px / var(--shrink, 1));
+  height: calc(20px / var(--shrink, 1));
+  border-radius: 4px;
 }
 .profile-panel .avatar-pick {
   margin-bottom: 14px;
