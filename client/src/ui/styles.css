@@ -638,6 +638,11 @@ body,
   color: #ffd2c8;
   animation: slide-down 0.3s ease;
 }
+/* In a game the sign sits below the bar at the top, so it never covers the title or the clock. */
+.ui-root:has(.setup-top, .topbar) .conn-banner {
+  top: calc(var(--safe-top) + 112px);
+  white-space: nowrap;
+}
 
 .notices {
   position: absolute;
@@ -1326,6 +1331,11 @@ body,
 .gameover {
   border-image: radial-gradient(ellipse at center, rgba(6, 7, 5, 0.25) 0%, rgba(6, 7, 5, 0.7) 100%) var(--bleed);
   animation: fade-in 0.5s ease;
+  place-items: safe center;
+}
+/* The card covers the board, so there is nothing to look around at. */
+.ui-root:has(.gameover) .cam-dock {
+  display: none;
 }
 .result-card {
   position: relative;
@@ -1640,9 +1650,6 @@ body,
   }
   /* Smallest phones: names matter more than the commander pictures. */
   .chip-avatar {
-    display: none;
-  }
-  .setup-bottom .btn-ghost {
     display: none;
   }
 }
@@ -2000,9 +2007,6 @@ body,
   padding: 0 12px;
   background: rgba(20, 23, 15, 0.9);
 }
-.chat-input:disabled {
-  opacity: 0.6;
-}
 .chat-badge {
   position: absolute;
   top: -3px;
@@ -2133,6 +2137,15 @@ body,
   }
   .has-chat .notices {
     bottom: calc(126px + var(--safe-bottom));
+  }
+}
+/* The chat goes to the very bottom, and the result card stays above it with its buttons. */
+@media (max-width: 1040px) and (min-height: 501px) {
+  .has-chat:has(.gameover) .chat {
+    bottom: calc(10px + var(--safe-bottom));
+  }
+  .has-chat:has(.chat) .gameover {
+    padding-bottom: calc(66px + var(--safe-bottom));
   }
 }
 .ui-root .chat.over-keyboard {
@@ -3523,9 +3536,6 @@ body,
   .result-card .btn-row .btn {
     padding: 0 6px 1px;
     font-size: 1.05rem;
-  }
-  .ui-root:has(.gameover) .cam-dock {
-    display: none;
   }
 }
 @media (min-width: 640px) and (max-width: 999px) and (max-height: 500px) {

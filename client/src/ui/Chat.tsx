@@ -141,69 +141,71 @@ export function Chat({ view }: { view: RoomView }) {
         )}
       </div>
 
-      <div
-        className={`chat ${keyboard ? 'over-keyboard' : ''}`}
-        style={{ '--keyboard': `${keyboard}px` } as CSSProperties}
-      >
-        {open && (
-          <section className="chat-log panel" aria-label="Chat messages">
-            <div className="chat-log-head">
-              <span className="field-label">Chat</span>
-              <button className="link-btn" onClick={toggleMute} aria-pressed={muted}>
-                {muted ? 'Unmute' : 'Mute'} opponent
-              </button>
-            </div>
-            <ol ref={list} className="chat-list">
-              {lines.length === 0 && <li className="chat-empty">{muted ? `${name} is muted` : 'No messages yet'}</li>}
-              {lines.map((m) => (
-                <li key={m.id}>
-                  <span className={`team-dot ${TEAM[m.player]}`} />
-                  <span className="chat-line">
-                    <b>{m.player === me ? 'You' : name}</b> {m.text}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </section>
-        )}
-        <form className="chat-bar" onSubmit={submit}>
-          <button
-            type="button"
-            className={`icon-btn panel-btn ${open ? 'is-on' : ''}`}
-            onClick={() => setOpen(!open)}
-            aria-expanded={open}
-            aria-label={`${open ? 'Hide' : 'Show'} chat messages${unread ? `, ${unread} new` : ''}`}
-            title={open ? 'Hide messages' : 'Show messages'}
-          >
-            <ChatIcon />
-            {unread > 0 && <span className="chat-badge">{unread}</span>}
-          </button>
-          <input
-            ref={input}
-            className="input chat-input"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onFocus={() => setTyping(true)}
-            onBlur={() => setTyping(false)}
-            maxLength={CHAT_MAX}
-            placeholder={gone ? 'Opponent has left' : 'Say something…'}
-            disabled={gone}
-            aria-label="Chat message"
-            autoComplete="off"
-            enterKeyHint="send"
-          />
-          {/* Keeps the keyboard up on phones until the message has gone. */}
-          <button
-            className="icon-btn panel-btn"
-            onPointerDown={(e) => e.preventDefault()}
-            disabled={gone || sending || !text.trim()}
-            aria-label="Send"
-            title="Send"
-          >
-            <SendIcon />
-          </button>
-        </form>
-      </div>
+      {/* Nobody is there to answer any more. */}
+      {!gone && (
+        <div
+          className={`chat ${keyboard ? 'over-keyboard' : ''}`}
+          style={{ '--keyboard': `${keyboard}px` } as CSSProperties}
+        >
+          {open && (
+            <section className="chat-log panel" aria-label="Chat messages">
+              <div className="chat-log-head">
+                <span className="field-label">Chat</span>
+                <button className="link-btn" onClick={toggleMute} aria-pressed={muted}>
+                  {muted ? 'Unmute' : 'Mute'} opponent
+                </button>
+              </div>
+              <ol ref={list} className="chat-list">
+                {lines.length === 0 && <li className="chat-empty">{muted ? `${name} is muted` : 'No messages yet'}</li>}
+                {lines.map((m) => (
+                  <li key={m.id}>
+                    <span className={`team-dot ${TEAM[m.player]}`} />
+                    <span className="chat-line">
+                      <b>{m.player === me ? 'You' : name}</b> {m.text}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          <form className="chat-bar" onSubmit={submit}>
+            <button
+              type="button"
+              className={`icon-btn panel-btn ${open ? 'is-on' : ''}`}
+              onClick={() => setOpen(!open)}
+              aria-expanded={open}
+              aria-label={`${open ? 'Hide' : 'Show'} chat messages${unread ? `, ${unread} new` : ''}`}
+              title={open ? 'Hide messages' : 'Show messages'}
+            >
+              <ChatIcon />
+              {unread > 0 && <span className="chat-badge">{unread}</span>}
+            </button>
+            <input
+              ref={input}
+              className="input chat-input"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onFocus={() => setTyping(true)}
+              onBlur={() => setTyping(false)}
+              maxLength={CHAT_MAX}
+              placeholder="Say something…"
+              aria-label="Chat message"
+              autoComplete="off"
+              enterKeyHint="send"
+            />
+            {/* Keeps the keyboard up on phones until the message has gone. */}
+            <button
+              className="icon-btn panel-btn"
+              onPointerDown={(e) => e.preventDefault()}
+              disabled={sending || !text.trim()}
+              aria-label="Send"
+              title="Send"
+            >
+              <SendIcon />
+            </button>
+          </form>
+        </div>
+      )}
     </>
   );
 }
