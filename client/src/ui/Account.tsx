@@ -181,8 +181,7 @@ export function AccountCard({ account, onOpen }: { account: AccountView; onOpen:
       <div className="player-text">
         <span className="player-name">{account.name}</span>
         <span className="player-rank">
-          {info.name} · {account.rating}
-          <span className="player-points"> points</span>
+          {info.name} · {account.rating} points
         </span>
       </div>
       <button className="btn btn-primary btn-small" onClick={onOpen}>

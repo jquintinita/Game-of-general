@@ -50,13 +50,18 @@
   --util-w: 0px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  /* The camera notch and round corners of a phone held sideways. */
-  --safe-left: env(safe-area-inset-left, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
+  /* The camera notch and round corners of a phone held sideways. See edges.ts. */
+  --safe-left: 0px;
+  --safe-right: 0px;
   /* What is left between them. */
   --room: calc(100vw - var(--safe-left) - var(--safe-right));
   /* Paints a shade past its box, over the strips beside the notch: border-image: <gradient> var(--bleed). */
   --bleed: fill 0 / 0 / 0 var(--safe-right) 0 var(--safe-left);
+}
+
+:root.edge-to-edge {
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 }
 
 *,
@@ -2938,15 +2943,22 @@ body,
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .player-points {
-    display: none;
+  /* The rank gets a line of its own under the name and the button, for the long ones. */
+  .player-card.has-badge .player-text {
+    display: contents;
+  }
+  .player-card.has-badge .player-badge {
+    grid-row: 1 / 4;
+  }
+  .player-card.has-badge .player-rank {
+    grid-area: 2 / 2 / 3 / 4;
   }
   .player-badge {
     width: 70px;
     height: 76px;
   }
   .player-card .btn-small {
-    min-height: 32px;
+    min-height: 28px;
     padding: 0 7px 1px;
     font-size: 0.86rem;
   }
@@ -3175,16 +3187,31 @@ body,
   }
 
   .lobby-home {
-    --foot: 27px;
+    /* The links stand just above the line at the bottom of an iPhone. */
+    --foot: calc(26px + var(--safe-bottom) / 2);
+  }
+  .lobby-home .title {
+    top: 4px;
+  }
+  .lobby-home .title .sign {
+    height: min(20vh, calc(var(--room) * 0.112));
+  }
+  .lobby-home .player-card,
+  .utility.in-lobby {
+    top: 8px;
+  }
+  .lobby-foot {
+    height: var(--foot);
+    padding-bottom: calc(var(--safe-bottom) / 2);
   }
   .lobby-main {
-    bottom: calc(var(--foot) + var(--safe-bottom) + 6px);
-    padding: 12px 16px 13px;
-    gap: 8px;
+    bottom: calc(var(--foot) + 5px);
+    padding: 11px 16px 12px;
+    gap: 7px;
   }
   .lobby-home .lobby-actions {
-    gap: 7px;
-    padding-bottom: 9px;
+    gap: 6px;
+    padding-bottom: 7px;
   }
   .lobby-main .btn {
     min-height: 37px;
@@ -3195,10 +3222,10 @@ body,
     letter-spacing: 0.02em;
   }
   .lobby-main .ranked-btn {
-    min-height: 46px;
+    min-height: 44px;
   }
   .lobby-home .map-pick {
-    bottom: calc(var(--foot) + var(--safe-bottom) + 6px);
+    bottom: calc(var(--foot) + 5px);
   }
 
   /* The room code on the left, what to do with it on the right. */
@@ -3490,7 +3517,7 @@ body,
   /* Result: the sign on the left, the rest on the right. */
   .result-card {
     width: min(700px, calc(100% - 100px));
-    padding: 20px 28px;
+    padding: 15px 28px 17px;
     grid-template-columns: 1.1fr 1fr;
     align-items: center;
     gap: 6px 26px;
@@ -3506,9 +3533,19 @@ body,
     height: auto;
     max-height: 200px;
   }
+  .gameover {
+    padding-block: 8px;
+  }
+  .result-card .eyebrow {
+    display: none;
+  }
   .result-card .points-badge {
-    width: 56px;
-    height: 56px;
+    width: 50px;
+    height: 50px;
+    margin-bottom: 0;
+  }
+  .result-card .small {
+    font-size: 0.72rem;
   }
   .result-card .btn-lg {
     min-height: 46px;

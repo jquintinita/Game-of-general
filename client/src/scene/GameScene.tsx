@@ -207,10 +207,10 @@ function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
   useEffect(() => {
     if (side !== null) return;
     const cam = camera as THREE.PerspectiveCamera;
-    const [x, y] = portrait ? [0, 0.14 * height] : [0.2 * width, -0.06 * height];
+    const [x, y] = portrait ? [0, 0.14 * height] : [0.17 * width, (short ? -0.045 : -0.06) * height];
     cam.setViewOffset(width, height, x, y, width, height);
     return () => cam.clearViewOffset();
-  }, [camera, side, portrait, width, height]);
+  }, [camera, side, portrait, short, width, height]);
 
   useEffect(() => {
     // Snap on side change (new game) and when the controls are ready; each game starts fixed.
