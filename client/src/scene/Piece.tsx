@@ -14,7 +14,9 @@ import {
   WALK_IN,
   meleeBlows,
   type FightStyle,
-  HOP_DUR,
+  GAITS,
+  SALUTE_DUR,
+  STRIDE,
   T_DEATH,
   T_END,
   T_IMPACT,
@@ -23,6 +25,7 @@ import {
   easeInOut,
   easeOut,
   easeOutBounce,
+  easeWalk,
   hash01,
   now,
   setHover,
@@ -80,6 +83,8 @@ export interface PieceItem {
   /** Stagger index for the setup drop-in, or undefined for none. */
   drop?: number;
   interactive: boolean;
+  /** May salute now: see `maySalute` in Pieces.tsx. */
+  salutes?: boolean;
   /** Size multiplier (captured pieces stand smaller beside the board). */
   size?: number;
 }
@@ -95,6 +100,9 @@ const FLIP_DUR = 0.9;
 /** Pivot distance for leaning/toppling: the base rim. */
 const RIM = MODEL.baseR - 0.01;
 const TURN_SPEED = 11;
+/** The attacker's blow starts this long before it lands, and the winner walks in for this long. */
+const STRIKE = 0.2;
+const STEP_IN = 0.6;
 
 /** Shortest signed angle from a to b. */
 function angleTo(a: number, b: number): number {
@@ -253,6 +261,8 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     transparent: false,
     /** Next idle fidget time (0 = not scheduled yet), and the one playing now. */
     fidgetAt: 0,
+    /** The walk to a new square that this piece is on (setup swaps). */
+    trip: null as null | { fx: number; fz: number; tx: number; tz: number; start: number; dur: number },
     fidget: null as null | { kind: Fidget; start: number; dur: number; dir: number },
   }).current;
 
@@ -288,6 +298,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     if (st.epoch !== anim.epoch) {
       st.epoch = anim.epoch;
       if (!ev) {
+        st.trip = null;
         st.cx = tx;
         st.cz = tz;
       }
@@ -300,22 +311,31 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     let flash = 0;
     let yawTarget = home;
     let clip: ClipName = 'Idle';
+    let pace = 1; // of the Move clip
 
     if (ev && t >= ev.start) {
       const e = t - ev.start;
       const moveYaw = Math.atan2(ev.tx - ev.fx, ev.tz - ev.fz);
-      if (ev.kind === 'hop') {
-        const u = clamp01(e / HOP_DUR);
-        const k = easeInOut(u);
+      if (ev.kind === 'move') {
+        const gait = ev.gait ?? 'walk';
+        const { dur } = GAITS[gait];
+        const u = clamp01(e / dur);
+        const k = gait === 'jump' ? easeInOut(u) : easeWalk(u);
         st.cx = ev.fx + (ev.tx - ev.fx) * k;
         st.cz = ev.fz + (ev.tz - ev.fz) * k;
-        // Hop with a little marching waddle.
         const s = Math.sin(Math.PI * u);
-        y = s * 0.34 + Math.abs(Math.sin(u * Math.PI * 3)) * 0.04 * s;
-        roll = Math.sin(u * Math.PI * 3) * 0.14 * s;
-        tilt = s * 0.12;
-        if (e < HOP_DUR + 0.2) yawTarget = moveYaw;
-        if (e < HOP_DUR) clip = 'Move';
+        if (gait === 'jump') {
+          y = s * 0.34 + Math.abs(Math.sin(u * Math.PI * 3)) * 0.04 * s;
+          roll = Math.sin(u * Math.PI * 3) * 0.14 * s;
+          tilt = s * 0.12;
+        } else {
+          pace = 1 / dur / STRIDE;
+          if (gait === 'run') tilt = Math.min(1, s * 2) * 0.16;
+        }
+        if (e < dur) {
+          clip = 'Move';
+          yawTarget = moveYaw;
+        } else if (gait === 'salute' && it.salutes && e < dur + SALUTE_DUR) clip = 'Salute';
       } else {
         flash = Math.max(0, 1 - Math.abs(e - T_IMPACT) / 0.16);
         const style = ev.style ?? 'shoot';
@@ -351,29 +371,37 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
           tilt = kick * 0.16 - hit * 0.16;
           if (e > WALK_IN) y = Math.abs(Math.sin(e * 8 + (self ? 0 : 1))) * 0.025;
           yawTarget = self ? moveYaw : moveYaw + Math.PI;
-          if (self && e < WALK_IN) clip = 'Move';
-          else if (!self && e < WALK_IN + DEFENDER_DELAY) clip = 'Idle';
+          if (self && e < WALK_IN) {
+            clip = 'Move';
+            pace = MELEE_FRAC / WALK_IN / STRIDE;
+          } else if (!self && e < WALK_IN + DEFENDER_DELAY) clip = 'Idle';
           else clip = fightClip(melee, it.rank);
         } else if (ev.kind === 'attack') {
-          // Charge in leaning forward, recoil, then either take the square or fall where it stands.
+          // Run in leaning forward, strike, recoil, then either take the square or fall where it stands.
           let f: number;
           const charge = clamp01((e - FIRE_DUR) / (T_IMPACT - FIRE_DUR));
           const f0 = melee ? MELEE_FRAC : 0.12;
-          if (e < T_IMPACT) f = f0 + (CLASH_FRAC - f0) * easeIn(charge);
+          if (e < T_IMPACT) f = f0 + (CLASH_FRAC - f0) * charge * charge;
           else if (e < T_DEATH) f = CLASH_FRAC - 0.08 * easeOut(clamp01((e - T_IMPACT) / 0.15));
           else if (ev.survives)
-            f = CLASH_FRAC - 0.08 + (1 - CLASH_FRAC + 0.08) * easeInOut(clamp01((e - T_DEATH) / 0.4));
+            f = CLASH_FRAC - 0.08 + (1 - CLASH_FRAC + 0.08) * easeWalk(clamp01((e - T_DEATH) / STEP_IN));
           else f = CLASH_FRAC - 0.08;
           st.cx = ev.fx + (ev.tx - ev.fx) * f;
           st.cz = ev.fz + (ev.tz - ev.fz) * f;
-          y = e < T_IMPACT ? Math.sin(Math.PI * charge) * 0.16 : 0;
           if (e < T_IMPACT) tilt = easeIn(charge) * 0.42;
           else
             tilt =
               0.42 * (1 - easeOut(clamp01((e - T_IMPACT) / 0.3))) -
               Math.sin(Math.PI * clamp01((e - T_IMPACT) / 0.3)) * 0.1;
           if (e < T_END + 0.3) yawTarget = moveYaw;
-          if (e < T_END) clip = melee ? fightClip(melee, it.rank) : 'Attack';
+          if (e < T_IMPACT - STRIKE) {
+            clip = 'Move';
+            pace = 2.4;
+          } else if (e < T_DEATH || !ev.survives) clip = fightClip(melee ?? 'box', it.rank);
+          else if (e < T_DEATH + STEP_IN) {
+            clip = 'Move'; // walks onto the square it won
+            pace = (1 - CLASH_FRAC + 0.08) / STEP_IN / STRIDE;
+          }
         } else {
           // Defender: turns to face the attacker, braces, knocked back slightly at impact.
           const kb = e > T_IMPACT ? Math.sin(Math.PI * clamp01((e - T_IMPACT) / 0.3)) * 0.12 : 0;
@@ -397,19 +425,33 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     } else if (it.ghost) {
       fade = 0; // dead and its event is gone
     } else {
-      const k = Math.min(1, dt * 9);
-      const dxs = tx - st.cx;
-      const dzs = tz - st.cz;
-      st.cx += dxs * k;
-      st.cz += dzs * k;
-      // Arc over other pieces while sliding to a new square (setup swaps), with a waddle.
-      const dist = Math.hypot(dxs, dzs);
-      y = Math.min(dist, 1.2) * 0.45;
-      if (dist > 0.05) roll = Math.sin(t * 22) * Math.min(dist, 1) * 0.12;
+      // Walk to a new square (setup swaps), a little to the right so that two soldiers pass each other.
+      let trip = st.trip;
+      const way = Math.hypot(tx - st.cx, tz - st.cz);
+      if (trip ? trip.tx !== tx || trip.tz !== tz : way > 0.02)
+        st.trip = trip = { fx: st.cx, fz: st.cz, tx, tz, start: t, dur: Math.min(1.3, 0.35 + way * 0.4) };
+      if (trip) {
+        const dxs = tx - trip.fx;
+        const dzs = tz - trip.fz;
+        const len = Math.hypot(dxs, dzs) || 1;
+        const u = clamp01((t - trip.start) / trip.dur);
+        const k = easeWalk(u);
+        const side = (Math.sin(Math.PI * k) * 0.28) / len;
+        st.cx = trip.fx + dxs * k - dzs * side;
+        st.cz = trip.fz + dzs * k + dxs * side;
+        if (u < 1) {
+          clip = 'Move';
+          pace = Math.min(4, len / trip.dur / STRIDE);
+          yawTarget = Math.atan2(dxs, dzs);
+        } else st.trip = null;
+      } else {
+        st.cx = tx;
+        st.cz = tz;
+      }
 
       // Now and then an idle soldier looks around, salutes, hops or marks time.
       if (st.fidgetAt === 0) st.fidgetAt = t + 2 + Math.random() * 10;
-      const busy = dist > 0.05 || selRef.current || st.hovered;
+      const busy = !!st.trip || selRef.current || st.hovered;
       if (!st.fidget && !busy && t >= st.fidgetAt) {
         let r = Math.random();
         let pick = FIDGETS[0];
@@ -417,6 +459,7 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
           pick = fdg;
           if ((r -= fdg[1]) < 0) break;
         }
+        if (pick[0] === 'salute' && !it.salutes) pick = FIDGETS[0];
         st.fidget = { kind: pick[0], start: t, dur: pick[2], dir: Math.random() < 0.5 ? -1 : 1 };
       }
       const fg = st.fidget;
@@ -462,7 +505,8 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     // Selection lift and hover nudge.
     const sel = selRef.current;
     const targetLift = sel ? 0.28 + Math.sin(t * 4) * 0.04 : st.hovered && it.interactive ? 0.08 : 0;
-    st.lift += (targetLift - st.lift) * Math.min(1, dt * 10);
+    // Put the feet down at once before walking off.
+    st.lift += (targetLift - st.lift) * Math.min(1, dt * (clip === 'Move' ? 24 : 10));
 
     r.position.set(st.cx, y + st.lift, st.cz);
 
@@ -502,8 +546,8 @@ export const Piece = memo(function Piece({ item, selected, viewer }: Props) {
     if (hg0) hg0.root.visible = useHiddenGlb;
     const g = useGlb ? g0 : useHiddenGlb ? hg0 : null;
     if (g) {
-      if (clip === 'Idle' && sel && !ev) clip = 'Salute';
-      g.play(clip, { once: clip === 'Attack' || clip === 'Salute' });
+      if (clip === 'Idle' && sel && !ev && it.salutes) clip = 'Salute';
+      g.play(clip, { once: clip === 'Attack' || clip === 'Salute', speed: clip === 'Move' ? pace : 1 });
       g.mixer.update(dt);
       g.tick(t, variant.phase);
     }

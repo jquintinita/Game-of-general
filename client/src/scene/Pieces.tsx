@@ -7,10 +7,12 @@ import {
   now,
   hash01,
   meleeBlows,
+  pickGait,
   T_DEATH,
   T_END,
   T_IMPACT,
-  HOP_DUR,
+  GAITS,
+  SALUTE_DUR,
   CLASH_FRAC,
   MELEE_FRAC,
   RANDOM_STYLES,
@@ -44,18 +46,22 @@ const LOBBY: PieceItem[] = [
  * rendered (ghosts) until their death animation ends.
  */
 function startMoveEvents(lm: LastMove, prev: RoomView): PieceItem[] {
-  anim.events.clear();
+  const t0 = now();
+  // A quick answer must not cut short the move before it.
+  for (const [id, ev] of anim.events) {
+    if (ev.kind !== 'move' || t0 > ev.start + GAITS[ev.gait ?? 'walk'].dur + SALUTE_DUR) anim.events.delete(id);
+  }
   anim.epoch++;
   clearScheduled();
-  const t0 = now();
   const [fx0, , fz0] = squareToWorld(lm.from.x, lm.from.y);
   const [tx, , tz] = squareToWorld(lm.to.x, lm.to.y);
   const base = { fx: fx0, fz: fz0, tx, tz, start: t0 };
 
   anim.fight = lm.challenge ? { x: (fx0 + tx) / 2, z: (fz0 + tz) / 2, dx: tx - fx0, dz: tz - fz0, start: t0 } : null;
   if (!lm.challenge) {
-    anim.events.set(lm.pieceId, { ...base, kind: 'hop', survives: true });
-    schedule(HOP_DUR * 0.92, () => fx.dust(tx, tz));
+    const gait = anim.forceGait ?? pickGait(`${lm.pieceId}:${lm.to.x},${lm.to.y}:${prev.log.length}:gait`);
+    anim.events.set(lm.pieceId, { ...base, kind: 'move', survives: true, gait });
+    if (gait === 'jump') schedule(GAITS.jump.dur * 0.92, () => fx.dust(tx, tz));
     return [];
   }
 
@@ -189,6 +195,22 @@ function trophies(log: RoomView['log'], viewer: 0 | 1, tall: boolean): PieceItem
   return items;
 }
 
+/** A salute needs this many squares, in every direction, without an enemy. */
+const SALUTE_CLEAR = 2;
+/**
+ * Only high ranks (Major and up) salute, and never near the enemy. Only the viewer's own pieces do:
+ * a salute from a hidden enemy piece would give its rank away.
+ */
+function maySalute(p: PieceItem, enemies: { x: number; y: number }[], viewer: 0 | 1): boolean {
+  return (
+    p.owner === viewer &&
+    p.rank !== null &&
+    p.rank >= Rank.Major &&
+    p.rank <= Rank.FiveStarGeneral &&
+    !enemies.some((q) => Math.max(Math.abs(q.x - p.x), Math.abs(q.y - p.y)) <= SALUTE_CLEAR)
+  );
+}
+
 export function Pieces() {
   const view = useGame((s) => s.view);
   const setup = useGame((s) => s.setup);
@@ -254,6 +276,7 @@ export function Pieces() {
       const enemy: PieceItem[] = view.pieces
         .filter((p) => p.owner !== view.you)
         .map((p) => ({ key: p.id, owner: p.owner, rank: null, x: p.x, y: p.y, interactive: false }));
+      for (const p of own) p.salutes = maySalute(p, enemy, view.you);
       return [...own, ...enemy];
     }
     const live: PieceItem[] = view.pieces.map((p) => ({
@@ -264,6 +287,8 @@ export function Pieces() {
       y: p.y,
       interactive: view.phase === 'playing',
     }));
+    const foes = live.filter((p) => p.owner !== view.you);
+    for (const p of live) p.salutes = maySalute(p, foes, view.you);
     const ids = new Set(live.map((p) => p.key));
     // While the last fight is still playing, its casualties aren't in the trophy rows yet.
     const log = seen.current.ghosts.length ? view.log.slice(0, -1) : view.log;

@@ -3,7 +3,10 @@
  * without re-renders or allocations. Pieces.tsx writes events; Piece.tsx and effects read them.
  */
 
-export type PieceEventKind = 'hop' | 'attack' | 'defend';
+export type PieceEventKind = 'move' | 'attack' | 'defend';
+
+/** How a piece gets to its new square. Picked at random for each move. */
+export type Gait = 'walk' | 'run' | 'salute' | 'jump';
 
 /** How a challenge is fought before the decisive blow. Picked at random per challenge. */
 export type FightStyle = 'shoot' | 'box' | 'kick' | 'brawl' | 'knife';
@@ -21,8 +24,10 @@ export interface PieceEvent {
   start: number;
   /** Attacker survives (attack) / defender survives (defend). */
   survives: boolean;
-  /** Fight style of a challenge (hops ignore it). */
+  /** Fight style of a challenge. */
   style?: FightStyle;
+  /** How the piece travels (moves without a challenge). */
+  gait?: Gait;
 }
 
 /**
@@ -70,7 +75,28 @@ export const T_END = FIRE_DUR + 1.6;
 export const ZOOM_IN = 0.5;
 export const ZOOM_HOLD = T_DEATH + 0.55;
 export const ZOOM_OUT = 0.8;
-export const HOP_DUR = 0.45;
+/**
+ * Seconds each gait takes to the next square, and its share of the moves. 'salute' walks, then
+ * salutes if the piece may (see `maySalute` in Pieces.tsx).
+ */
+export const GAITS: Record<Gait, { dur: number; share: number }> = {
+  walk: { dur: 1.15, share: 0.45 },
+  run: { dur: 0.65, share: 0.2 },
+  salute: { dur: 1.15, share: 0.2 },
+  jump: { dur: 0.45, share: 0.15 },
+};
+/** The salute after the walk, in seconds. */
+export const SALUTE_DUR = 1.3;
+/** Board units a soldier covers in one run of the Move clip (two steps), so that its feet don't slide. */
+export const STRIDE = 0.39;
+
+/** The gait for one move. The same `seed` gives both players the same one. */
+export function pickGait(seed: string): Gait {
+  let r = hash01(seed);
+  for (const g of Object.keys(GAITS) as Gait[]) if ((r -= GAITS[g].share) < 0) return g;
+  return 'walk';
+}
+
 /** How far along from -> to the attacker gets before the clash. */
 export const CLASH_FRAC = 0.6;
 
@@ -85,6 +111,8 @@ export const anim = {
   shakeAmp: 0,
   /** Debug/testing: fight every challenge in this style (null = random). */
   forceStyle: null as FightStyle | null,
+  /** Debug/testing: make every move in this gait (null = random). */
+  forceGait: null as Gait | null,
   /** The fight the camera closes in on: its middle, its direction (x, z) and when it started. */
   fight: null as { x: number; z: number; dx: number; dz: number; start: number } | null,
   /** Setup drop-in start time (or -10 when none). */
@@ -99,6 +127,14 @@ export const now = (): number => performance.now() / 1000;
 
 export const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 export const easeInOut = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+/** Steady pace with a short start and stop, for walking. */
+export const easeWalk = (t: number): number => {
+  const a = 0.15;
+  const v = 1 / (1 - a);
+  if (t < a) return (v * t * t) / (2 * a);
+  if (t > 1 - a) return 1 - (v * (1 - t) ** 2) / (2 * a);
+  return v * (t - a / 2);
+};
 export const easeIn = (t: number): number => t * t * t;
 export const easeOut = (t: number): number => 1 - (1 - t) ** 3;
 /** Bouncy landing for the setup drop. */

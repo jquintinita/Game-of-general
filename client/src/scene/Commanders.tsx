@@ -25,7 +25,7 @@ const cache = new Map<AvatarId, Promise<GLTF>>();
 export function loadCommander(a: AvatarId): Promise<GLTF> {
   let p = cache.get(a);
   if (!p) {
-    p = tracked(480_000, (onProgress) =>
+    p = tracked(540_000, (onProgress) =>
       loader.loadAsync(`${import.meta.env.BASE_URL}models/${a}/commander.glb`, onProgress),
     ).then(async (gltf) => {
       if (LOW_QUALITY) await lighten(gltf, true);

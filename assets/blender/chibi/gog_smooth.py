@@ -573,7 +573,7 @@ def sailor_hat():
     br = [oval(z, rx, rx + .07, 40, .05, -.02) for z, rx in ((7.97, 1.50), (7.95, 1.60), (8.20, 1.70), (8.72, 1.80), (8.77, 1.76), (8.70, 1.70), (8.2, 1.58))]
     w = soft(*cage(br, False, False), "white", 1, 1, shade(6, .95, 1.05))
     for z in (8.16, 8.30, 8.44, 8.58):
-        pipe(on(lambda a, b: w.cyl(a, b), [(a, z) for a in range(0, 360, 3)], 3, .008)[0], .012, "white", 6, True)
+        pipe(on(lambda a, b: w.cyl(a, b), [(a, z) for a in range(0, 360, 3)], 3, .016)[0], .012, "white", 6, True)
 
 
 def beret():

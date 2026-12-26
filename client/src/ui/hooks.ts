@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useGame } from '../store.ts';
 import { isMuted, setMuted, sfx, subscribeMuted } from './sound.ts';
-import { T_END } from '../scene/anim.ts';
+import { GAITS, T_END } from '../scene/anim.ts';
 
 /** Current time, refreshed every `ms` while `active`. */
 export function useNow(active: boolean, ms = 250) {
@@ -35,7 +35,7 @@ export function useMuted(): [boolean, (v: boolean) => void] {
 
 /** How long the game-over sound and screen wait, so the last move or fight is seen first. */
 export function resultDelayMs(challenged: boolean): number {
-  return challenged ? (T_END + 0.2) * 1000 : 650;
+  return ((challenged ? T_END : GAITS.walk.dur) + 0.2) * 1000;
 }
 
 /** Plays sounds in response to store changes: moves, challenges, turn changes and the game result. */

@@ -1,4 +1,4 @@
-"""Every Game of the Generals piece in the low-poly style: the man of the wireframe sheet in the uniform of his rank.
+"""Every Game of the Generals piece: the man of the wireframe sheet in the uniform of his rank, with rounded forms.
 
 Usage: python gog_lowpoly.py RANK BRANCH OUT_DIR [--look | --draft] [--poses]
 
@@ -12,7 +12,6 @@ places them on this one. What is big becomes part of the light mesh, the rest is
 """
 import math
 import os
-import random
 import sys
 
 RANK, BRANCH, OUT = sys.argv[1], sys.argv[2], os.path.abspath(sys.argv[3])
@@ -127,6 +126,7 @@ BAKED, BOTH, LIGHT = A.BAKED, A.BOTH, A.LIGHT
 keep = A.keep
 INSTEAD = {}                # material: surface that takes the place of the next smooth form
 SKIP = set()
+SOFTLY = [False]            # a form without any edge is being drawn
 
 
 def emit(vs, fs, mat, cols=None):
@@ -141,7 +141,7 @@ def emit(vs, fs, mat, cols=None):
     if k == BAKED:
         ORN.append((pts, [list(f) for f in fs], mat, WHERE[0]))
         return
-    part = P("light")
+    part = P("soft" if SOFTLY[0] else "light")
     part.v = pts
     part.f = [(list(f), mat) for f in fs]
     add(part, WHERE[0], turn=False)
@@ -175,10 +175,10 @@ def cage(rings, *a, **k):
         if len(rings) > 14 and len(rings[0]) <= 12:
             m = 9 if len(rings) < 40 else 14
             rings = [rings[round(i * (len(rings) - 1) / m)] for i in range(m + 1)]
-        if len(rings[0]) >= 20:
+        if len(rings[0]) > 36:
             big = max(rings, key=lambda r: sum((v - r[0]).length for v in r))
             size = max((v - big[0]).length for v in big) / 2
-            ids = outline(big, .012 if len(big) == 60 else .022 * size)
+            ids = outline(big, .004 * size)
             rings = [[r[i] for i in ids] for r in rings]
     return full_cage(rings, *a, **k)
 
@@ -190,13 +190,17 @@ def soft(vs, fs, mat, levels=2, it=4, tint=None, colour=None, factor=.5, show=Tr
         return G.Surf(list(vs), [list(f) for f in fs])
     if keep[0] == BAKED or spread(vs) < .22:
         return smooth_soft(vs, fs, mat, min(2, levels), it, tint, colour, factor, show, folds)
-    return round_hard(vs, [list(f) for f in fs], mat)
+    old, keep[0], SOFTLY[0] = keep[0], LIGHT if keep[0] is None else keep[0], True
+    try:
+        return smooth_soft(vs, fs, mat, min(1, levels) if len(fs) < 220 else 0, min(2, it), tint, colour, factor, show, folds)
+    finally:
+        keep[0], SOFTLY[0] = old, False
 
 
 def hard(vs, fs, mat, cols=None):
     if mat == "visor" and len(vs) % 9 == 0:             # the peak: fewer rows
         n = len(vs) // 9
-        rows = [vs[r * 9 + i] for r in range(0, n, 3) for i in (0, 2, 4, 5, 6, 8)]
+        rows = [vs[r * 9 + i] for r in range(n) for i in (0, 2, 4, 5, 6, 8)]
         k = len(rows) // 6
         fs = [(r * 6 + i, r * 6 + i + 1, (r + 1) * 6 + i + 1, (r + 1) * 6 + i) for r in range(k - 1) for i in range(5)]
         vs, fs = rows, fs + [tuple(range(6)), tuple(reversed(range((k - 1) * 6, k * 6)))]
@@ -213,10 +217,10 @@ def pipe(path, r, mat, n=8, closed=False, normals=None, flat=1.0, cap=True):
             path = list(path)
             size = max((p - path[0]).length for p in path)
             if closed:
-                path = [path[i] for i in outline(path, .03 * size)]
+                path = [path[i] for i in outline(path, .008 * size)]
             else:
                 n_ = len(path)
-                path = [path[i] for i in sorted({0, n_ - 1} | set(outline(path, .02 * size)))]
+                path = [path[i] for i in sorted({0, n_ - 1} | set(outline(path, .006 * size)))]
             normals = None if normals is None else [normals[0]] * len(path)
             n = 8 if q > .2 else 5
         return round_pipe(path, r, mat, n, closed, normals, flat, cap)
@@ -231,9 +235,11 @@ def block(c, ax, ay, az, size, mat, taper=1.0, bevel=.05, seg=3):
             return round_block(c, ax, ay, az, size, mat, taper, bevel, seg)
         finally:
             keep[0] = old
-    vs = [c + ax * sx * size[0] / 2 * k + ay * sy * size[1] / 2 + az * sz * size[2] / 2 * k
-          for sy, k in ((-1, 1), (1, taper)) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    return round_hard(vs, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)], mat)
+    old, keep[0] = keep[0], LIGHT if keep[0] is None else keep[0]
+    try:
+        return round_block(c, ax, ay, az, size, mat, taper, max(bevel, .12 * min(size)), 2)
+    finally:
+        keep[0] = old
 
 
 def patch(sf, poly, h, mat, d=(0, -1, 0), seat=-.02, show=True):
@@ -290,6 +296,9 @@ def head():
 
 
 def headgear(face):
+    line = G.piping, Q.piping
+    if FIVE or C_["cap"] == "peaked":                       # the crown stays clean, without its seam
+        G.piping, Q.piping = ((lambda f, *a, **k: None if "olive" in a else f(*a, **k)).__get__(f) for f in line)
     with within(HAT, "head"):
         if FIVE:
             G.cap()
@@ -304,6 +313,7 @@ def headgear(face):
                 Q.piping(fm, [(-.26, -.14), (-.18, -.27), (0, -.32), (.18, -.27), (.26, -.14)], .038, "gold", .04, .012)
         else:
             {"peaked": Q.peaked_cap, "garrison": Q.garrison_cap, "fedora": Q.fedora, "sailor": Q.sailor_hat, "beret": Q.beret}[C_["cap"]]()
+    G.piping, Q.piping = line
     if get("chinstrap"):
         L.chinstrap(BVHTree.FromBMesh(face))
     if get("radio"):
@@ -319,7 +329,35 @@ def headgear(face):
             Q.mustache(t, C_["mustache"])
         if get("glasses"):
             with within(FACE @ Matrix.Translation((0, -.05, -.09)), "head"):
-                Q.sunglasses(surf(face))
+                sunglasses(surf(face))
+
+
+def sunglasses(t):
+    """Dark glasses with rounded frames."""
+    old, keep[0] = keep[0], LIGHT
+    for s in (-1, 1):
+        p, _ = t.front(s * .50, 7.45)
+        n = Vector((s * .16, -1, 0)).normalized()
+        r, u = G.frame(n)
+
+        def ring(a, b, out):
+            pts = []
+            for i in range(20):
+                x, z = math.cos(2 * math.pi * i / 20), math.sin(2 * math.pi * i / 20)
+                x, z = (math.copysign(abs(k) ** .55, k) for k in (x, z))
+                pts.append(p + r * x * a * (1 + .05 * z) + u * z * b + n * out)
+            return pts
+        round_hard(*full_cage([ring(.33, .20, .05), ring(.38, .25, .07), ring(.38, .25, .15), ring(.35, .22, .18), ring(.31, .18, .18), ring(.30, .17, .15)],
+                              True, False), "gunstock")
+        round_hard(*full_cage([ring(.31, .18, .15), ring(.20, .12, .175), ring(.08, .05, .185)], False, True), "lens")
+        path = [p + n * .12 + r * s * .35 + u * .12]
+        for a in range(48, 82, 8):
+            q, m = t.cyl(s * a, 7.56)
+            path.append(q + m * .07)
+        round_pipe(G.spline(path, .08), .045, "gunstock", 8)
+    p, n = t.front(0, 7.56)
+    round_pipe([p + n * .10 + X * a + Z * (.03 - a * a) for a in (-.2, -.1, 0, .1, .2)], .05, "gunstock", 8)
+    keep[0] = old
 
 
 def headset():
@@ -342,7 +380,7 @@ def headset():
 # ------------------------------------------------------------------ coat
 C_ = Q.C
 EDGE = []                   # the lower edge of the coat
-RINGS = {}                  # where the sleeve grows out of the coat: point: share of the arm
+SHARE = {"a": .42, "b": .88, "c": 1}    # where the sleeve grows out of the coat: how much each ring follows the arm
 
 
 def coat():
@@ -353,9 +391,8 @@ def coat():
     row = lambda k, q, first=0: " ".join(f"{k}{i}" for i in range(first, q))
     drop = ids(row("d", 10)) | set(range(n - 10, n))
     sleeve = ids(row("b", 10) + " " + row("c", 10))
-    for i, k in enumerate("abc"):
-        for j in m.names(row(k, 10)):
-            RINGS[tuple(round(q, 5) for q in m.v[j])] = (.42, .88, 1)[i]
+    m.rest = 0.0
+    m.share = {j: q for k, q in SHARE.items() for j in m.names(row(k, 10))}
     low = {"shirt": 0, "jumper": 14, "trench": 30}.get(COAT, 34)
     for a, dz, k in ((row("ho", 8), low * .75, 1.02), (row("hb", 8), low, 1.035)):
         for j in m.names(a):
@@ -363,6 +400,9 @@ def coat():
             if low:
                 m.v[j].x *= k
                 m.v[j].y = at(0, 0, 1842).y + (m.v[j].y - at(0, 0, 1842).y) * k
+    for i, j in zip(range(n - 18, n - 10), m.names(row("hb", 8))):     # the inside of the hem follows it
+        p, y = m.v[j], at(0, 0, 1842).y
+        m.v[i] = Vector((p.x * .93, y + (p.y - y) * .93, p.z + 9 * S))
     m.hem("tunic", row("ho", 8), row("hb", 8))
     if COAT == "trench":
         last = m.names(row("hb", 8))
@@ -377,19 +417,31 @@ def coat():
     rim = {"dress": "lapel", "jumper": "white", "shirt": "under"}.get(COAT, "shirt")
 
     def rule(f, u, z, d):
-        if f & drop or f & sleeve:
+        if f & drop:
             return None
+        if f & sleeve:
+            return L.GHOST
         if COAT == "shirt":
             return "under" if f in vee else "tunic"
         return rim if f <= band else "tunic"
     start = {k: [m.v[i].copy() for i in m.names(row(k, 10))] for k in "abc"}
+    armhole = m.names(row("a", 10))                         # the faces of the coat round the armhole, for the sleeve
+    start["coat"] = [[armhole.index(i) if i in armhole else m.v[i].copy() for i in f] for f, _ in m.f
+                     if set(f) & set(armhole) and not set(f) & (sleeve | drop)]
     collar = {k: [m.v[i].copy() for i in m.names(row(k, 8))] for k in "ks"}
     if COAT == "trench":
         edge = [m.v[i].lerp(m.v[j], .8) for i, j in zip(m.names(row("hb", 8)), last)]
     else:
         edge = [m.v[i].lerp(m.v[j], .22) for i, j in zip(m.names(row("hb", 8)), m.names(row("ho", 8)))]
-    EDGE[:] = edge + [Vector((-p.x, p.y, p.z)) for p in reversed(edge[1:-1])]
+    edge += [Vector((-p.x, p.y, p.z)) for p in reversed(edge[1:-1])]
     body = add(m.paint(rule), "torso")
+    cloth_ = BVHTree.FromBMesh(body)
+    EDGE.clear()
+    for a, b in zip(edge, edge[1:] + edge[:1]):             # along the rounded cloth
+        for k in (0, .25, .5, .75):
+            p = a.lerp(b, k)
+            q, n, *_ = cloth_.ray_cast(Vector((p.x, p.y, 0)) * 2 + Z * p.z, -Vector((p.x, p.y, 0)))
+            EDGE.append(q + n * .0015 if q else p)
     return body, start, collar
 
 
@@ -561,12 +613,17 @@ GRIP = {}
 FORE = (.38, -.03, 1)
 
 
-def arm(s, start):
+def arm(s, start, coat_mesh):
     """Sleeve, cuff, hand and what it holds, on one side."""
     grip = s in HELD
     ring = L.sleeve_ring
     m = P("Sleeve")
     ids = [m.raw(start[k]) for k in "abc"]
+    m.share = {i: SHARE[k] for k, q in zip("abc", ids) for i in q}
+    near = {}
+    for f in start["coat"]:
+        m.f.append(([ids[0][p] if isinstance(p, int) else near[tuple(p)] if tuple(p) in near else near.setdefault(tuple(p), m.raw([p])[0]) for p in f], L.GHOST))
+    m.share.update({i: 0 for i in near.values()})
     down = (.3, 1, .3)
     roll = COAT == "shirt"                              # field shirts have the cuff turned back
     if grip:
@@ -589,6 +646,12 @@ def arm(s, start):
     if roll:
         a, b = ids[7 if grip else 7], ids[8 if grip else 8]
     sleeve = add(m, "arm", flip=s < 0)
+    edge = [v for v in coat_mesh.verts if v.is_boundary and v.co.x * s > 0]
+    for v in sleeve.verts:                                  # no gap where it meets the coat
+        if v.is_boundary:
+            q = min(edge, key=lambda e: (e.co - v.co).length)
+            if (q.co - v.co).length < .02:
+                v.co = q.co
     if not roll:                                        # the shirt cuff
         c = P("Cuff")
         c.tube([ring(*q) for q in cuff], "tunic" if COAT == "jumper" else "shirt", (False, False))
@@ -599,6 +662,9 @@ def arm(s, start):
     else:
         h = C.arms()
         h.mirror = False
+        for i in range(30, 50):                             # the wrist fits inside the cuff
+            q, c = h.v[i], sum((h.v[k] for k in range(i // 10 * 10, i // 10 * 10 + 10)), Vector()) / 10
+            h.v[i] = c + (q - c) * .84
         add(h.paint(lambda f, u, z, d: skin if z > (926 if roll else 950) else None), "hand", flip=s < 0)
         if skin == "glove":
             g = P("Glove")
@@ -737,10 +803,10 @@ def legs():
                 for y in (-.12, .06):
                     Q.piping(side, [(y, 2.2), (y, low)], .020, step=.07, lift=.004)
             elif not get("cargo"):
-                Q.piping(side, [(0, 2.2), (0, low)], .014, "trouser", .07, .002)
+                Q.piping(side, [(0, 2.2), (0, low)], .014, "trouser", .07, .010)
             if not bloused:
                 x = s * 122 * S / .1486
-                Q.piping(lambda a, z: t.front(x + a, z), [(0, 2.0), (.03 * s, .60)], .014, "trouser", .07, .002)
+                Q.piping(lambda a, z: t.front(x + a, z), [(0, 2.0), (.03 * s, .60)], .014, "trouser", .07, .010)
     if FIVE:                                            # knee pads
         m = P("Pads", mirror=True)
         o = lambda k, d, cu=124, cz=1176: [at(cu + 50 * k * x, cz + 44 * k * z, d - 22 * abs(x) ** 2 * k) for x, z in
@@ -782,7 +848,7 @@ def dress():
         t, tree = surf(body, kind=Chest), BVHTree.FromBMesh(body)
         dressed(t, tree, collar)
         hemline("gold" if FIVE else Q.TRIM)
-        arms = [arm(s, start) for s in (-1, 1)]
+        arms = [arm(s, start, body) for s in (-1, 1)]
         gear(t, tree, arms)
     legs()
 
@@ -825,30 +891,55 @@ def seen(v, f, groups):
     return out
 
 
+def directions(v, f, group, softly, edge=62):
+    """The direction of every corner. Edges sharper than edge degrees stay visible; coat and sleeve meet without a line."""
+    me = bpy.data.meshes.new("Directions")
+    spot, at_ = {}, []
+    for i, p in enumerate(v):
+        at_.append(i)
+    for q, g in zip(f, group):                              # the open edges of coat and sleeve lie on each other
+        if g in ("torso", "arm"):
+            for i in q:
+                at_[i] = spot.setdefault(tuple(round(k, 4) for k in v[i]), i)
+    me.from_pydata(v, [], [[at_[i] for i in q] if len({at_[i] for i in q}) == 3 else q for q in f])
+    me.polygons.foreach_set("use_smooth", [True] * len(f))
+    me.set_sharp_from_angle(angle=math.radians(edge))
+    if any(softly) and "sharp_edge" in me.attributes:
+        inside = {k for p in me.polygons if softly[p.index] for k in p.edge_keys}
+        for e in me.edges:
+            if e.use_edge_sharp and e.key in inside:
+                e.use_edge_sharp = False
+    me.update()
+    out = [[me.corner_normals[i].vector.copy() for i in p.loop_indices] for p in me.polygons]
+    bpy.data.meshes.remove(me)
+    return out
+
+
 def light_mesh():
-    """All parts as one flat-shaded mesh; rounded directions of the smooth things go into an attribute."""
-    rnd = random.Random(4)
+    """All parts as one mesh. Its directions are taken before the hidden faces go, so that no edge shows where they were."""
     names = list(L.MATS)
     skin = {names.index(k) for k in ("skin", "lip", "lid")}
-    round_ = {names.index(k) for k in L.SMOOTH if k in names}
-    v, f, mats, tint, band, way, group = [], [], [], [], [], [], []
+    v, f, mats, tint, band, way, group, share, softly = [], [], [], [], [], [], [], [], []
     for bm, bone in L.PARTS:
         n = len(v)
         lay, along = bm.loops.layers.float["band"], bm.loops.layers.float["way"]
         bm.verts.index_update()
         v += [q.co.copy() for q in bm.verts]
+        arm, kind = bm.verts.layers.float["share"], bm.faces.layers.int["ghost"]
+        share += [q[arm] for q in bm.verts]
         for q in bm.faces:
             f.append([x.index + n for x in q.verts])
             mats.append(q.material_index)
             group.append(bone)
-            k = 1 + rnd.uniform(-.02, .02)
+            softly.append(q[kind] == 2)
             cs = [L.blush(l.vert.co) if q.material_index in skin else Vector((1, 1, 1)) for l in q.loops]
-            tint.append([x for c in cs for x in (c.x * k, c.y * k, c.z * k, 1)])
+            tint.append([x for c in cs for x in (*c, 1)])
             band.append([l[lay] for l in q.loops])
             way.append([l[along] for l in q.loops])
+    nrm = directions(v, f, group, softly)
     ids = seen(v, f, group)
     print("SEEN", len(ids), "of", len(f), flush=True)
-    f, mats, tint, band, way, group = ([q[i] for i in ids] for q in (f, mats, tint, band, way, group))
+    f, mats, tint, band, way, group, nrm = ([q[i] for i in ids] for q in (f, mats, tint, band, way, group, nrm))
     used = {}
     f = [[used.setdefault(i, len(used)) for i in q] for q in f]
     me = bpy.data.meshes.new("Body")
@@ -859,22 +950,17 @@ def light_mesh():
     me.color_attributes.new("tint", "FLOAT_COLOR", "CORNER").data.foreach_set("color", flat(tint))
     me.attributes.new("band", "FLOAT", "CORNER").data.foreach_set("value", flat(band))
     me.attributes.new("way", "FLOAT", "CORNER").data.foreach_set("value", flat(way))
-    me.polygons.foreach_set("use_smooth", [i in round_ for i in mats])
-    me.set_sharp_from_angle(angle=math.radians(42))
-    me.polygons.foreach_set("use_smooth", [i in round_ for i in mats])
+    me.attributes.new("nrm", "FLOAT_VECTOR", "CORNER").data.foreach_set("vector", flat([n for q in nrm for n in q]))
     me.update()
-    nrm = [x for c in me.corner_normals for x in c.vector]
-    me.attributes.new("nrm", "FLOAT_VECTOR", "CORNER").data.foreach_set("vector", nrm)
-    for a in [a for a in me.attributes if a.name == "sharp_edge"]:
-        me.attributes.remove(a)
-    me.polygons.foreach_set("use_smooth", [False] * len(me.polygons))
+    me.polygons.foreach_set("use_smooth", [True] * len(f))
+    me.normals_split_custom_set([n for q in nrm for n in q])
     ob = bpy.data.objects.new("Body", me)
     bpy.context.collection.objects.link(ob)
     owner = {}
     for q, g in zip(f, group):
         for i in q:
             owner[i] = g
-    return ob, [names[i] for i in kinds], [owner[i] for i in range(len(me.vertices))]
+    return ob, [names[i] for i in kinds], [owner[i] for i in range(len(me.vertices))], [share[i] for i in used]
 
 
 def ornaments():
@@ -893,6 +979,8 @@ def ornaments():
     kinds = sorted(set(mats))
     me.polygons.foreach_set("material_index", [kinds.index(i) for i in mats])
     me.color_attributes.new("tint", "FLOAT_COLOR", "CORNER").data.foreach_set("color", [1.0] * 4 * len(me.loops))
+    me.polygons.foreach_set("use_smooth", [True] * len(f))
+    me.set_sharp_from_angle(angle=math.radians(40))
     ob = bpy.data.objects.new("Ornaments", me)
     bpy.context.collection.objects.link(ob)
     return ob, [names[i] for i in kinds], owner
@@ -1019,28 +1107,25 @@ def joints():
     return {n: (h * U, t * U) for n, (h, t) in J.items()}
 
 
-def weights(low, owner, J):
+def weights(low, owner, share, J):
     smooth = lambda t: (lambda u: u * u * (3 - 2 * u))(max(0, min(1, t)))
     made = {n: low.vertex_groups.new(name=n) for n in J}
-    for i, (v, g) in enumerate(zip(low.data.vertices, owner)):
+    for i, (v, g, k) in enumerate(zip(low.data.vertices, owner, share)):
         p = v.co
         q = ".R" if p.x < 0 else ".L"
         z = 1340 - p.z / S
         half = smooth(p.x / (70 * S) + .5)
-        rim = RINGS.get((round(abs(p.x), 5), round(p.y, 5), round(p.z, 5)))
         if g == "head":
             w = {"head": 1}
         elif g == "torso":
             t = (.9 if COAT == "trench" else .7) * smooth((z - 985) / (150 if COAT == "trench" else 90))
-            w = {"torso": 1 - t, "leg.L": t * half, "leg.R": t * (1 - half)}
-            if rim is not None:
-                w = {"torso": 1 - rim, "arm" + q: rim}
+            k = 0 if k > .43 else k                         # only the coat itself leads into the sleeve
+            w = {"torso": (1 - t) * (1 - k), "leg.L": t * half * (1 - k), "leg.R": t * (1 - half) * (1 - k), "arm" + q: k}
         elif g == "arm":
             a, e = J["arm" + q]
             b = J["fore" + q][1]
             ax = ((e - a).normalized() + (b - e).normalized()).normalized()
             t = smooth((p * U - e).dot(ax) / .8 + .5)
-            k = 1 if rim is None else rim
             w = {"torso": 1 - k, "arm" + q: k * (1 - t), "fore" + q: k * t}
         elif g == "hand":
             w = {"hand" + q: 1}
@@ -1089,6 +1174,8 @@ def plain_mesh(name, vs, fs, mats, most=None):
         mod = ob.modifiers.new("d", "DECIMATE")
         mod.ratio = most / n
         bpy.ops.object.modifier_apply(modifier="d")
+    ob.data.polygons.foreach_set("use_smooth", [True] * len(ob.data.polygons))
+    ob.data.set_sharp_from_angle(angle=math.radians(40))
     return ob
 
 
@@ -1310,7 +1397,7 @@ def main():
     if "--again" in FLAGS:
         return again()
     dress()
-    low, names, owner = light_mesh()
+    low, names, owner, share = light_mesh()
     orn, more, who = ornaments()
     L.SAMPLES = (4, 6)
     print("TRIS", NAME, len(low.data.polygons), "ORNAMENTS", len(orn.data.polygons) if orn else 0, flush=True)
@@ -1337,7 +1424,7 @@ def main():
     if orn:
         bpy.data.objects.remove(orn)
     J = joints()
-    weights(low, owner, J)
+    weights(low, owner, share, J)
     for v in low.data.vertices:
         v.co *= BIG
     rig = A.skeleton(J)
@@ -1350,8 +1437,7 @@ def main():
     bpy.context.scene.frame_set(1)
     bpy.ops.object.select_all(action="SELECT")
     path = os.path.join(OUT, NAME + ".glb")
-    # without normals: a viewer then shades every triangle flat, as this style wants
-    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_animations=True, export_animation_mode="ACTIONS", export_normals=False,
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", export_animations=True, export_animation_mode="ACTIONS", export_normals=True,
                               export_image_format="WEBP", export_image_quality=86, export_yup=True, export_influence_nb=4,
                               export_optimize_animation_size=True)
     print("GAME", NAME, len(low.data.polygons), os.path.getsize(path), flush=True)
