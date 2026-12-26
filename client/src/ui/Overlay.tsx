@@ -8,8 +8,9 @@ import { GameOver } from './GameOver.tsx';
 import { useSoundEffects } from './hooks.ts';
 import { HowToPlay } from './HowToPlay.tsx';
 import { Lobby } from './Lobby.tsx';
-import { Lounge, OnlineButton } from './Lounge.tsx';
+import { Lounge } from './Lounge.tsx';
 import { PlayingHud } from './PlayingHud.tsx';
+import { Settings } from './Settings.tsx';
 import { SetupHud } from './SetupHud.tsx';
 import { sfx } from './sound.ts';
 import { TurnPhone } from './TurnPhone.tsx';
@@ -21,6 +22,8 @@ export function Overlay() {
   const page = usePage();
   const [rules, setRules] = useState(false);
   const openRules = useCallback(() => setRules(true), []);
+  const [settings, setSettings] = useState(false);
+  const closeSettings = useCallback(() => setSettings(false), []);
   const closeRules = useCallback(() => setRules(false), []);
   useSoundEffects();
 
@@ -50,9 +53,18 @@ export function Overlay() {
       {screen}
       {chat && <Chat key={view.code} view={view} />}
       {(view ? view.phase === 'waiting' : page === 'lobby') && <Lounge />}
-      <UtilityButtons onRules={openRules} lobby={!view && page === 'lobby' && <OnlineButton />} />
+      <UtilityButtons onSettings={() => setSettings(true)} />
       <Notices />
       <TurnPhone />
+      {settings && (
+        <Settings
+          onClose={closeSettings}
+          onRules={() => {
+            closeSettings();
+            openRules();
+          }}
+        />
+      )}
       {rules && <HowToPlay onClose={closeRules} />}
     </div>
   );

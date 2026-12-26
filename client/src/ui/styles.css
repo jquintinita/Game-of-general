@@ -571,28 +571,6 @@ body,
   z-index: 5;
 }
 
-/* Settings button: phones only. Elsewhere the items lay out as if the wrapper were not there. */
-.utility-gear {
-  display: none;
-}
-.utility-items {
-  display: contents;
-}
-@media (max-width: 700px) {
-  .ui-root .utility-gear {
-    display: grid;
-    font-size: 1rem;
-  }
-  .utility:not(.menu-open) .utility-items {
-    display: none;
-  }
-  .utility.menu-open .utility-items {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-}
-
 /* ---------- Connection & notices ---------- */
 
 .conn-banner {
@@ -1735,53 +1713,66 @@ body,
   color: var(--brass);
 }
 
-/* Background sound volume, opens to the left of its button. */
-.mixer-wrap {
-  position: relative;
-}
-.mixer {
-  position: absolute;
-  top: 0;
-  right: calc(100% + 8px);
+/* Settings window. */
+.settings {
   display: grid;
-  gap: 6px;
-  width: 200px;
-  padding: 18px 20px;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px 36px;
 }
-.mixer {
-  gap: 10px;
-}
-.mixer-row {
+.settings section {
   display: grid;
-  gap: 4px;
+  align-content: start;
+  gap: 14px;
 }
-.mixer-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.settings h3 {
+  margin: 0;
+}
+.setting-check,
+.setting-slider {
   cursor: pointer;
 }
-.mixer-check input {
-  accent-color: var(--brass);
-  width: 16px;
-  height: 16px;
+.setting-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
 }
-.mixer-value {
+.setting-check input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--brass);
+  color-scheme: dark;
+}
+.setting-slider {
+  display: grid;
+  gap: 6px;
+}
+.setting-value {
   float: right;
   color: var(--brass-hi);
 }
-.mixer input[type='range']:disabled {
-  opacity: 0.45;
-}
-.mixer input[type='range'] {
+.setting-slider input {
   width: 100%;
+  height: 24px;
+  margin: 0;
   accent-color: var(--brass);
 }
+.setting-slider input:disabled {
+  opacity: 0.45;
+}
+@media (max-width: 560px) {
+  .settings {
+    grid-template-columns: 1fr;
+  }
+}
 
-/* Move list, right side under the utility buttons' column. */
+/* Move list, on the right side. */
 .move-log {
-  /* Under the column of round buttons on the right (5 buttons of 42px with 8px gaps). */
   position: absolute;
+  /* Below the opponent's commander. */
   top: calc(264px + var(--safe-top));
   right: 10px;
   width: 250px;
@@ -2791,11 +2782,11 @@ body,
 
 .player-card {
   width: min(420px, 100%);
-  padding: 12px 18px;
+  padding: 10px 16px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 7px 12px;
+  gap: 5px 10px;
 }
 .player-card.has-badge {
   margin-left: 26px;
@@ -2804,9 +2795,9 @@ body,
 /* The shield hangs over the edge of the plate. */
 .player-badge {
   grid-row: 1 / 3;
-  width: 88px;
-  height: 96px;
-  margin: -16px -4px -16px -52px;
+  width: 74px;
+  height: 80px;
+  margin: -14px -4px -14px -44px;
   object-fit: contain;
   filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.6));
 }
@@ -2815,7 +2806,7 @@ body,
   min-width: 0;
 }
 .player-name {
-  font: 800 1.5rem/1.1 var(--font-display);
+  font: 800 1.3rem/1.1 var(--font-display);
   letter-spacing: 0.04em;
   color: var(--letter-gold);
   text-shadow: var(--letter-3d);
@@ -2911,34 +2902,16 @@ body,
   color: var(--letter-gold);
 }
 
-.online-btn {
-  min-height: 42px;
-  padding: 0 14px 1px;
-  font-size: 1.1rem;
-}
-.online-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--ok);
-  box-shadow: 0 0 8px var(--ok);
-}
-@media (max-width: 700px) and (max-aspect-ratio: 1/1) {
-  .online-btn {
-    display: none;
-  }
-}
-
 @media (min-aspect-ratio: 1/1) and (max-width: 1000px) {
   .player-card {
-    padding: 9px 13px 10px;
-    gap: 4px 5px;
+    padding: 7px 12px 9px;
+    gap: 2px 5px;
   }
   .player-name {
-    font-size: 1.2rem;
+    font-size: 1.08rem;
   }
   .player-rank {
-    font-size: 0.7rem;
+    font-size: 0.66rem;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2954,13 +2927,14 @@ body,
     grid-area: 2 / 2 / 3 / 4;
   }
   .player-badge {
-    width: 70px;
-    height: 76px;
+    width: 58px;
+    height: 63px;
+    margin-left: -38px;
   }
   .player-card .btn-small {
     min-height: 28px;
-    padding: 0 7px 1px;
-    font-size: 0.86rem;
+    padding: 0 6px 1px;
+    font-size: 0.8rem;
   }
   .player-card .field-label {
     display: none;
@@ -3018,18 +2992,18 @@ body,
   .lobby-home .player-card {
     top: calc(max(10px, 3vh) + var(--safe-top));
     left: var(--edge);
-    width: min(30%, 400px);
+    width: min(26%, 330px);
   }
   .lobby-home .player-card.has-badge {
-    width: min(30% - 26px, 380px);
-    margin-left: 26px;
+    width: min(26% - 22px, 308px);
+    margin-left: 22px;
   }
   .lobby-main {
     right: var(--edge);
     bottom: calc(var(--foot) + var(--safe-bottom) + 3.4vh);
-    width: min(46%, 600px);
+    width: min(39%, 490px);
     margin: 0;
-    padding: clamp(14px, 3.4vh, 30px) clamp(16px, 2.4vw, 32px);
+    padding: clamp(14px, 2.8vh, 24px) clamp(14px, 1.9vw, 26px);
     gap: clamp(8px, 1.9vh, 16px);
   }
   .lobby-home .lobby-actions {
@@ -3037,12 +3011,12 @@ body,
     padding-bottom: clamp(8px, 1.9vh, 16px);
   }
   .lobby-main .btn {
-    min-height: clamp(38px, 8vh, 62px);
-    font-size: clamp(1rem, 2.9vh, 1.5rem);
+    min-height: clamp(38px, 6.6vh, 54px);
+    font-size: clamp(1rem, 2.4vh, 1.25rem);
   }
   .lobby-main .ranked-btn {
-    min-height: clamp(48px, 12vh, 96px);
-    font-size: clamp(1.5rem, 5vh, 2.6rem);
+    min-height: clamp(48px, 9.6vh, 78px);
+    font-size: clamp(1.5rem, 4vh, 2.1rem);
   }
   .lobby-home .map-pick {
     left: var(--edge);
@@ -3059,23 +3033,6 @@ body,
     align-items: center;
     gap: 40px;
     border-image: linear-gradient(rgba(214, 178, 94, 0.35) 1px, rgba(12, 14, 9, 0.78) 1px) var(--bleed);
-  }
-  /* The round buttons stand in a row beside the players-online button, and the bar below has How to play. */
-  .utility.in-lobby {
-    top: calc(max(10px, 3vh) + var(--safe-top));
-    right: max(16px, 3.2vw);
-    flex-direction: row;
-  }
-  .utility.in-lobby .rules-btn,
-  .ui-root .utility.in-lobby .utility-gear {
-    display: none;
-  }
-  .utility.in-lobby .utility-items {
-    display: contents;
-  }
-  .utility.in-lobby .mixer {
-    top: calc(100% + 8px);
-    right: 0;
   }
 }
 
@@ -3196,8 +3153,7 @@ body,
   .lobby-home .title .sign {
     height: min(20vh, calc(var(--room) * 0.112));
   }
-  .lobby-home .player-card,
-  .utility.in-lobby {
+  .lobby-home .player-card {
     top: 8px;
   }
   .lobby-foot {
@@ -3206,23 +3162,25 @@ body,
   }
   .lobby-main {
     bottom: calc(var(--foot) + 5px);
-    padding: 11px 16px 12px;
-    gap: 7px;
+    padding: 11px 14px 12px;
+    gap: 6px;
   }
   .lobby-home .lobby-actions {
     gap: 6px;
     padding-bottom: 7px;
   }
   .lobby-main .btn {
-    min-height: 37px;
+    min-height: 36px;
+    font-size: 0.95rem;
   }
   .lobby-home .lobby-actions .btn {
-    padding: 0 4px 1px;
-    font-size: 0.96rem;
+    padding: 0 3px 1px;
+    font-size: 0.86rem;
     letter-spacing: 0.02em;
   }
   .lobby-main .ranked-btn {
-    min-height: 44px;
+    min-height: 42px;
+    font-size: 1.35rem;
   }
   .lobby-home .map-pick {
     bottom: calc(var(--foot) + 5px);
@@ -3249,28 +3207,16 @@ body,
     padding-left: 16px;
   }
 
-  /* The round buttons fold into the gear, and open in a row beside it. */
-  .ui-root .utility:not(.in-lobby) .utility-gear {
-    display: grid;
-  }
-  .utility:not(.in-lobby) {
+  /* The camera button beside the gear, above the setup buttons. */
+  .utility {
     flex-direction: row-reverse;
-    z-index: 25;
   }
-  .utility:not(.in-lobby, .menu-open) .utility-items {
-    display: none;
+
+  .settings {
+    gap: 8px 32px;
   }
-  .utility.menu-open .utility-items {
-    display: flex;
-    gap: 8px;
-    margin: -5px;
-    padding: 5px;
-    border-radius: 26px;
-    background: rgba(20, 23, 15, 0.94);
-  }
-  .utility .mixer {
-    top: calc(100% + 8px);
-    right: 0;
+  .settings section {
+    gap: 6px;
   }
 
   .profile-page {
@@ -3563,5 +3509,206 @@ body,
   .profile-grid,
   .board-grid {
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+}
+
+/* Phones, either way up: the panels are small, so that the commander and the board get the room. */
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  .utility .icon-btn,
+  .chat-bar .icon-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 1.1rem;
+  }
+  .lobby-home .player-card.has-badge {
+    width: min(24% - 18px, 200px);
+    margin-left: 18px;
+    padding: 6px 10px 8px;
+  }
+  .player-name {
+    font-size: 0.98rem;
+  }
+  .player-rank {
+    font-size: 0.62rem;
+  }
+  .player-badge {
+    width: 50px;
+    height: 54px;
+    margin: -10px -4px -10px -32px;
+  }
+  .player-card .btn-small {
+    min-height: 26px;
+    font-size: 0.74rem;
+  }
+  .player-card .rank-bar {
+    height: 6px;
+  }
+  .lobby-main {
+    width: min(36%, 310px);
+    padding: 9px 11px 10px;
+    gap: 5px;
+  }
+  .lobby-home .lobby-actions {
+    gap: 5px;
+    padding-bottom: 6px;
+  }
+  .lobby-main .btn {
+    min-height: 32px;
+    border-image-width: 11px;
+    font-size: 0.86rem;
+  }
+  .lobby-home .lobby-actions .btn {
+    font-size: 0.79rem;
+  }
+  .lobby-main .ranked-btn {
+    min-height: 38px;
+    gap: 9px;
+    font-size: 1.15rem;
+  }
+  .lobby-main .lounge-open {
+    padding-inline: 14px;
+  }
+  .lobby-main .lounge-count {
+    font-size: 0.68rem;
+  }
+  .lobby-home .code-input {
+    min-height: 32px;
+  }
+  .ui-root .lobby-home .map-pick {
+    width: 152px;
+  }
+  .lobby-home .map-pick-thumb {
+    width: 38px;
+  }
+  .lobby-home .map-pick .field-label {
+    font-size: 0.5rem;
+  }
+  .lobby-home .map-pick-name {
+    font-size: 0.88rem;
+  }
+  .lobby-foot .link-btn {
+    font-size: 0.78rem;
+  }
+
+  .setup-top {
+    width: 148px;
+    padding: 10px 11px;
+    gap: 4px;
+  }
+  .setup-instr {
+    font-size: 0.68rem;
+  }
+  .clock {
+    font-size: 1.15rem;
+    padding: 3px 7px;
+  }
+  .setup-bottom {
+    top: 50px;
+    width: 134px;
+    padding: 11px 10px;
+    gap: 5px;
+  }
+  .setup-bottom .btn,
+  .setup-bottom .btn-ghost,
+  .actions .btn,
+  .cam-btn {
+    min-height: 32px;
+    border-image-width: 11px;
+    font-size: 0.92rem;
+  }
+  .setup-bottom .btn-row {
+    gap: 5px;
+  }
+  .topbar {
+    width: min(390px, calc(100% - 270px));
+    padding: 4px 10px;
+  }
+  .chip-avatar {
+    width: 26px;
+    height: 28px;
+  }
+  .chip-name {
+    font-size: 0.9rem;
+  }
+  .chip-stats,
+  .chip-rank {
+    font-size: 0.6rem;
+  }
+  .chip-stats b {
+    font-size: 0.78rem;
+  }
+  .ring {
+    width: 36px;
+    height: 36px;
+  }
+  .ring-num {
+    font-size: 1rem;
+  }
+  .banner-wrap {
+    top: 58px;
+  }
+  .turn-banner {
+    top: -50px;
+  }
+  .turn-banner .sign,
+  .turn-banner.theirs .sign {
+    max-width: 104px;
+    max-height: 32px;
+  }
+  .actions,
+  .cam-dock {
+    width: 96px;
+    gap: 5px;
+  }
+  .cam-dock {
+    bottom: calc(82px + var(--safe-bottom) / 2);
+  }
+  .move-log {
+    top: 46px;
+    width: 160px;
+    max-height: calc(100% - 160px);
+  }
+  .chat {
+    width: 176px;
+  }
+  .chat-input {
+    min-height: 36px;
+    padding: 0 9px;
+  }
+}
+@media (max-aspect-ratio: 1/1) and (max-width: 700px) {
+  .lobby-home .title {
+    max-width: 62%;
+  }
+  .player-card,
+  .lobby-main,
+  .lobby-home .map-pick {
+    width: min(320px, 100%);
+  }
+  .player-card.has-badge {
+    width: min(298px, 100% - 22px);
+    margin-left: 22px;
+  }
+  .lobby-main {
+    padding: 13px;
+    gap: 9px;
+  }
+  .lobby-home .lobby-actions {
+    gap: 7px;
+    padding-bottom: 9px;
+  }
+  .lobby-main .btn {
+    min-height: 38px;
+    font-size: 0.95rem;
+  }
+  .lobby-main .ranked-btn {
+    min-height: 48px;
+    font-size: 1.4rem;
+  }
+  .lobby-home .map-pick-thumb {
+    width: 54px;
+  }
+  .lobby-foot .link-btn {
+    font-size: 0.82rem;
   }
 }

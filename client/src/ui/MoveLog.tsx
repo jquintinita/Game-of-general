@@ -4,7 +4,7 @@ import { TEAM } from './common.tsx';
 import { describe } from './battleLog.ts';
 import { useViewMode } from '../scene/viewMode.ts';
 
-/** Every move of the game, newest first, on the right side of the screen. Shown or hidden with the moves button. */
+/** Every move of the game, newest first, on the right side of the screen. Shown or hidden in the settings. */
 export function MoveLog({ view, delayLast = false }: { view: RoomView; delayLast?: boolean }) {
   const open = useViewMode((s) => s.moves);
   const hide = useViewMode((s) => s.toggleMoves);

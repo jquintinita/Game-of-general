@@ -11,21 +11,10 @@ import { sfx } from './sound.ts';
 
 type Invite = LobbyView['invites'][number];
 
-/** Whether the public chat is open. The bar in the lobby and the players-online button open it. */
+/** Whether the public chat is open. The bar in the lobby opens it. */
 const useLounge = create<{ open: boolean }>(() => ({ open: false }));
 const openLounge = () => useLounge.setState({ open: true });
 const closeLounge = () => useLounge.setState({ open: false });
-
-/** How many players are here, beside the round buttons. Opens the public chat, where they are listed. */
-export function OnlineButton() {
-  const count = useLobby((s) => s.view?.players.length);
-  if (!count) return null;
-  return (
-    <button className="btn online-btn" onClick={openLounge}>
-      <span className="online-dot" /> {count} online
-    </button>
-  );
-}
 
 /** The way into the public chat, with the last message and how many are unread. */
 export function ChatBar() {
