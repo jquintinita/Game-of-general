@@ -525,8 +525,8 @@ body,
 }
 .queue-text {
   margin: 0;
-  font: 600 1rem var(--font-ui);
-  letter-spacing: 0.06em;
+  font: 600 0.82rem var(--font-ui);
+  letter-spacing: 0.04em;
   color: var(--brass-hi);
   animation: breathe 1.8s ease-in-out infinite;
 }
@@ -2879,10 +2879,6 @@ body,
   gap: 12px;
 }
 .lobby-home .lobby-actions,
-.lobby-home .queue {
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(214, 178, 94, 0.25);
-}
 .lobby-home .lobby-actions .btn {
   overflow: hidden;
 }
@@ -3770,6 +3766,9 @@ body,
   }
   .modal-full .rules .lede {
     font-size: 0.98rem;
+  }
+  .queue-text {
+    font-size: 0.74rem;
   }
   /* Small print would become too small. */
   .rules {
