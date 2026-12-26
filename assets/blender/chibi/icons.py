@@ -1,4 +1,4 @@
-"""How to play pictures: crops the cut-outs from `gog_smooth.py RANK BRANCH DIR/BRANCH-RANK --icon`
+"""How to play pictures: crops the cut-outs that gog_lowpoly.py writes (DIR/BRANCH_RANK_icon.png)
 to one size, every man equally tall.   python icons.py DIR OUT_DIR"""
 import os
 import sys
@@ -13,7 +13,7 @@ ART = dict(general5="5-star-general", general4="4-star-general", general3="3-sta
 for branch in ("army", "navy", "marines", "airforce"):
     os.makedirs(f"{sys.argv[2]}/{branch}", exist_ok=True)
     for rank, art in ART.items():
-        cut = Image.open(f"{sys.argv[1]}/{branch}-{rank}/icon.png").convert("RGBA")
+        cut = Image.open(f"{sys.argv[1]}/{branch}_{rank}_icon.png").convert("RGBA")
         cut = cut.crop(cut.getchannel("A").getbbox())
         k = min(W / cut.width, H / cut.height)
         cut = cut.resize((round(cut.width * k), round(cut.height * k)), Image.LANCZOS)

@@ -9,7 +9,7 @@ import { tracked } from '../loading.ts';
 import { LOW_QUALITY } from './quality.ts';
 
 /**
- * Smooth chibi soldiers made in Blender (assets/blender/chibi): one rigged, animated GLB for each
+ * Low-poly chibi soldiers made in Blender (assets/blender/chibi): one rigged, animated GLB for each
  * rank in each branch, so a side's army wears the uniform of the commander its player picked.
  * Each file has the clips Idle, Move, Attack, Salute and Death, plus the close-combat clips Punch,
  * Kick, Stab and Brawl. The Flag has a "FlagCloth" anchor where a waving cloth is added here. The
