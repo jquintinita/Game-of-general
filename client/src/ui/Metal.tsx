@@ -1,3 +1,5 @@
+import { preloadPictures } from '../loading.ts';
+
 /**
  * The metal signs and 3D figures of the on-screen display. The pictures are rendered in Blender
  * (assets/blender/ui) in the look of the trailer's title.
@@ -19,7 +21,7 @@ export type SignName = keyof typeof SIGNS;
 const url = (name: string) => `${import.meta.env.BASE_URL}ui/${name}.webp`;
 
 // Fetch the pictures early so that a banner never pops up empty.
-for (const name of [...Object.keys(SIGNS), 'digits', 'digits-red']) new Image().src = url(name);
+preloadPictures([...Object.keys(SIGNS), 'digits', 'digits-red'].map(url));
 
 /** A sign with its words already on it; `text` is what screen readers say. */
 export function Sign({ name, text }: { name: SignName; text: string }) {

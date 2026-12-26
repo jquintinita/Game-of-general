@@ -324,10 +324,10 @@ function Shaker({ children }: { children: ReactNode }) {
 
 /** Landmark scenery loader. The landmark is modelled at +Z, so it is turned to sit on the far side. */
 function useThemeScenery(): (LoadedTheme & { id: ThemeId }) | null {
-  // In a game: the room's map. In the lobby: the map you have picked, as a preview.
-  const picked = useViewMode((s) => s.theme);
+  // In a game: the room's map. In the lobby: the one chosen on the profile.
+  const lobbyMap = useViewMode((s) => s.lobbyMap);
   const roomMap = useGame((s) => s.view?.map ?? null);
-  const theme = roomMap ?? picked;
+  const theme = roomMap ?? lobbyMap;
   const [loaded, setLoaded] = useState<{ id: ThemeId; theme: LoadedTheme } | null>(null);
   useEffect(() => {
     if (theme === 'classic') return;
@@ -358,9 +358,9 @@ function World() {
   const finished = phase === 'finished';
   const scenery = useThemeScenery();
   const look = scenery?.look;
-  const picked = useViewMode((s) => s.theme);
+  const lobbyMap = useViewMode((s) => s.lobbyMap);
   const roomMap = useGame((s) => s.view?.map ?? null);
-  const classic = (roomMap ?? picked) === 'classic';
+  const classic = (roomMap ?? lobbyMap) === 'classic';
 
   useFrame((_, dt) => {
     if (scenery) tickThemeMaterials(Math.min(dt, 0.1));

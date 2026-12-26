@@ -5,6 +5,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { cleanAvatar, type AvatarId, type Player } from '@gog/shared';
+import { tracked } from '../loading.ts';
 import { useGame } from '../store.ts';
 import { lighten } from './glbPieces.ts';
 import { LOW_QUALITY } from './quality.ts';
@@ -21,10 +22,12 @@ import { TEAM_COLOR } from './assets.ts';
  */
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map<AvatarId, Promise<GLTF>>();
-function load(a: AvatarId): Promise<GLTF> {
+export function loadCommander(a: AvatarId): Promise<GLTF> {
   let p = cache.get(a);
   if (!p) {
-    p = loader.loadAsync(`${import.meta.env.BASE_URL}models/${a}/commander.glb`).then(async (gltf) => {
+    p = tracked(545_000, (onProgress) =>
+      loader.loadAsync(`${import.meta.env.BASE_URL}models/${a}/commander.glb`, onProgress),
+    ).then(async (gltf) => {
       if (LOW_QUALITY) await lighten(gltf);
       return gltf;
     });
@@ -91,7 +94,7 @@ function useFigure(avatar: AvatarId) {
   const [gltf, setGltf] = useState<GLTF | null>(null);
   useEffect(() => {
     let alive = true;
-    load(avatar)
+    loadCommander(avatar)
       .then((g) => alive && setGltf(g))
       .catch((err) => console.warn('commander model failed to load', err));
     return () => {

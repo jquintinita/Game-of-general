@@ -1,3 +1,4 @@
+import { tracked } from '../loading.ts';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { MapId } from '@gog/shared';
@@ -131,7 +132,7 @@ export function loadTheme(id: Exclude<ThemeId, 'classic'>): Promise<LoadedTheme>
         if (!r.ok) throw new Error(`theme ${id}: ${r.status}`);
         return r.json() as Promise<ThemeLook>;
       }),
-      loader.loadAsync(`${base}.glb`),
+      tracked(7_000_000, (onProgress) => loader.loadAsync(`${base}.glb`, onProgress)),
     ]).then(([look, gltf]: [ThemeLook, GLTF]) => {
       gltf.scene.traverse((o) => {
         const m = o as THREE.Mesh;
@@ -140,7 +141,7 @@ export function loadTheme(id: Exclude<ThemeId, 'classic'>): Promise<LoadedTheme>
         m.receiveShadow = !LOW_QUALITY;
         m.raycast = () => {};
         clearCameraCorridor(m.geometry);
-        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) 
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material])
           upgradeThemeMaterial(mat, FLOORS[id], PAVED[id], BEYOND[id], GLINT[id]);
       });
       return { look, scene: gltf.scene };

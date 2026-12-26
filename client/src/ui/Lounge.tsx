@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { CHAT_MAX, type LobbyView } from '@gog/shared';
 import { useLobby } from '../lobby.ts';
 import { themeInfo } from '../scene/themes.ts';
-import { ThemePicker } from './MapPicker.tsx';
+import { GameMapPicker } from './MapPicker.tsx';
 import { useViewMode } from '../scene/viewMode.ts';
 import { useGame } from '../store.ts';
 import { avatarThumb } from './AvatarPicker.tsx';
@@ -156,7 +156,7 @@ function Panel({
   const pick = (id: string, name: string) => id !== you && setPicked(picked?.id === id ? null : { id, name });
 
   if (inviting) {
-    return <ThemePicker confirm="Send invite" onConfirm={() => send(inviting)} onClose={() => setInviting(null)} />;
+    return <GameMapPicker confirm="Send invite" onConfirm={() => send(inviting)} onClose={() => setInviting(null)} />;
   }
 
   return (

@@ -106,6 +106,57 @@ body,
   color: var(--brass);
 }
 
+/* Covers everything while the game's files download (LoadingScreen.tsx and index.html). */
+.loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+  color: var(--brass-hi);
+  background: radial-gradient(circle at 50% 40%, #3b3f2c, #14160f 75%);
+  pointer-events: auto;
+  transition: opacity 0.3s;
+}
+.loading-screen.is-leaving {
+  opacity: 0;
+}
+.loading-screen img {
+  width: min(420px, 74vw, 95vh);
+  height: auto;
+}
+.loading-screen p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.loading-screen .loading-percent {
+  font: 700 0.9rem var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+.loading-bar {
+  width: min(360px, 70vw);
+  height: 14px;
+  padding: 2px;
+  background: #0d0f09;
+  border: 1px solid #8a6b2e;
+  border-radius: 8px;
+}
+.loading-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#ffe08a, #c8922e);
+  border-radius: 5px;
+  transition: width 0.25s linear;
+}
+
 /* ---------- Scrollbars: a brass slider in a dark groove ---------- */
 
 ::-webkit-scrollbar {
@@ -2701,6 +2752,36 @@ body,
 }
 .profile-panel .avatar-pick {
   margin-bottom: 14px;
+}
+.lobby-map {
+  margin-bottom: 14px;
+}
+.ui-root .lobby-map-btn {
+  display: grid;
+  grid-template-columns: 76px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 12px 6px 6px;
+  text-align: left;
+  color: inherit;
+  background: rgba(12, 14, 9, 0.6);
+  border: 1px solid #6d5426;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.ui-root .lobby-map-btn:hover {
+  border-color: rgba(232, 189, 79, 0.6);
+}
+.lobby-map .theme-thumb {
+  margin: 0;
+}
+.lobby-map b,
+.lobby-map .muted {
+  display: block;
+}
+.lobby-map-change {
+  color: var(--brass-hi);
 }
 
 /* ---------- The lobby: your commander on the left, the ways to play on the right ---------- */

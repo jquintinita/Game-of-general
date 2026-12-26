@@ -2,17 +2,29 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <meta name="theme-color" content="#1b1a16" />
     <title>Game of the Generals (Salpakan) | 3D online strategy game</title>
     <meta
       name="description"
       content="Play Game of the Generals (Salpakan) free in your browser. Command your army in 3D on Philippine landmark battlefields, against friends online or the computer."
     />
-    <meta name="keywords" content="Game of the Generals, Salpakan, GG, Filipino board game, online strategy game, 3D board game, multiplayer" />
+    <meta
+      name="keywords"
+      content="Game of the Generals, Salpakan, GG, Filipino board game, online strategy game, 3D board game, multiplayer"
+    />
     <meta name="application-name" content="Game of the Generals" />
     <link rel="canonical" href="https://gogph.vercel.app/" />
-    <link rel="preload" href="/fonts/big-shoulders-display-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link
+      rel="preload"
+      href="/fonts/big-shoulders-display-latin-800-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
     <link rel="preload" href="/fonts/inter-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 
@@ -29,7 +41,10 @@
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="Game of the Generals: generals, officers, soldiers and a spy lined up on the board under the gold metal title sign" />
+    <meta
+      property="og:image:alt"
+      content="Game of the Generals: generals, officers, soldiers and a spy lined up on the board under the gold metal title sign"
+    />
     <meta property="og:locale" content="en_PH" />
 
     <!-- X / Twitter -->
@@ -40,10 +55,21 @@
       content="Command your army in 3D on Philippine landmark battlefields. Play friends online or the computer, free in your browser."
     />
     <meta name="twitter:image" content="https://gogph.vercel.app/og-banner.jpg?v=2" />
-    <meta name="twitter:image:alt" content="Game of the Generals: generals, officers, soldiers and a spy lined up on the board under the gold metal title sign" />
+    <meta
+      name="twitter:image:alt"
+      content="Game of the Generals: generals, officers, soldiers and a spy lined up on the board under the gold metal title sign"
+    />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- The loading screen until the code arrives; then ui/LoadingScreen.tsx takes over. -->
+      <div class="loading-screen">
+        <img src="/ui/title.webp" width="1188" height="420" alt="Game of the Generals" />
+        <p>Preparing your army</p>
+        <div class="loading-bar"><span style="width: 0"></span></div>
+        <p class="loading-percent">0%</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

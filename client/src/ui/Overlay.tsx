@@ -7,6 +7,7 @@ import { ConnectionBanner, Notices, UtilityButtons } from './common.tsx';
 import { GameOver } from './GameOver.tsx';
 import { useSoundEffects } from './hooks.ts';
 import { HowToPlay } from './HowToPlay.tsx';
+import { LoadingScreen } from './LoadingScreen.tsx';
 import { Lobby } from './Lobby.tsx';
 import { Lounge } from './Lounge.tsx';
 import { PlayingHud } from './PlayingHud.tsx';
@@ -55,6 +56,7 @@ export function Overlay() {
       {(view ? view.phase === 'waiting' : page === 'lobby') && <Lounge />}
       <UtilityButtons onSettings={() => setSettings(true)} />
       <Notices />
+      <LoadingScreen />
       <TurnPhone />
       {settings && (
         <Settings

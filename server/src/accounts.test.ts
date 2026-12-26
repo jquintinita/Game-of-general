@@ -10,6 +10,7 @@ import {
   randomPlacement,
   type AccountView,
   type AvatarId,
+  type MapId,
 } from '@gog/shared';
 import { Accounts } from './accounts.ts';
 import { GameApi } from './api.ts';
@@ -105,6 +106,18 @@ describe('accounts', () => {
     expect((await pick(a, '../secret')).ok).toBe(false);
     expect((await pick(null, 'marines')).ok).toBe(false);
     expect(await t.me(a)).toMatchObject({ avatar: 'navy' });
+  });
+
+  it('keeps the lobby map a player chooses', async () => {
+    const t = await setup();
+    const a = await t.signIn('g1', 'Maria');
+    expect(await t.me(a)).toMatchObject({ lobbyMap: 'classic' });
+    const pick = async (s: string | null, map: string) =>
+      (await t.accounts.handle({ action: 'setLobbyMap', map: map as MapId }, s)).response;
+    expect(await pick(a, 'boracay')).toMatchObject({ ok: true, account: { lobbyMap: 'boracay' } });
+    expect((await pick(a, '../secret')).ok).toBe(false);
+    expect((await pick(null, 'mayon')).ok).toBe(false);
+    expect(await t.me(a)).toMatchObject({ lobbyMap: 'boracay' });
   });
 
   it('refuses bad and reused sign-in tokens', async () => {

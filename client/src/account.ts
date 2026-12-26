@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import type { AccountRequest, AccountResponse, AccountView, AvatarId, LeaderboardRow } from '@gog/shared';
+import type { AccountRequest, AccountResponse, AccountView, AvatarId, LeaderboardRow, MapId } from '@gog/shared';
+import { useViewMode } from './scene/viewMode.ts';
 import { useGame } from './store.ts';
 
 /** The signed-in player. The proof of who they are is a cookie this code cannot read. */
@@ -16,6 +17,7 @@ export interface AccountStore {
   signOut(): Promise<void>;
   rename(name: string): Promise<boolean>;
   setAvatar(avatar: AvatarId): Promise<boolean>;
+  setLobbyMap(map: MapId): Promise<boolean>;
   remove(): Promise<boolean>;
   loadBoard(): Promise<void>;
 }
@@ -56,6 +58,7 @@ export const useAccount = create<AccountStore>((set) => {
     // Every kind of game and the public chat use the account's name and commander.
     useGame.getState().setName(account.name);
     useGame.getState().setAvatar(account.avatar);
+    useViewMode.getState().setLobbyMap(account.lobbyMap);
   };
 
   return {
@@ -81,6 +84,7 @@ export const useAccount = create<AccountStore>((set) => {
     },
     rename: (name) => act({ action: 'rename', name }),
     setAvatar: (avatar) => act({ action: 'setAvatar', avatar }),
+    setLobbyMap: (map) => act({ action: 'setLobbyMap', map }),
     remove: () => act({ action: 'deleteAccount' }),
     async loadBoard() {
       await act({ action: 'leaderboard' });

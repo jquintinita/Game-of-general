@@ -183,6 +183,8 @@ export interface AccountView {
   name: string;
   /** The commander they play with. */
   avatar: AvatarId;
+  /** The scenery behind their lobby. Each game's own map is picked when it starts. */
+  lobbyMap: MapId;
   rating: number;
   wins: number;
   losses: number;
@@ -225,6 +227,7 @@ export type AccountRequest =
   | { action: 'signOut' }
   | { action: 'rename'; name: string }
   | { action: 'setAvatar'; avatar: AvatarId }
+  | { action: 'setLobbyMap'; map: MapId }
   | { action: 'leaderboard' }
   | { action: 'deleteAccount' };
 

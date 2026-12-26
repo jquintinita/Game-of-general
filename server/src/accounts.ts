@@ -5,9 +5,11 @@ import {
   START_RATING,
   Room as R,
   cleanAvatar,
+  cleanMap,
   cleanPublicText,
   isEarlyQuit,
   isAvatarId,
+  isMapId,
   quitBlockMs,
   rate,
   type AccountRequest,
@@ -25,7 +27,7 @@ import type { Store } from './store.ts';
 const SESSION_DAYS = 60;
 const RECENT = 10;
 const BOARD_SIZE = 50;
-const ACTIONS = ['account', 'signIn', 'signOut', 'rename', 'setAvatar', 'leaderboard', 'deleteAccount'];
+const ACTIONS = ['account', 'signIn', 'signOut', 'rename', 'setAvatar', 'setLobbyMap', 'leaderboard', 'deleteAccount'];
 
 /** The signed-in player behind a request. */
 export interface Player {
@@ -93,6 +95,11 @@ export class Accounts {
     if (req.action === 'setAvatar') {
       if (!isAvatarId(req.avatar)) throw new ApiError('Please choose another commander');
       await this.db.query('update players set avatar = $2 where id = $1', [me.id, req.avatar]);
+      return { response: { ok: true, account: await this.view(me.id) } };
+    }
+    if (req.action === 'setLobbyMap') {
+      if (!isMapId(req.map)) throw new ApiError('Please choose another map');
+      await this.db.query('update players set lobby_map = $2 where id = $1', [me.id, req.map]);
       return { response: { ok: true, account: await this.view(me.id) } };
     }
     // Finished games stay for the other player's record, without this player's name.
@@ -167,7 +174,7 @@ export class Accounts {
   private async view(id: string): Promise<AccountView> {
     const [[p], games] = await Promise.all([
       this.db.query(
-        `select name, avatar, rating, wins, losses, draws, ${BLOCKED} as blocked,
+        `select name, avatar, lobby_map, rating, wins, losses, draws, ${BLOCKED} as blocked,
           case when ${played} then
             (select count(*)::int + 1 from players o where o.rating > p.rating and o.wins + o.losses + o.draws > 0)
           end as place
@@ -197,6 +204,7 @@ export class Accounts {
     return {
       name: p.name,
       avatar: p.avatar,
+      lobbyMap: cleanMap(p.lobby_map),
       rating: p.rating,
       wins: p.wins,
       losses: p.losses,

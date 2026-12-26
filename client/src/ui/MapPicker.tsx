@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react';
+import { loadTheme, THEMES } from '../scene/themes.ts';
 import { useViewMode } from '../scene/viewMode.ts';
-import { THEMES } from '../scene/themes.ts';
 import { Modal } from './common.tsx';
 
 type Theme = (typeof THEMES)[number];
@@ -18,19 +18,18 @@ const watchPhone = (changed: () => void) => {
 const COUNT = THEMES.length;
 const wrap = (n: number) => ((n % COUNT) + COUNT) % COUNT;
 
+const thumb = (id: Theme['id']) => `${import.meta.env.BASE_URL}themes/thumbs/${id}.webp`;
+export const mapThumbs = () => THEMES.filter((t) => t.id !== 'classic').map((t) => thumb(t.id));
+
+export function MapThumb({ id }: { id: Theme['id'] }) {
+  if (id === 'classic') return <span className="theme-thumb theme-thumb-classic" aria-hidden="true" />;
+  return <img className="theme-thumb" src={thumb(id)} alt="" draggable={false} />;
+}
+
 function MapCard({ theme }: { theme: Theme }) {
   return (
     <>
-      {theme.id === 'classic' ? (
-        <span className="theme-thumb theme-thumb-classic" aria-hidden="true" />
-      ) : (
-        <img
-          className="theme-thumb"
-          src={`${import.meta.env.BASE_URL}themes/thumbs/${theme.id}.webp`}
-          alt=""
-          draggable={false}
-        />
-      )}
+      <MapThumb id={theme.id} />
       <span className="theme-name">{theme.name}</span>
       <span className="theme-place">{theme.place}</span>
     </>
@@ -158,31 +157,32 @@ function MapSlider({ picked, onPick }: { picked: Theme['id']; onPick: (id: Theme
   );
 }
 
-/** The maps, a grid on computers and a slider on phones: the classic table or a Philippine landmark. Sets the map for games you create, once confirmed. */
+/** The maps, a grid on computers and a slider on phones: the classic table or a Philippine landmark. */
 export function ThemePicker({
+  title = 'Choose the map',
+  value,
   confirm,
   disabled,
   onConfirm,
   onClose,
 }: {
+  title?: string;
+  value: Theme['id'];
   /** Words on the button that goes on with the picked map. */
   confirm: string;
   disabled?: boolean;
-  onConfirm: () => void;
+  onConfirm: (id: Theme['id']) => void;
   onClose: () => void;
 }) {
-  const theme = useViewMode((s) => s.theme);
-  const setTheme = useViewMode((s) => s.setTheme);
-  const [picked, setPicked] = useState(theme);
+  const [picked, setPicked] = useState(value);
   const phone = useSyncExternalStore(watchPhone, () => PHONE.matches);
   const done = () => {
-    setTheme(picked);
     onClose();
-    onConfirm();
+    onConfirm(picked);
   };
   return (
     <Modal
-      title="Choose the map"
+      title={title}
       onClose={onClose}
       wide
       footer={
@@ -208,5 +208,26 @@ export function ThemePicker({
         </div>
       )}
     </Modal>
+  );
+}
+
+/** The picker for a new game. It opens on the map played last, and the picked one starts downloading. */
+export function GameMapPicker(props: {
+  confirm: string;
+  disabled?: boolean;
+  onConfirm: (id: Theme['id']) => void;
+  onClose: () => void;
+}) {
+  const { theme, setTheme } = useViewMode();
+  return (
+    <ThemePicker
+      {...props}
+      value={theme}
+      onConfirm={(id) => {
+        setTheme(id);
+        if (id !== 'classic') void loadTheme(id).catch(() => {});
+        props.onConfirm(id);
+      }}
+    />
   );
 }

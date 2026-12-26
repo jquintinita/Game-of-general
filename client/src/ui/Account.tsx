@@ -16,7 +16,9 @@ import { goTo, type Page } from '../page.ts';
 import { useSecondsLeft } from './hooks.ts';
 import { useAccount } from '../account.ts';
 import { useGame } from '../store.ts';
+import { themeInfo } from '../scene/themes.ts';
 import { AvatarPicker, avatarThumb } from './AvatarPicker.tsx';
+import { MapThumb, ThemePicker } from './MapPicker.tsx';
 import { ConfirmDialog, Modal } from './common.tsx';
 
 const GOOGLE_SCRIPT = 'https://accounts.google.com/gsi/client';
@@ -297,9 +299,10 @@ export function ProfilePage() {
 }
 
 function ProfileBody({ account }: { account: AccountView }) {
-  const { rename, setAvatar, signOut, remove, busy } = useAccount();
+  const { rename, setAvatar, setLobbyMap, signOut, remove, busy } = useAccount();
   const [name, setName] = useState(account.name);
   const [deleting, setDeleting] = useState(false);
+  const [mapping, setMapping] = useState(false);
   const step = ladderStep(account.rating);
   const info = rankInfo(account.rating);
   const next = step.next && RANKS.find((r) => r.rank === step.next!.rank)!;
@@ -340,6 +343,17 @@ function ProfileBody({ account }: { account: AccountView }) {
           <Stat label="Drawn" value={account.draws} />
         </dl>
         <AvatarPicker value={account.avatar} onPick={(a) => void setAvatar(a)} disabled={busy} />
+        <div className="field lobby-map">
+          <span className="field-label">Your lobby map</span>
+          <button className="lobby-map-btn" onClick={() => setMapping(true)} disabled={busy}>
+            <MapThumb id={account.lobbyMap} />
+            <span>
+              <b>{themeInfo(account.lobbyMap).name}</b>
+              <span className="muted small">Only for your lobby. You pick each game's map when you start it.</span>
+            </span>
+            <span className="lobby-map-change">Change</span>
+          </button>
+        </div>
         <form className="profile-name" onSubmit={submit}>
           <label className="field">
             <span className="field-label">Player name</span>
@@ -375,6 +389,15 @@ function ProfileBody({ account }: { account: AccountView }) {
 
       <Ladder rating={account.rating} />
 
+      {mapping && (
+        <ThemePicker
+          title="Your lobby map"
+          value={account.lobbyMap}
+          confirm="Use this map"
+          onConfirm={(map) => void setLobbyMap(map)}
+          onClose={() => setMapping(false)}
+        />
+      )}
       {deleting && (
         <ConfirmDialog
           title="Delete your account?"

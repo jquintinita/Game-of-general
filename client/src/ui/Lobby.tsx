@@ -8,7 +8,7 @@ import { AccountCard, PrivacyLink, SignIn } from './Account.tsx';
 import { useViewMode } from '../scene/viewMode.ts';
 import { LevelPicker } from './LevelPicker.tsx';
 import { Modal } from './common.tsx';
-import { ThemePicker } from './MapPicker.tsx';
+import { GameMapPicker } from './MapPicker.tsx';
 import { AVATAR_NAMES, AvatarPicker, avatarThumb } from './AvatarPicker.tsx';
 import { ChatBar } from './Lounge.tsx';
 import { Sign } from './Metal.tsx';
@@ -105,7 +105,7 @@ export function Lobby({ onRules }: { onRules: () => void }) {
   return (
     <div className="screen lobby lobby-home">
       {picking && (
-        <ThemePicker
+        <GameMapPicker
           confirm={newGame[picking].confirm}
           disabled={picking !== 'computer' && !connected}
           onConfirm={newGame[picking].start}
