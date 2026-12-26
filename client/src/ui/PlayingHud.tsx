@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { MOVE_SECONDS, PIECES_PER_PLAYER, cleanAvatar, type Player, type RoomView } from '@gog/shared';
+import { EARLY_MOVES, MOVE_SECONDS, PIECES_PER_PLAYER, cleanAvatar, type Player, type RoomView } from '@gog/shared';
 import { useGame } from '../store.ts';
 import { ConfirmDialog, TEAM } from './common.tsx';
 import { useSecondsLeft } from './hooks.ts';
@@ -7,6 +7,7 @@ import { sfx } from './sound.ts';
 import { T_DEATH } from '../scene/anim.ts';
 import { MoveLog } from './MoveLog.tsx';
 import { Digits, Sign, type SignName } from './Metal.tsx';
+import { RankBadge } from './Account.tsx';
 import { AVATAR_NAMES, avatarThumb } from './AvatarPicker.tsx';
 
 function PlayerChip({ view, player, side }: { view: RoomView; player: Player; side: 'left' | 'right' }) {
@@ -37,6 +38,7 @@ function PlayerChip({ view, player, side }: { view: RoomView; player: Player; si
           </b>{' '}
           left<span className="chip-lost"> · {lost} lost</span>
         </span>
+        {seat?.rating !== undefined && <RankBadge rating={seat.rating} className="chip-rank" />}
       </div>
     </div>
   );
@@ -190,7 +192,11 @@ export function PlayingHud({ view }: { view: RoomView }) {
       {confirmResign && (
         <ConfirmDialog
           title="Resign?"
-          message="Surrender the battle? Your opponent will be declared the winner."
+          message={
+            view.ranked && view.moveCount < EARLY_MOVES
+              ? 'It is still early in this ranked game. If you resign now, you lose points and cannot play ranked for a while: 5 minutes at first, and up to 24 hours if you do it often.'
+              : 'Surrender the battle? Your opponent will be declared the winner.'
+          }
           confirmLabel="Resign"
           danger
           onCancel={() => setConfirmResign(false)}

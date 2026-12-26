@@ -50,6 +50,18 @@
   --util-w: 0px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* The camera notch and round corners of a phone held sideways. See edges.ts. */
+  --safe-left: 0px;
+  --safe-right: 0px;
+  /* What is left between them. */
+  --room: calc(100vw - var(--safe-left) - var(--safe-right));
+  /* Paints a shade past its box, over the strips beside the notch: border-image: <gradient> var(--bleed). */
+  --bleed: fill 0 / 0 / 0 var(--safe-right) 0 var(--safe-left);
+}
+
+:root.edge-to-edge {
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
 }
 
 *,
@@ -92,6 +104,57 @@ body,
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--brass);
+}
+
+/* Covers everything while the game's files download (LoadingScreen.tsx and index.html). */
+.loading-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px;
+  text-align: center;
+  color: var(--brass-hi);
+  background: radial-gradient(circle at 50% 40%, #3b3f2c, #14160f 75%);
+  pointer-events: auto;
+  transition: opacity 0.3s;
+}
+.loading-screen.is-leaving {
+  opacity: 0;
+}
+.loading-screen img {
+  width: min(420px, 74vw, 95vh);
+  height: auto;
+}
+.loading-screen p {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.loading-screen .loading-percent {
+  font: 700 0.9rem var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+.loading-bar {
+  width: min(360px, 70vw);
+  height: 14px;
+  padding: 2px;
+  background: #0d0f09;
+  border: 1px solid #8a6b2e;
+  border-radius: 8px;
+}
+.loading-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#ffe08a, #c8922e);
+  border-radius: 5px;
+  transition: width 0.25s linear;
 }
 
 /* ---------- Scrollbars: a brass slider in a dark groove ---------- */
@@ -138,7 +201,7 @@ body,
 
 .ui-root {
   position: fixed;
-  inset: 0;
+  inset: 0 var(--safe-right) 0 var(--safe-left);
   z-index: 10;
   pointer-events: none;
   user-select: none;
@@ -389,19 +452,23 @@ body,
 /* ---------- Lobby / waiting ---------- */
 
 .lobby {
-  background: radial-gradient(ellipse at center, rgba(10, 11, 8, 0.15) 0%, rgba(10, 11, 8, 0.65) 100%);
+  border-image: radial-gradient(ellipse at center, rgba(10, 11, 8, 0.15) 0%, rgba(10, 11, 8, 0.65) 100%) var(--bleed);
 }
 /* Wide screens: the card sits on the left, and the public chat on the right. */
 @media (min-width: 900px) {
   .lobby {
     justify-items: start;
     padding-left: max(32px, 5vw);
-    background: linear-gradient(90deg, rgba(10, 11, 8, 0.6) 0%, rgba(10, 11, 8, 0.15) 45%, rgba(10, 11, 8, 0) 70%);
+    border-image: linear-gradient(90deg, rgba(10, 11, 8, 0.6) 0%, rgba(10, 11, 8, 0.15) 45%, rgba(10, 11, 8, 0) 70%)
+      var(--bleed);
   }
 }
-/* Lobby buttons in two columns; the room-code form takes a whole row. */
+/* Lobby buttons in two columns. */
 .lobby .lobby-actions {
   grid-template-columns: 1fr 1fr;
+}
+.lobby .lobby-actions .btn:only-child {
+  grid-column: 1 / -1;
 }
 .lobby .lobby-actions .btn {
   min-width: 0;
@@ -409,9 +476,6 @@ body,
   letter-spacing: 0.03em;
   padding-left: 10px;
   padding-right: 10px;
-}
-.lobby .lobby-actions .join-form {
-  grid-column: 1 / -1;
 }
 
 .lobby-card {
@@ -461,8 +525,8 @@ body,
 }
 .queue-text {
   margin: 0;
-  font: 600 1rem var(--font-ui);
-  letter-spacing: 0.06em;
+  font: 600 0.82rem var(--font-ui);
+  letter-spacing: 0.04em;
   color: var(--brass-hi);
   animation: breathe 1.8s ease-in-out infinite;
 }
@@ -558,28 +622,6 @@ body,
   z-index: 5;
 }
 
-/* Settings button: phones only. Elsewhere the items lay out as if the wrapper were not there. */
-.utility-gear {
-  display: none;
-}
-.utility-items {
-  display: contents;
-}
-@media (max-width: 700px) {
-  .ui-root .utility-gear {
-    display: grid;
-    font-size: 1rem;
-  }
-  .utility:not(.menu-open) .utility-items {
-    display: none;
-  }
-  .utility.menu-open .utility-items {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-}
-
 /* ---------- Connection & notices ---------- */
 
 .conn-banner {
@@ -636,7 +678,7 @@ body,
   align-items: center;
   justify-content: center;
   padding: calc(16px + var(--safe-top)) 14px calc(16px + var(--safe-bottom));
-  background: rgba(6, 7, 5, 0.6);
+  border-image: linear-gradient(rgba(6, 7, 5, 0.6), rgba(6, 7, 5, 0.6)) var(--bleed);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   animation: fade-in 0.2s ease;
@@ -1282,7 +1324,7 @@ body,
 /* ---------- Game over ---------- */
 
 .gameover {
-  background: radial-gradient(ellipse at center, rgba(6, 7, 5, 0.25) 0%, rgba(6, 7, 5, 0.7) 100%);
+  border-image: radial-gradient(ellipse at center, rgba(6, 7, 5, 0.25) 0%, rgba(6, 7, 5, 0.7) 100%) var(--bleed);
   animation: fade-in 0.5s ease;
 }
 .result-card {
@@ -1672,103 +1714,66 @@ body,
   opacity: 0.7;
 }
 
-/* Lobby: the map the creator picks for the game. */
-.ui-root .map-pick {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 6px;
-  text-align: left;
-  color: inherit;
-  font: inherit;
-  background: rgba(12, 14, 9, 0.6);
-  border: 1px solid #6d5426;
-  border-radius: 4px;
+/* Settings window. */
+.settings {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px 36px;
+}
+.settings section {
+  display: grid;
+  align-content: start;
+  gap: 14px;
+}
+.settings h3 {
+  margin: 0;
+}
+.setting-check,
+.setting-slider {
   cursor: pointer;
 }
-.ui-root .map-pick:hover {
-  border-color: rgba(232, 189, 79, 0.6);
+.setting-check {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 28px;
 }
-.map-pick-thumb {
-  display: block;
+.setting-check input {
   flex: none;
-  width: 72px;
-  aspect-ratio: 16 / 10;
-  object-fit: cover;
-  border-radius: 3px;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--brass);
+  color-scheme: dark;
 }
-.map-pick-text {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-.map-pick-name {
-  font: 800 1.2rem/1.1 var(--font-display);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--letter-gold);
-}
-.map-pick-place {
-  font-size: 12px;
-  opacity: 0.7;
-}
-.map-pick-change {
-  flex: none;
-  padding-right: 6px;
-  font: 700 0.7rem var(--font-ui);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--brass);
-}
-
-/* Background sound volume, opens to the left of its button. */
-.mixer-wrap {
-  position: relative;
-}
-.mixer {
-  position: absolute;
-  top: 0;
-  right: calc(100% + 8px);
+.setting-slider {
   display: grid;
   gap: 6px;
-  width: 200px;
-  padding: 18px 20px;
 }
-.mixer {
-  gap: 10px;
-}
-.mixer-row {
-  display: grid;
-  gap: 4px;
-}
-.mixer-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-}
-.mixer-check input {
-  accent-color: var(--brass);
-  width: 16px;
-  height: 16px;
-}
-.mixer-value {
+.setting-value {
   float: right;
   color: var(--brass-hi);
 }
-.mixer input[type='range']:disabled {
-  opacity: 0.45;
-}
-.mixer input[type='range'] {
+.setting-slider input {
   width: 100%;
+  height: 24px;
+  margin: 0;
   accent-color: var(--brass);
 }
+.setting-slider input:disabled {
+  opacity: 0.45;
+}
+@media (max-width: 560px) {
+  .settings {
+    grid-template-columns: 1fr;
+  }
+}
 
-/* Move list, right side under the utility buttons' column. */
+/* Move list, on the right side. */
 .move-log {
-  /* Under the column of round buttons on the right (5 buttons of 42px with 8px gaps). */
   position: absolute;
+  /* Below the opponent's commander. */
   top: calc(264px + var(--safe-top));
   right: 10px;
   width: 250px;
@@ -1962,9 +1967,6 @@ body,
     font-size: 0.9rem;
     white-space: nowrap;
   }
-  .map-pick-name {
-    font-size: 1.05rem;
-  }
 }
 
 /* ---------- Chat: box at the bottom left, speech bubbles over the commanders ---------- */
@@ -2067,7 +2069,7 @@ body,
 
 .bubbles {
   position: absolute;
-  inset: 0;
+  inset: 0 calc(-1 * var(--safe-right)) 0 calc(-1 * var(--safe-left));
   overflow: hidden;
   z-index: 5;
   pointer-events: none;
@@ -2137,20 +2139,19 @@ body,
   bottom: calc(var(--keyboard) + 8px);
 }
 
-/* ---------- Public chat: beside the lobby card, or over the whole screen on narrow ones ---------- */
+/* ---------- Public chat: over the lobby's buttons, or over the whole of an upright phone ---------- */
 
 .lounge {
   position: absolute;
-  /* Clear of the round buttons in the top right corner. */
-  right: max(66px, 5vw);
-  bottom: calc(20px + var(--safe-bottom));
-  width: 350px;
-  height: min(560px, calc(100% - 40px));
+  right: max(16px, 3.2vw);
+  bottom: max(calc(20px + var(--safe-bottom)), calc(var(--keyboard) + 4px));
+  width: min(600px, 46%);
+  height: min(600px, calc(100% - 40px));
   padding: 20px 20px 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  z-index: 6;
+  z-index: 30;
 }
 .lounge-head {
   display: flex;
@@ -2169,9 +2170,30 @@ body,
   text-shadow: none;
   color: var(--ok);
 }
-.lounge-close,
+.lounge-close {
+  margin-left: auto;
+  align-self: center;
+}
+/* The bar that opens it. */
 .lounge-open {
-  display: none;
+  width: 100%;
+  justify-content: flex-start;
+  font-size: 1.15rem;
+}
+.lounge-last {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+  font: 500 0.78rem/1.4 var(--font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+  text-shadow: none;
+  color: var(--ink-dim);
+}
+.lounge-last b {
+  color: var(--ink);
 }
 .lounge-players,
 .lounge .lounge-messages {
@@ -2279,36 +2301,11 @@ body,
   color: var(--ink-dim);
 }
 
-@media (max-width: 899px) {
+@media (max-aspect-ratio: 1/1) {
   .lounge {
-    display: none;
-  }
-  .lounge.is-open {
-    display: flex;
     inset: calc(8px + var(--safe-top)) 8px max(calc(8px + var(--safe-bottom)), calc(var(--keyboard) + 4px));
     width: auto;
     height: auto;
-    z-index: 30;
-  }
-  .ui-root .lounge .lounge-close {
-    display: grid;
-    margin-left: auto;
-    align-self: center;
-  }
-  .lounge-open {
-    position: absolute;
-    left: 50%;
-    bottom: calc(10px + var(--safe-bottom));
-    translate: -50% 0;
-    display: inline-flex;
-    z-index: 6;
-  }
-  .lounge-open.is-open {
-    visibility: hidden;
-  }
-  /* The last line of the lobby card can scroll clear of the button. */
-  .screen.lobby {
-    padding-bottom: calc(68px + var(--safe-bottom));
   }
 }
 
@@ -2405,4 +2402,1455 @@ body,
   display: flex;
   justify-content: center;
   padding: 10px 22px 18px;
+}
+
+/* ---------- Accounts, ranks and the leaderboard ---------- */
+
+.profile-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 18px;
+}
+.google-button {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  margin: 14px 0;
+  color-scheme: light;
+}
+.account-note {
+  margin: 14px 0;
+  line-height: 1.5;
+}
+
+.profile-head {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.profile-figure {
+  width: 112px;
+  margin: 0 10px 10px 0;
+}
+.profile-rank {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+}
+.profile-title {
+  font: 800 1.7rem/1.1 var(--font-display);
+  color: var(--letter-gold);
+  text-shadow: var(--letter-3d);
+}
+.rank-bar {
+  height: 10px;
+  border: 1px solid #6d5426;
+  border-radius: 5px;
+  background: #14170f;
+  overflow: hidden;
+}
+.rank-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#f0cf86, #c4923f);
+}
+.profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px 10px;
+  margin: 18px 0;
+}
+.profile-stats dt {
+  font-size: 0.8rem;
+  color: var(--ink-dim);
+}
+.profile-stats dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+}
+.recent {
+  list-style: none;
+  margin: 6px 0 18px;
+  padding: 0;
+}
+.recent-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(214, 178, 94, 0.16);
+}
+.recent-row > b {
+  width: 3em;
+}
+.recent-win,
+.points-up {
+  color: var(--ok);
+}
+.recent-loss,
+.points-down {
+  color: #f0837b;
+}
+.recent-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-change {
+  min-width: 2.6em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.profile-name {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.profile-name .field {
+  flex: 1;
+}
+
+.board-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.board-table th {
+  font-size: 0.8rem;
+  text-align: left;
+  color: var(--ink-dim);
+}
+.board-table th,
+.board-table td {
+  padding: 8px 6px;
+  border-bottom: 1px solid rgba(214, 178, 94, 0.16);
+}
+.board-table .is-you {
+  background: rgba(214, 178, 94, 0.14);
+}
+.board-name {
+  overflow-wrap: anywhere;
+}
+.rank-badge b,
+.chip-rank b {
+  color: var(--letter-gold);
+}
+.chip-rank {
+  font-size: 0.75rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.points-line {
+  font-size: 1.05rem;
+}
+.points-rank {
+  display: block;
+  margin-top: 4px;
+  font-weight: 700;
+  color: var(--letter-gold);
+}
+@media (max-width: 520px) {
+  .board-record {
+    display: none;
+  }
+}
+.points-block {
+  display: block;
+  margin-top: 6px;
+  color: #f0837b;
+}
+
+/* ---------- The profile page ---------- */
+
+.profile-page {
+  place-items: start center;
+  pointer-events: auto;
+  border-image: linear-gradient(rgba(10, 11, 8, 0.8), rgba(10, 11, 8, 0.8)) var(--bleed);
+}
+.profile-wrap {
+  width: min(1120px, 100%);
+}
+.profile-top {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+.profile-top h1 {
+  margin: 0;
+  font-size: 1.9rem;
+  line-height: 1.1;
+}
+.profile-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr 0.9fr;
+  align-items: start;
+  gap: 18px;
+}
+.profile-panel {
+  min-width: 0;
+  padding: 24px 22px 20px;
+}
+.profile-panel h2 {
+  margin: 0 0 8px;
+}
+.profile-empty {
+  max-width: 460px;
+  margin: 0 auto;
+  text-align: center;
+}
+.profile-name-big {
+  font-size: 1.15rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ladder {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+}
+.ladder li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+.ladder .is-you {
+  background: rgba(214, 178, 94, 0.18);
+  font-weight: 700;
+  color: var(--letter-gold);
+}
+.ladder .is-locked {
+  color: var(--ink-dim);
+}
+.ladder .is-locked img {
+  opacity: 0.6;
+}
+.rank-badge,
+.chip-rank {
+  white-space: nowrap;
+}
+.rank-mini {
+  width: 30px;
+  height: 30px;
+  vertical-align: middle;
+}
+.chip-rank .rank-mini {
+  width: 20px;
+  height: 20px;
+}
+.points-badge {
+  display: block;
+  width: 84px;
+  height: 84px;
+  margin: 0 auto 4px;
+}
+.board-grid {
+  display: grid;
+  grid-template-columns: 2.2fr 1fr;
+  align-items: start;
+  gap: 18px;
+}
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+  text-align: center;
+}
+.podium li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  padding: 10px 6px;
+  border-radius: 6px;
+  background: rgba(10, 11, 8, 0.35);
+}
+.podium .is-you {
+  outline: 1px solid var(--letter-gold);
+}
+.podium-place {
+  font-weight: 700;
+  color: var(--letter-gold);
+}
+.podium-figure {
+  width: min(100%, 104px);
+  margin: 2px 0 6px;
+}
+.ladder-figure {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+}
+/* The round buttons sit in the top right corner. */
+@media (min-width: 1000px) {
+  .profile-page {
+    padding-right: 76px;
+    padding-left: 76px;
+  }
+}
+@media (max-width: 999px) {
+  .profile-grid,
+  .board-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* The gear button covers the top right corner on phones, so the link goes on its own line. */
+@media (max-width: 700px) {
+  .profile-top {
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    padding-right: 48px;
+  }
+  .profile-top h1 {
+    white-space: nowrap;
+  }
+}
+
+/* ---------- Account avatars ---------- */
+
+.portrait {
+  position: relative;
+  display: block;
+  flex: none;
+  aspect-ratio: 1;
+  border: 1px solid #b98a42;
+  border-radius: 6px;
+}
+.portrait > img:first-child {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 5px;
+  object-fit: cover;
+  object-position: top;
+}
+.portrait-badge {
+  position: absolute;
+  right: -14%;
+  bottom: -14%;
+  width: 52%;
+  height: 52%;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.7));
+}
+.board-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.board-figure {
+  width: 34px;
+}
+.profile-panel .avatar-pick {
+  margin-bottom: 14px;
+}
+.lobby-map {
+  margin-bottom: 14px;
+}
+.ui-root .lobby-map-btn {
+  display: grid;
+  grid-template-columns: 76px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 12px 6px 6px;
+  text-align: left;
+  color: inherit;
+  background: rgba(12, 14, 9, 0.6);
+  border: 1px solid #6d5426;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.ui-root .lobby-map-btn:hover {
+  border-color: rgba(232, 189, 79, 0.6);
+}
+.lobby-map .theme-thumb {
+  margin: 0;
+}
+.lobby-map b,
+.lobby-map .muted {
+  display: block;
+}
+.lobby-map-change {
+  color: var(--brass-hi);
+}
+
+/* ---------- The lobby: your commander on the left, the ways to play on the right ---------- */
+
+.lobby-home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: calc(10px + var(--safe-top)) 12px calc(8px + var(--safe-bottom));
+  border-image: linear-gradient(rgba(10, 11, 8, 0.35), rgba(10, 11, 8, 0) 30% 50%, rgba(10, 11, 8, 0.55)) var(--bleed);
+}
+.lobby-home > * {
+  flex: none;
+}
+.lobby-home .title {
+  margin: 0;
+  max-width: calc(100% - 100px);
+}
+.btn-small {
+  min-height: 38px;
+  padding: 0 14px 1px;
+  border-image-width: 11px;
+  font-size: 1.05rem;
+}
+
+.player-card {
+  width: min(420px, 100%);
+  padding: 10px 16px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 10px;
+}
+.player-card.has-badge {
+  margin-left: 26px;
+  width: min(394px, 100% - 26px);
+}
+/* The shield hangs over the edge of the plate. */
+.player-badge {
+  grid-row: 1 / 3;
+  width: 74px;
+  height: 80px;
+  margin: -14px -4px -14px -44px;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.6));
+}
+.player-text {
+  display: grid;
+  min-width: 0;
+}
+.player-name {
+  font: 800 1.3rem/1.1 var(--font-display);
+  letter-spacing: 0.04em;
+  color: var(--letter-gold);
+  text-shadow: var(--letter-3d);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.player-rank {
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.player-card .rank-bar {
+  grid-column: 2 / -1;
+}
+.player-card .input {
+  min-height: 36px;
+}
+.player-commander {
+  appearance: none;
+  width: 54px;
+  height: 58px;
+  padding: 0;
+  border: 1px solid #b98a42;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #14170f;
+  cursor: pointer;
+}
+.player-commander img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lobby-main {
+  width: min(420px, 100%);
+  margin-top: auto;
+  padding: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.lobby-home .lobby-actions,
+.lobby-home .lobby-actions .btn {
+  overflow: hidden;
+}
+.ranked-btn {
+  width: 100%;
+  min-height: 64px;
+  gap: 14px;
+  font-size: 1.8rem;
+}
+.wing {
+  width: 1.9em;
+  flex: none;
+  fill: currentColor;
+  opacity: 0.75;
+}
+.wing:last-child {
+  transform: scaleX(-1);
+}
+.join-form {
+  min-width: 0;
+}
+.lobby-home .code-input {
+  padding: 0 0 0 0.2em;
+  letter-spacing: 0.2em;
+}
+.lobby-home > .lounge-open {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  width: min(420px, 100%);
+  min-height: 50px;
+  padding-block: 7px;
+}
+/* The last message, on its own line. */
+.lobby-home .lounge-last {
+  flex: 0 0 100%;
+  text-align: left;
+}
+.lobby-home .lounge-last:empty {
+  display: none;
+}
+.lobby-foot {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+}
+.lobby-foot .link-btn {
+  text-decoration: none;
+  color: var(--letter-gold);
+}
+
+@media (min-aspect-ratio: 1/1) and (max-width: 1000px) {
+  .player-card {
+    padding: 7px 12px 9px;
+    gap: 2px 5px;
+  }
+  .player-name {
+    font-size: 1.08rem;
+  }
+  .player-rank {
+    font-size: 0.66rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* The rank gets a line of its own under the name and the button, for the long ones. */
+  .player-card.has-badge .player-text {
+    display: contents;
+  }
+  .player-card.has-badge .player-badge {
+    grid-row: 1 / 4;
+  }
+  .player-card.has-badge .player-rank {
+    grid-area: 2 / 2 / 3 / 4;
+  }
+  .player-badge {
+    width: 58px;
+    height: 63px;
+    margin-left: -38px;
+  }
+  .player-card .btn-small {
+    min-height: 28px;
+    padding: 0 6px 1px;
+    font-size: 0.8rem;
+  }
+  .player-card .field-label {
+    display: none;
+  }
+  .player-commander {
+    width: 44px;
+    height: 46px;
+  }
+  .rank-bar {
+    height: 8px;
+  }
+}
+@media (min-aspect-ratio: 1/1) {
+  .lobby-home {
+    display: block;
+    padding: 0;
+    overflow: visible;
+    --edge: max(16px, 3.2vw);
+    --foot: clamp(30px, 7vh, 54px);
+    border-image: linear-gradient(rgba(10, 11, 8, 0.4), rgba(10, 11, 8, 0) 32%) var(--bleed);
+  }
+  .lobby-home > * {
+    position: absolute;
+  }
+  .lobby-home .title {
+    top: calc(1.6vh + var(--safe-top));
+    left: 50%;
+    max-width: none;
+    transform: translateX(-50%);
+  }
+  .lobby-home .title .sign {
+    height: min(22vh, calc(var(--room) * 0.116), 220px);
+  }
+  .lobby-home .player-card {
+    /* In the corner, level with the settings button. */
+    top: calc(10px + var(--safe-top));
+    left: 10px;
+    width: min(26%, 330px);
+  }
+  .lobby-home .player-card.has-badge {
+    width: min(26% - 22px, 308px);
+    margin-left: 22px;
+  }
+  .lobby-main {
+    right: var(--edge);
+    bottom: calc(var(--foot) + var(--safe-bottom) + 3.4vh);
+    width: min(39%, 490px);
+    margin: 0;
+    padding: clamp(14px, 2.8vh, 24px) clamp(14px, 1.9vw, 26px);
+    gap: clamp(8px, 1.9vh, 16px);
+  }
+  .lobby-home .lobby-actions {
+    gap: clamp(7px, 1.7vh, 14px);
+    padding-bottom: clamp(8px, 1.9vh, 16px);
+  }
+  .lobby-main .btn {
+    min-height: clamp(38px, 6.6vh, 54px);
+    font-size: clamp(1rem, 2.4vh, 1.25rem);
+  }
+  .lobby-main .ranked-btn {
+    min-height: clamp(48px, 9.6vh, 78px);
+    font-size: clamp(1.5rem, 4vh, 2.1rem);
+  }
+  .lobby-home > .lounge-open {
+    left: 10px;
+    bottom: calc(var(--foot) + var(--safe-bottom) + 14px);
+    width: min(24%, 330px);
+  }
+  /* Opens from its own side, so the ways to play stay in view. */
+  .lobby-home ~ .lounge {
+    left: 10px;
+    right: auto;
+  }
+  .lobby-foot {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(var(--foot) + var(--safe-bottom));
+    padding-bottom: var(--safe-bottom);
+    align-items: center;
+    gap: 40px;
+    border-image: linear-gradient(rgba(214, 178, 94, 0.35) 1px, rgba(12, 14, 9, 0.78) 1px) var(--bleed);
+  }
+}
+
+/* ---------- Turn your phone ---------- */
+
+.turn-phone {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  border-image: linear-gradient(rgba(14, 16, 10, 0.95), rgba(14, 16, 10, 0.95)) var(--bleed);
+  pointer-events: auto;
+}
+.turn-phone h2,
+.turn-phone p {
+  margin: 0;
+  max-width: 320px;
+}
+.turn-phone h2 {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+.turn-phone p {
+  line-height: 1.5;
+}
+.turn-phone-icon {
+  width: 110px;
+  fill: none;
+  stroke: var(--letter-gold);
+  stroke-width: 3;
+  stroke-linecap: round;
+  animation: turn-phone 2.6s ease-in-out infinite;
+}
+@keyframes turn-phone {
+  0%,
+  25% {
+    transform: none;
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+
+/* ---------- Phones held sideways: wide but very short ----------
+   The board needs the full height, so everything else moves to the sides. */
+
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  .modal-backdrop {
+    padding: 8px 14px calc(8px + var(--safe-bottom) / 2);
+  }
+  .modal-head {
+    padding: 10px 0 6px;
+  }
+  .modal-head h2 {
+    font-size: 1.4rem;
+  }
+  .modal-body {
+    padding: 10px 12px 6px;
+  }
+  .modal-foot {
+    padding: 6px 22px 12px;
+  }
+  .modal:has(.level-list),
+  .modal:has(.avatar-pick) {
+    width: min(720px, 100%);
+  }
+  .level-list {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .rules {
+    font-size: 0.82rem;
+    line-height: 1.45;
+  }
+
+  .lounge {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    gap: 6px 16px;
+    top: 8px;
+    bottom: max(calc(8px + var(--safe-bottom) / 2), calc(var(--keyboard) + 4px));
+    width: min(680px, calc(100% - 2 * max(16px, 3.2vw)));
+    height: auto;
+    padding: 12px 20px 14px;
+  }
+  .lounge > * {
+    grid-column: 1 / -1;
+  }
+  .lounge > .lounge-players {
+    grid-column: 1;
+    max-height: none;
+  }
+  .lounge > .lounge-messages {
+    grid-column: 2;
+    min-height: 0;
+    border-top: 0;
+    border-left: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 0 6px 0 14px;
+  }
+  .lounge-note {
+    display: none;
+  }
+
+  .lobby-home {
+    /* The links stand just above the line at the bottom of an iPhone. */
+    --foot: calc(26px + var(--safe-bottom) / 2);
+  }
+  .lobby-home .title {
+    top: 4px;
+  }
+  .lobby-home .title .sign {
+    height: min(20vh, calc(var(--room) * 0.112));
+  }
+  .lobby-home .player-card {
+    top: 8px;
+  }
+  .lobby-foot {
+    height: var(--foot);
+    padding-bottom: calc(var(--safe-bottom) / 2);
+  }
+  .lobby-main {
+    bottom: calc(var(--foot) + 5px);
+    padding: 11px 14px 12px;
+    gap: 6px;
+  }
+  .lobby-home .lobby-actions {
+    gap: 6px;
+    padding-bottom: 7px;
+  }
+  .lobby-main .btn {
+    min-height: 36px;
+    font-size: 0.95rem;
+  }
+  .lobby-home .lobby-actions .btn {
+    padding: 0 3px 1px;
+    font-size: 0.86rem;
+    letter-spacing: 0.02em;
+  }
+  .lobby-main .ranked-btn {
+    min-height: 42px;
+    font-size: 1.35rem;
+  }
+  .lobby-home > .lounge-open {
+    bottom: calc(var(--foot) + 5px);
+    width: 178px;
+    min-height: 34px;
+    padding-inline: 11px;
+    gap: 6px;
+    border-image-width: 11px;
+    font-size: 0.86rem;
+  }
+  .lobby-home .lounge-count {
+    font-size: 0.68rem;
+  }
+  .lobby-home .lounge-last {
+    display: none;
+  }
+
+  /* The room code on the left, what to do with it on the right. */
+  .waiting-card {
+    width: min(680px, calc(100% - 110px));
+    padding: 22px 28px;
+    display: grid;
+    grid-template: repeat(4, auto) / 1fr 1fr;
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 8px 28px;
+  }
+  .waiting-card p {
+    margin: 0;
+  }
+  .waiting-card .radar {
+    display: none;
+  }
+  .screen.lobby:has(.waiting-card) {
+    justify-items: center;
+    padding-left: 16px;
+  }
+
+  /* The camera button beside the gear, above the setup buttons. */
+  .utility {
+    flex-direction: row-reverse;
+  }
+
+  .settings {
+    gap: 8px 32px;
+  }
+  .settings section {
+    gap: 6px;
+  }
+
+  .profile-page {
+    padding-right: 64px;
+  }
+
+  /* Setup: the title on the left of the board, the buttons on the right. */
+  .setup-top {
+    left: 8px;
+    right: auto;
+    top: 8px;
+    width: 172px;
+    margin: 0;
+    transform: none;
+    grid-template: 'title' 'instr' 'clock' / 1fr;
+    gap: 6px;
+    padding: 13px 14px;
+    text-align: center;
+  }
+  .setup-top.slide-down {
+    animation-name: slide-down;
+  }
+  .setup-title .team-dot {
+    display: none;
+  }
+  .setup-title .sign {
+    height: auto;
+  }
+  .setup-instr {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+  .clock {
+    justify-self: center;
+    font-size: 1.4rem;
+  }
+  .setup-bottom {
+    left: auto;
+    right: 8px;
+    top: 58px;
+    bottom: auto;
+    width: 158px;
+    transform: none;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px 13px;
+  }
+  .setup-bottom.slide-up {
+    animation-name: slide-up;
+  }
+  .setup-status {
+    flex-direction: column;
+    gap: 0;
+  }
+  .setup-status .ready-pill {
+    max-width: 100%;
+    font-size: 0.75rem;
+    text-align: center;
+    white-space: normal;
+  }
+  .setup-status .link-btn {
+    font-size: 0.8rem;
+  }
+  .setup-bottom .btn-row {
+    flex-direction: column-reverse;
+    gap: 6px;
+  }
+  .setup-bottom .btn,
+  .setup-bottom .btn-ghost {
+    display: inline-flex;
+    flex: none;
+    min-height: 38px;
+    padding: 0 6px 1px;
+    font-size: 1.1rem;
+    white-space: normal;
+  }
+  .setup-bottom .btn.is-waiting {
+    padding: 6px;
+    font-size: 0.95rem;
+  }
+  /* Every rank at once, beside the buttons. */
+  .legend {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 8px);
+    display: grid;
+    grid-template-columns: repeat(5, 45px);
+    gap: 3px;
+    padding: 6px;
+    border-radius: 6px;
+    background: rgba(20, 23, 15, 0.94);
+  }
+  .legend-item {
+    width: auto;
+  }
+
+  /* Battle: names in a slim bar, whose move it is in the left corner, the buttons down the right side. */
+  .topbar {
+    left: 50%;
+    right: auto;
+    top: 6px;
+    width: min(460px, calc(100% - 300px));
+    margin: 0;
+    transform: translateX(-50%);
+    padding: 5px 13px;
+  }
+  .topbar.slide-down {
+    animation-name: slide-down-x;
+  }
+  .topbar .chip {
+    padding: 2px 6px;
+    gap: 6px;
+  }
+  .topbar .team-dot,
+  .topbar .chip-lost,
+  .topbar .you-tag {
+    display: none;
+  }
+  .chip-avatar {
+    width: 30px;
+    height: 33px;
+  }
+  .chip-name {
+    font-size: 1.02rem;
+    padding-bottom: 1px;
+  }
+  .chip-stats {
+    font-size: 0.68rem;
+  }
+  .chip-stats b {
+    font-size: 0.9rem;
+  }
+  .chip-rank {
+    font-size: 0.65rem;
+  }
+  .chip-rank .rank-mini {
+    width: 15px;
+    height: 15px;
+  }
+  .ring {
+    width: 42px;
+    height: 42px;
+  }
+  .ring-num {
+    font-size: 1.2rem;
+  }
+  .banner-wrap {
+    top: 66px;
+    left: 0;
+    width: 100%;
+    transform: none;
+  }
+  .turn-banner {
+    position: absolute;
+    top: -58px;
+    left: 8px;
+  }
+  .turn-banner .sign,
+  .turn-banner.theirs .sign {
+    width: auto;
+    height: auto;
+    max-width: 126px;
+    max-height: 40px;
+  }
+  .flag-alert,
+  .warn {
+    padding: 8px 18px;
+    font-size: 0.8rem;
+  }
+  .actions {
+    left: auto;
+    right: 8px;
+    bottom: calc(8px + var(--safe-bottom) / 2);
+    width: 116px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .actions .btn {
+    min-height: 36px;
+    padding: 0 6px 1px;
+    font-size: 1.05rem;
+  }
+  .cam-dock {
+    left: auto;
+    right: 8px;
+    bottom: calc(92px + var(--safe-bottom) / 2);
+    width: 116px;
+    transform: none;
+    align-items: flex-end;
+  }
+  .cam-btn {
+    width: 100%;
+    min-height: 36px;
+    padding: 0 6px 1px;
+    font-size: 1.05rem;
+  }
+  .cam-btn .cam-long {
+    display: none;
+  }
+  .cam-btn .cam-short {
+    display: inline;
+  }
+  .move-log {
+    top: 56px;
+    left: 8px;
+    right: auto;
+    bottom: auto;
+    width: 178px;
+    max-height: calc(100% - 180px);
+  }
+  .ui-root .chat:not(.over-keyboard) {
+    left: 8px;
+    bottom: calc(8px + var(--safe-bottom) / 2);
+  }
+  .chat {
+    width: 190px;
+  }
+  /* The keyboard has its own send key; the button comes back above it while typing. */
+  .chat:not(.over-keyboard) .chat-bar .icon-btn:last-child {
+    display: none;
+  }
+  .chat-log-head {
+    margin: 0 18px;
+  }
+  .chat-log-head .link-btn {
+    font-size: 0.7rem;
+    white-space: nowrap;
+  }
+  .chat.over-keyboard {
+    width: min(420px, calc(100% - 20px));
+  }
+  .ui-root .draw-offer {
+    bottom: calc(10px + var(--safe-bottom) / 2);
+    padding: 12px 20px 14px;
+  }
+  .draw-offer p {
+    margin-bottom: 8px;
+  }
+  .ui-root .notices {
+    bottom: calc(12px + var(--safe-bottom) / 2);
+  }
+
+  /* Result: the sign on the left, the rest on the right. */
+  .result-card {
+    width: min(700px, calc(100% - 100px));
+    padding: 15px 28px 17px;
+    grid-template-columns: 1.1fr 1fr;
+    align-items: center;
+    gap: 6px 26px;
+  }
+  .result-card > * {
+    grid-column: 2;
+    margin: 0;
+  }
+  .result-card .result-title {
+    grid-area: 1 / 1 / span 7;
+  }
+  .result-title .sign {
+    height: auto;
+    max-height: 200px;
+  }
+  .gameover {
+    padding-block: 8px;
+  }
+  .result-card .eyebrow {
+    display: none;
+  }
+  .result-card .points-badge {
+    width: 50px;
+    height: 50px;
+    margin-bottom: 0;
+  }
+  .result-card .small {
+    font-size: 0.72rem;
+  }
+  .result-card .btn-lg {
+    min-height: 46px;
+    font-size: 1.3rem;
+  }
+  .result-card .btn-row .btn {
+    padding: 0 6px 1px;
+    font-size: 1.05rem;
+  }
+  .ui-root:has(.gameover) .cam-dock {
+    display: none;
+  }
+}
+@media (min-width: 640px) and (max-width: 999px) and (max-height: 500px) {
+  .profile-grid,
+  .board-grid {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+}
+
+/* Phones, either way up: the panels are small, so that the commander and the board get the room. */
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  .utility .icon-btn,
+  .chat-bar .icon-btn {
+    width: 36px;
+    height: 36px;
+    font-size: 1.1rem;
+  }
+  .lobby-home .player-card.has-badge {
+    width: min(24% - 18px, 200px);
+    margin-left: 18px;
+    padding: 6px 10px 8px;
+  }
+  .player-name {
+    font-size: 0.98rem;
+  }
+  .player-rank {
+    font-size: 0.62rem;
+  }
+  .player-badge {
+    width: 50px;
+    height: 54px;
+    margin: -10px -4px -10px -32px;
+  }
+  .player-card .btn-small {
+    min-height: 26px;
+    font-size: 0.74rem;
+  }
+  .player-card .rank-bar {
+    height: 6px;
+  }
+  .lobby-main {
+    width: min(36%, 310px);
+    padding: 9px 11px 10px;
+    gap: 5px;
+  }
+  .lobby-home .lobby-actions {
+    gap: 5px;
+    padding-bottom: 6px;
+  }
+  .lobby-main .btn {
+    min-height: 32px;
+    border-image-width: 11px;
+    font-size: 0.86rem;
+  }
+  .lobby-home .lobby-actions .btn {
+    font-size: 0.79rem;
+  }
+  .lobby-main .ranked-btn {
+    min-height: 38px;
+    gap: 9px;
+    font-size: 1.15rem;
+  }
+  .lobby-home .code-input {
+    min-height: 32px;
+  }
+  .lobby-foot .link-btn {
+    font-size: 0.78rem;
+  }
+
+  .setup-top {
+    width: 148px;
+    padding: 10px 11px;
+    gap: 4px;
+  }
+  .setup-instr {
+    font-size: 0.68rem;
+  }
+  .clock {
+    font-size: 1.15rem;
+    padding: 3px 7px;
+  }
+  .setup-bottom {
+    top: 50px;
+    width: 134px;
+    padding: 11px 10px;
+    gap: 5px;
+  }
+  .setup-bottom .btn,
+  .setup-bottom .btn-ghost,
+  .actions .btn,
+  .cam-btn {
+    min-height: 32px;
+    border-image-width: 11px;
+    font-size: 0.92rem;
+  }
+  .setup-bottom .btn-row {
+    gap: 5px;
+  }
+  .topbar {
+    width: min(390px, calc(100% - 270px));
+    padding: 4px 10px;
+  }
+  .chip-avatar {
+    width: 26px;
+    height: 28px;
+  }
+  .chip-name {
+    font-size: 0.9rem;
+  }
+  .chip-stats,
+  .chip-rank {
+    font-size: 0.6rem;
+  }
+  .chip-stats b {
+    font-size: 0.78rem;
+  }
+  .ring {
+    width: 36px;
+    height: 36px;
+  }
+  .ring-num {
+    font-size: 1rem;
+  }
+  .banner-wrap {
+    top: 58px;
+  }
+  .turn-banner {
+    top: -50px;
+  }
+  .turn-banner .sign,
+  .turn-banner.theirs .sign {
+    max-width: 104px;
+    max-height: 32px;
+  }
+  .actions,
+  .cam-dock {
+    width: 96px;
+    gap: 5px;
+  }
+  .cam-dock {
+    bottom: calc(82px + var(--safe-bottom) / 2);
+  }
+  .move-log {
+    top: 46px;
+    width: 160px;
+    max-height: calc(100% - 160px);
+  }
+  .chat {
+    width: 176px;
+  }
+  .chat-input {
+    min-height: 36px;
+    padding: 0 9px;
+  }
+}
+@media (max-aspect-ratio: 1/1) and (max-width: 700px) {
+  .lobby-home .title {
+    max-width: 62%;
+  }
+  .player-card,
+  .lobby-main,
+  .lobby-home > .lounge-open {
+    width: min(320px, 100%);
+  }
+  /* In the top left corner, beside the settings button, with the title below. */
+  .player-card {
+    order: -1;
+    align-self: flex-start;
+    width: min(300px, 100% - 52px);
+    margin-left: -4px;
+  }
+  .player-card.has-badge {
+    width: min(278px, 100% - 74px);
+    margin-left: 18px;
+  }
+  .player-rank {
+    font-size: 0.74rem;
+    white-space: nowrap;
+  }
+  .lobby-main {
+    padding: 13px;
+    gap: 9px;
+  }
+  .lobby-home .lobby-actions {
+    gap: 7px;
+    padding-bottom: 9px;
+  }
+  .lobby-main .btn {
+    min-height: 38px;
+    font-size: 0.95rem;
+  }
+  .lobby-main .ranked-btn {
+    min-height: 48px;
+    font-size: 1.4rem;
+  }
+  .lobby-foot .link-btn {
+    font-size: 0.82rem;
+  }
+}
+
+/* Windows, cards and full pages on phones: the same design, drawn smaller. */
+@media (min-aspect-ratio: 1/1) and (max-height: 500px), (max-aspect-ratio: 1/1) and (max-width: 700px) {
+  :root {
+    --shrink: 0.8;
+  }
+  .modal,
+  .lounge,
+  .waiting-card,
+  .result-card,
+  .draw-offer,
+  .invite-card,
+  .profile-wrap {
+    zoom: var(--shrink);
+  }
+  .move-log > *,
+  .chat-log > * {
+    zoom: 0.86;
+  }
+  /* Text fields stay at 16px, or an iPhone zooms the whole page in while typing. */
+  .modal .input,
+  .lounge .input,
+  .profile-wrap .input {
+    font-size: calc(1rem / var(--shrink));
+  }
+  /* Google draws its own button and needs it at full size. */
+  .google-button {
+    zoom: calc(1 / var(--shrink));
+  }
+  /* How to play is long: a slim heading leaves more room for the rules. */
+  .modal-full .modal-head {
+    padding: 9px 0 5px;
+  }
+  .modal-full .modal-head h2 {
+    font-size: 1.15rem;
+  }
+  .modal-full .modal-head .icon-btn {
+    margin-block: -3px;
+  }
+  .modal-full .rules .lede {
+    font-size: 0.98rem;
+  }
+  .queue-text {
+    font-size: 0.74rem;
+  }
+  /* Small print would become too small. */
+  .rules {
+    font-size: 0.98rem;
+  }
+  .modal .small,
+  .profile-wrap .small,
+  .waiting-card .small,
+  .result-card .small,
+  .rank-name small,
+  .theme-place,
+  .lounge-note {
+    font-size: 0.88rem;
+  }
+}
+@media (max-aspect-ratio: 1/1) and (max-width: 700px) {
+  .lounge {
+    bottom: max(calc(8px + var(--safe-bottom)), calc(var(--keyboard) / var(--shrink) + 4px));
+  }
+}
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  .lounge {
+    bottom: max(calc(8px + var(--safe-bottom) / 2), calc(var(--keyboard) / var(--shrink) + 4px));
+  }
+}
+
+/* Choosing the map on a phone: one row that loops, with the picked map in the middle (MapPicker.tsx). */
+.map-slider {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 8px;
+}
+.slide-btn {
+  font-size: 1.8rem;
+}
+.map-track {
+  display: grid;
+  justify-items: center;
+  padding-block: 3px;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ui-root .map-track .theme-card {
+  grid-area: 1 / 1;
+  width: 200px;
+  transition: opacity 0.2s;
+  will-change: transform;
+}
+.ui-root .map-track .theme-card:not(.is-on) {
+  opacity: 0.6;
+}
+.map-track .theme-name,
+.map-track .theme-place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-dots {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+}
+.ui-root .map-dots button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.map-dots button::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.3);
+}
+.map-dots .is-on::before {
+  background: #f0c95c;
 }

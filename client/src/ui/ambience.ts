@@ -10,6 +10,7 @@
  * volume. Joseph set both defaults (2026-12-24): map sound below 15%, music at 50%.
  */
 import { useSyncExternalStore } from 'react';
+import { tracked } from '../loading.ts';
 import { isMuted, subscribeMuted } from './sound.ts';
 
 // Renamed when the defaults changed, so everyone starts from the new ones.
@@ -72,13 +73,32 @@ async function startMusic() {
   src.start();
 }
 
+/** Sound files that are here but not decoded yet, because that has to wait for the first tap. */
+const files = new Map<string, Promise<ArrayBuffer | null>>();
+
+function download(id: string): Promise<ArrayBuffer | null> {
+  let p = files.get(id);
+  if (!p) {
+    p = tracked(id === 'music' ? 1_800_000 : 580_000, () =>
+      fetch(`${import.meta.env.BASE_URL}audio/${id}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : null)),
+    ).catch(() => null);
+    files.set(id, p);
+  }
+  return p;
+}
+
+/** Fetches the music before the first tap, unless the player turned it off. */
+export function prefetchMusic(): void {
+  if (musicLevel() > 0) void download('music');
+}
+
 function load(id: string): Promise<AudioBuffer | null> {
   let p = buffers.get(id);
   if (!p) {
-    p = fetch(`${import.meta.env.BASE_URL}audio/${id}.mp3`)
-      .then((r) => (r.ok ? r.arrayBuffer() : null))
+    p = download(id)
       .then((data) => (data && ctx ? ctx.decodeAudioData(data) : null))
-      .catch(() => null);
+      .catch(() => null)
+      .finally(() => files.delete(id));
     buffers.set(id, p);
   }
   return p;
@@ -121,6 +141,7 @@ async function sync() {
 /** Plays the map's background audio (or nothing for null). `level` is the map's own loudness. */
 export function setAmbience(id: string | null, level = 0.5): void {
   wanted = id ? { id, level: Math.max(0, Math.min(1, level)) } : null;
+  if (id && !buffers.has(id) && masterLevel() > 0) void download(id);
   void sync();
 }
 

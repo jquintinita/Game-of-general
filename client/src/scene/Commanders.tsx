@@ -5,6 +5,7 @@ import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { cleanAvatar, type AvatarId, type Player } from '@gog/shared';
+import { tracked } from '../loading.ts';
 import { useGame } from '../store.ts';
 import { lighten } from './glbPieces.ts';
 import { LOW_QUALITY } from './quality.ts';
@@ -21,10 +22,12 @@ import { TEAM_COLOR } from './assets.ts';
  */
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map<AvatarId, Promise<GLTF>>();
-function load(a: AvatarId): Promise<GLTF> {
+export function loadCommander(a: AvatarId): Promise<GLTF> {
   let p = cache.get(a);
   if (!p) {
-    p = loader.loadAsync(`${import.meta.env.BASE_URL}models/${a}/commander.glb`).then(async (gltf) => {
+    p = tracked(545_000, (onProgress) =>
+      loader.loadAsync(`${import.meta.env.BASE_URL}models/${a}/commander.glb`, onProgress),
+    ).then(async (gltf) => {
       if (LOW_QUALITY) await lighten(gltf);
       return gltf;
     });
@@ -37,6 +40,8 @@ function load(a: AvatarId): Promise<GLTF> {
 
 /** Model units (a commander is about 2.1 tall with the cap) to board units. */
 const SCALE = 0.76;
+/** Bigger in the lobby, where the player's own commander stands on the ground in front. */
+export const LOBBY_SCALE = 1.1;
 /**
  * Spots in the viewer's frame (player 0's world): yours just outside the near-left corner of the
  * board, the opponent's outside the far-right corner, facing each other across the battle.
@@ -84,11 +89,12 @@ function losers(lm: NonNullable<ReturnType<typeof useGame.getState>['view']>['la
   return [lm.player, other];
 }
 
-function Commander({ player, avatar, viewer }: { player: Player; avatar: AvatarId; viewer: Player }) {
+/** A commander's figure and a way to play its clips. */
+function useFigure(avatar: AvatarId) {
   const [gltf, setGltf] = useState<GLTF | null>(null);
   useEffect(() => {
     let alive = true;
-    load(avatar)
+    loadCommander(avatar)
       .then((g) => alive && setGltf(g))
       .catch((err) => console.warn('commander model failed to load', err));
     return () => {
@@ -149,6 +155,44 @@ function Commander({ player, avatar, viewer }: { player: Player; avatar: AvatarI
   useEffect(() => {
     if (inst?.pistol) inst.pistol.visible = false;
   }, [inst]);
+
+  return { inst, play };
+}
+
+/** Idle, now and then a random fidget. */
+function idle({ inst, play }: ReturnType<typeof useFigure>, t: number) {
+  if (!inst || t < inst.busyUntil) return;
+  if (t >= inst.nextFidget && inst.current === 'Idle') {
+    play(FIDGETS[Math.floor(Math.random() * FIDGETS.length)]);
+    inst.nextFidget = inst.busyUntil + 4 + Math.random() * 7;
+  } else play('Idle');
+}
+
+/** Where the player's own commander stands in the lobby: on the board, facing the camera. */
+export const LOBBY_SPOT = new THREE.Vector3(-2.3, 0, 2.2);
+/** The camera looks at them from here (relative to the spot). */
+export const LOBBY_VIEW = new THREE.Vector3(0.7, 1.9, 4.1);
+
+function LobbyCommander({ avatar }: { avatar: AvatarId }) {
+  const figure = useFigure(avatar);
+  useFrame((_, dt) => {
+    idle(figure, nowS());
+    figure.inst?.mixer.update(Math.min(dt, 0.05));
+  });
+  if (!figure.inst) return null;
+  return (
+    <primitive
+      object={figure.inst.model}
+      position={LOBBY_SPOT}
+      rotation-y={Math.atan2(LOBBY_VIEW.x, LOBBY_VIEW.z)}
+      scale={LOBBY_SCALE}
+    />
+  );
+}
+
+function Commander({ player, avatar, viewer }: { player: Player; avatar: AvatarId; viewer: Player }) {
+  const figure = useFigure(avatar);
+  const { inst, play } = figure;
 
   // When a piece is eliminated, the commander whose side won the challenge shoots the other
   // commander once the loser has fallen; on a split both fire. Times are fixed per move.
@@ -211,13 +255,7 @@ function Commander({ player, avatar, viewer }: { player: Player; avatar: AvatarI
       // Once only: replaying a one-shot clip every frame would hold it on its first pose.
       const end = v.winner === player ? 'Victory' : 'Defeat';
       if (inst.current !== end) play(end);
-    } else if (t >= inst.busyUntil) {
-      // Idle, now and then a random fidget.
-      if (t >= inst.nextFidget && inst.current === 'Idle') {
-        play(FIDGETS[Math.floor(Math.random() * FIDGETS.length)]);
-        inst.nextFidget = inst.busyUntil + 4 + Math.random() * 7;
-      } else if (t >= inst.busyUntil) play('Idle');
-    }
+    } else idle(figure, t);
     inst.mixer.update(Math.min(dt, 0.05));
   });
 
@@ -295,7 +333,9 @@ export function Commanders() {
   const seats = useGame((s) => s.view?.seats);
   const viewer = useGame((s) => s.view?.you ?? 0);
   const phase = useGame((s) => s.view?.phase);
-  if (!seats || !phase || phase === 'waiting') return null;
+  const mine = useGame((s) => s.avatar);
+  if (!seats) return <LobbyCommander key={mine} avatar={mine} />;
+  if (!phase || phase === 'waiting') return null;
   return (
     <>
       {([0, 1] as Player[]).map((p) =>

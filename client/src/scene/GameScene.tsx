@@ -7,7 +7,7 @@ import { useGame } from '../store.ts';
 import { anim, clamp01, easeInOut, now, ZOOM_HOLD, ZOOM_IN, ZOOM_OUT } from './anim.ts';
 import { Board } from './Board.tsx';
 import { Pieces } from './Pieces.tsx';
-import { Commanders } from './Commanders.tsx';
+import { Commanders, LOBBY_SCALE, LOBBY_SPOT, LOBBY_VIEW } from './Commanders.tsx';
 import { Particles } from './Particles.tsx';
 import { LOW_QUALITY } from './quality.ts';
 import { useViewMode } from './viewMode.ts';
@@ -137,7 +137,7 @@ const CLOSE_HALF_WIDTH = 1.35;
 const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 /**
- * Positions the camera behind the local player (rotated 180° for player 1); orbits in the lobby.
+ * Positions the camera behind the local player (rotated 180° for player 1); watches the player's commander in the lobby.
  * In a game the view is fixed unless the player turns on free view, and it glides back when they
  * turn it off. Fights pull it in for a close-up from either view, then it returns to where it was.
  */
@@ -181,15 +181,36 @@ function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
   // Landmark themes pull the camera back and lower, aimed past the board, so the landmark
   // on the far side shows above it. Portrait screens stay steeper so the board stays large.
   const portrait = aspect < 1;
+  // A phone held sideways is short: closer and steeper, so the squares stay big enough to tap.
+  const short = !portrait && size.height <= 500;
   // In a game the classic board backs off a little so the commanders and captured pieces
   // beside the board stay in view.
-  const dist = portrait ? fit : themed ? fit * 1.38 : side !== null ? fit * 1.2 : fit;
-  const elev = ((portrait ? (themed ? 54 : 62) : themed ? 25 : 47) * Math.PI) / 180;
+  const dist = portrait ? fit : themed ? fit * (short ? 1.12 : 1.38) : side !== null ? fit * 1.2 : fit;
+  const elev = ((portrait ? (themed ? 54 : 62) : themed ? (short ? 37 : 25) : 47) * Math.PI) / 180;
   const sign = side === 1 ? -1 : 1;
-  if (themed && side !== null) aim.current.set(0, portrait ? 0.2 : 1.6, -sign * (portrait ? 0.8 : 3.2));
-  else aim.current.set(0, 0, 0);
-  if (side === null) home.current.set(dist * 0.55, dist * 0.62, dist * 0.55);
-  else home.current.set(0, Math.sin(elev) * dist, sign * Math.cos(elev) * dist);
+  if (themed && side !== null) {
+    aim.current.set(0, portrait ? 0.2 : short ? 0.5 : 1.6, -sign * (portrait ? 0.8 : short ? 0.9 : 3.2));
+  } else aim.current.set(0, 0, 0);
+  if (side === null) {
+    // The lobby: a close view of the player's own commander, with the battlefield behind.
+    aim.current.copy(LOBBY_SPOT).setY(LOBBY_SCALE);
+    home.current
+      .copy(LOBBY_VIEW)
+      .setY(LOBBY_VIEW.y - LOBBY_SCALE)
+      .multiplyScalar(portrait ? 2 : 1)
+      .add(aim.current);
+  } else home.current.set(0, Math.sin(elev) * dist, sign * Math.cos(elev) * dist);
+
+  // In the lobby the picture is shifted so the commander stands clear of the panels: on the left
+  // of a wide screen, and between the name and the buttons of a tall one.
+  const { width, height } = size;
+  useEffect(() => {
+    if (side !== null) return;
+    const cam = camera as THREE.PerspectiveCamera;
+    const [x, y] = portrait ? [0, 0.14 * height] : [0.17 * width, (short ? -0.045 : -0.06) * height];
+    cam.setViewOffset(width, height, x, y, width, height);
+    return () => cam.clearViewOffset();
+  }, [camera, side, portrait, short, width, height]);
 
   useEffect(() => {
     // Snap on side change (new game) and when the controls are ready; each game starts fixed.
@@ -202,7 +223,7 @@ function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
     }
     returning.current = false;
     close.current.amount = 0;
-  }, [side, controls, camera]);
+  }, [side, controls, camera, side === null && portrait]);
 
   useEffect(() => {
     // Leaving free view, or resizing while fixed: glide back to the fixed view.
@@ -268,7 +289,7 @@ function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
   return (
     <OrbitControls
       makeDefault
-      enabled={!fixed}
+      enabled={!fixed && side !== null}
       enablePan={freeCam && side !== null}
       enableDamping
       dampingFactor={0.08}
@@ -280,8 +301,6 @@ function CameraRig({ side, themed }: { side: Player | null; themed: boolean }) {
       zoomSpeed={0.8}
       panSpeed={0.8}
       screenSpacePanning={false}
-      autoRotate={side === null}
-      autoRotateSpeed={0.35}
     />
   );
 }
@@ -305,10 +324,10 @@ function Shaker({ children }: { children: ReactNode }) {
 
 /** Landmark scenery loader. The landmark is modelled at +Z, so it is turned to sit on the far side. */
 function useThemeScenery(): (LoadedTheme & { id: ThemeId }) | null {
-  // In a game: the room's map. In the lobby: the map you have picked, as a preview.
-  const picked = useViewMode((s) => s.theme);
+  // In a game: the room's map. In the lobby: the one chosen on the profile.
+  const lobbyMap = useViewMode((s) => s.lobbyMap);
   const roomMap = useGame((s) => s.view?.map ?? null);
-  const theme = roomMap ?? picked;
+  const theme = roomMap ?? lobbyMap;
   const [loaded, setLoaded] = useState<{ id: ThemeId; theme: LoadedTheme } | null>(null);
   useEffect(() => {
     if (theme === 'classic') return;
@@ -339,9 +358,9 @@ function World() {
   const finished = phase === 'finished';
   const scenery = useThemeScenery();
   const look = scenery?.look;
-  const picked = useViewMode((s) => s.theme);
+  const lobbyMap = useViewMode((s) => s.lobbyMap);
   const roomMap = useGame((s) => s.view?.map ?? null);
-  const classic = (roomMap ?? picked) === 'classic';
+  const classic = (roomMap ?? lobbyMap) === 'classic';
 
   useFrame((_, dt) => {
     if (scenery) tickThemeMaterials(Math.min(dt, 0.1));

@@ -86,7 +86,11 @@ export function SetupHud({ view }: { view: RoomView }) {
       {confirmLeave && (
         <ConfirmDialog
           title="Leave the battle?"
-          message="Leaving now forfeits the game."
+          message={
+            view.ranked
+              ? 'Leaving now loses points, and you cannot play ranked for a while: 5 minutes at first, and up to 24 hours if you do it often.'
+              : 'Leaving now forfeits the game.'
+          }
           confirmLabel="Leave"
           danger
           onCancel={() => setConfirmLeave(false)}

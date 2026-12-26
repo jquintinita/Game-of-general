@@ -43,6 +43,19 @@ export interface Seat {
   token: string;
   setup: Placement[] | null;
   left: boolean;
+  /** Ranked rooms: the signed-in player, and their points when they sat down. Never sent out as is. */
+  account?: { id: string; rating: number };
+  /** The map this player sees, when matched with a stranger; otherwise both see the room's map. */
+  map?: MapId;
+}
+
+/** What a ranked game did to each player's points. */
+export interface RankedResult {
+  counted: boolean;
+  before: [number, number];
+  after: [number, number];
+  /** Set for a player who quit early: no ranked games before this time, epoch ms. */
+  blockedUntil: [number | null, number | null];
 }
 
 export interface RoomData {
@@ -62,6 +75,8 @@ export interface RoomData {
   seq: number;
   /** Missing on rooms saved before chat existed. */
   chat?: ChatMessage[];
+  /** Present on ranked rooms. `result` is filled once the finished game is in the database. */
+  ranked?: { matchId: string; startedAt: number; result?: RankedResult };
 }
 
 /** Last time each seat polled, epoch ms (0 = never). Stored separately so polls stay cheap. */
@@ -138,12 +153,22 @@ export function join(
   name: string,
   now: number,
   avatar?: AvatarId,
+  account?: Seat['account'],
+  map?: MapId,
 ): { player: Player; token: string } | null {
   if (room.phase !== 'waiting') return null;
   const player: Player | null = room.seats[0] === null ? 0 : room.seats[1] === null ? 1 : null;
   if (player === null) return null;
   const token = newToken();
-  room.seats[player] = { name: cleanName(name), avatar: cleanAvatar(avatar), token, setup: null, left: false };
+  room.seats[player] = {
+    name: cleanName(name),
+    avatar: cleanAvatar(avatar),
+    token,
+    setup: null,
+    left: false,
+    ...(map ? { map } : {}),
+    ...(account ? { account } : {}),
+  };
   if (room.seats[0] && room.seats[1]) startSetup(room, now);
   return { player, token };
 }
@@ -167,6 +192,7 @@ export function move(room: RoomData, player: Player, pieceId: string, to: Square
   if (room.phase !== 'playing' || !room.game) return 'Game is not in progress';
   const result = applyMove(room.game, player, pieceId, to);
   if (typeof result === 'string') return result;
+  result.record.at = now;
   room.game = result.state;
   room.seq += 1;
   // Only what both players may see: no ranks.
@@ -209,7 +235,7 @@ export function respondDraw(room: RoomData, player: Player, accept: boolean): st
 }
 
 export function requestRematch(room: RoomData, player: Player, now: number): string | null {
-  if (room.phase !== 'finished' || !room.seats[0] || !room.seats[1]) return 'Rematch is not available';
+  if (room.phase !== 'finished' || !room.seats[0] || !room.seats[1] || room.ranked) return 'Rematch is not available';
   if (room.seats[other(player)]!.left) return 'Your opponent has left';
   if (room.rematchFrom === other(player)) {
     room.firstPlayer = other(room.firstPlayer);
@@ -218,6 +244,11 @@ export function requestRematch(room: RoomData, player: Player, now: number): str
     room.rematchFrom = player;
   }
   return null;
+}
+
+/** A ranked game that is over but not yet in the database. */
+export function needsResult(room: RoomData): boolean {
+  return room.phase === 'finished' && !!room.ranked && !room.ranked.result;
 }
 
 export function sendChat(room: RoomData, player: Player, text: string, now: number): string | null {
@@ -270,13 +301,15 @@ export function roomView(room: RoomData, player: Player, now: number, seen: Seen
       avatar: cleanAvatar(s.avatar),
       connected: !s.left && now - seen[p] < ONLINE_SECONDS * 1000,
       ready: s.setup !== null,
+      ...(s.account ? { rating: s.account.rating } : {}),
     };
   };
+  const result = room.ranked?.result;
   return {
     code: room.code,
     version: room.version,
     isPublic: room.isPublic,
-    map: cleanMap(room.map),
+    map: cleanMap(room.seats[player]?.map ?? room.map),
     you: player,
     seats: [seat(0), seat(1)],
     phase: room.phase,
@@ -292,6 +325,15 @@ export function roomView(room: RoomData, player: Player, now: number, seen: Seen
     moveCount: g?.history.length ?? 0,
     log: g ? moveLog(g, player) : [],
     chat: room.chat ?? [],
+    ranked: !!room.ranked,
+    ratingChange: result
+      ? {
+          before: result.before[player],
+          after: result.after[player],
+          counted: result.counted,
+          blockedUntil: result.blockedUntil[player],
+        }
+      : null,
   };
 }
 
@@ -318,6 +360,7 @@ function moveLog(g: GameState, viewer: Player): LogEntry[] {
 
 function startSetup(room: RoomData, now: number): void {
   room.phase = 'setup';
+  if (room.ranked) room.ranked.startedAt = now;
   room.isPublic = false;
   room.game = null;
   room.lastMove = null;

@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { MeshoptSimplifier } from 'three/examples/jsm/libs/meshopt_simplifier.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Rank, type AvatarId } from '@gog/shared';
+import { tracked } from '../loading.ts';
 import { LOW_QUALITY } from './quality.ts';
 
 /**
@@ -107,14 +108,17 @@ function waveFlag(g: THREE.BufferGeometry, rest: Float32Array, t: number, phase:
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map<string, Promise<GLTF>>();
 
-function load(rank: Rank, uniform: AvatarId): Promise<GLTF> {
+/** `quiet` downloads are not waited for by the loading screen. */
+function load(rank: Rank, uniform: AvatarId, quiet = false): Promise<GLTF> {
   const path = `${uniform}/${FILE[rank]}`;
   let p = cache.get(path);
   if (!p) {
-    p = loader.loadAsync(`${import.meta.env.BASE_URL}models/${path}.glb`).then(async (gltf) => {
+    const run = async (onProgress?: (e: ProgressEvent) => void) => {
+      const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${path}.glb`, onProgress);
       if (LOW_QUALITY) await lighten(gltf);
       return gltf;
-    });
+    };
+    p = quiet ? run() : tracked(430_000, run);
     // A failed download may be tried again the next time the piece is needed.
     p.catch(() => cache.delete(path));
     cache.set(path, p);
@@ -177,10 +181,13 @@ const RANKS = Object.values(Rank).filter((r): r is Rank => typeof r === 'number'
  * Start downloading an army (about 6.5 MB) so its pieces appear without pop-in. The plain soldier
  * that stands in for hidden pieces comes first.
  */
-export async function preloadArmy(uniform: AvatarId): Promise<void> {
-  await load(Rank.Private, uniform).catch(() => {});
-  await Promise.all(RANKS.map((r) => load(r, uniform).catch(() => {})));
+export async function preloadArmy(uniform: AvatarId, quiet = false): Promise<void> {
+  await loadStandIn(uniform).catch(() => {});
+  await Promise.all(RANKS.map((r) => load(r, uniform, quiet).catch(() => {})));
 }
+
+/** The plain soldier that stands in for the opponent's hidden pieces. */
+export const loadStandIn = (uniform: AvatarId): Promise<GLTF> => load(Rank.Private, uniform);
 
 export interface GlbInstance {
   root: THREE.Group;

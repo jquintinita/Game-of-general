@@ -1,6 +1,7 @@
 import type { RoomView } from '@gog/shared';
 import { useLobby } from '../lobby.ts';
 import { useGame } from '../store.ts';
+import { ChatBar } from './Lounge.tsx';
 import { themeInfo } from '../scene/themes.ts';
 
 async function copyText(text: string) {
@@ -41,7 +42,7 @@ export function WaitingRoom({ view }: { view: RoomView }) {
 
   return (
     <div className="screen lobby">
-      <div className="panel lobby-card rise-in">
+      <div className="panel lobby-card waiting-card rise-in">
         <p className="eyebrow">Private room</p>
         <div className="room-code" aria-label={`Room code ${view.code.split('').join(' ')}`}>
           {view.code.split('').map((c, i) => (
@@ -75,6 +76,7 @@ export function WaitingRoom({ view }: { view: RoomView }) {
             {invited.length ? `Waiting for ${invited.join(', ')} to answer…` : 'Waiting for opponent…'}
           </p>
         </div>
+        <ChatBar />
         <button className="btn btn-ghost" onClick={leave}>
           Leave
         </button>

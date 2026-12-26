@@ -33,6 +33,8 @@ const LEVEL_KEY = 'gog-level';
 export const CPU_CODE = 'VS-CPU';
 const POLL_MS = 1000;
 const POLL_HIDDEN_MS = 4000;
+/** While waiting for a ranked opponent, ask the server to look again this often. */
+const RANKED_RETRY_MS = 5000;
 
 export interface Notice {
   id: number;
@@ -52,6 +54,8 @@ export interface GameStore {
   /** The view before `view`, so the scene can animate pieces that just disappeared. */
   prevView: RoomView | null;
   queued: boolean;
+  /** The quick match being waited for is a ranked one. */
+  queuedRanked: boolean;
   notices: Notice[];
   /** Piece selected for moving (playing) or square selected for swapping (setup). */
   selectedId: string | null;
@@ -62,8 +66,10 @@ export interface GameStore {
 
   setName(name: string): void;
   setAvatar(avatar: AvatarId): void;
-  /** The map is used only if this player ends up creating the room. */
+  /** Only this player sees the map; the opponent sees the one they chose. */
   quickMatch(map: MapId): void;
+  /** Looks for an opponent with similar points. The player must be signed in. */
+  rankedMatch(map: MapId): void;
   /** Starts a game against the computer, played entirely in this browser. */
   playComputer(map: MapId, level: Difficulty): void;
   cancelQueue(): void;
@@ -148,7 +154,7 @@ export const useGame = create<GameStore>((set, get) => {
     const current = get().view;
     if (current && current.code === view.code && view.version < current.version) return; // stale reply
     if (view.phase === 'waiting' && view.isPublic) {
-      set({ queued: true, view: null, prevView: null });
+      set({ queued: true, queuedRanked: view.ranked, view: null, prevView: null });
       return;
     }
     const prev = current;
@@ -303,10 +309,31 @@ export const useGame = create<GameStore>((set, get) => {
     return request({ action, ...session, ...extra } as ApiRequest);
   };
 
+  /** Asks for a ranked opponent; `waiting` is the seat this browser already waits in. */
+  let lastSearch = 0;
+  const search = async (avatar: AvatarId, waiting: Session, map?: MapId) => {
+    try {
+      const res = await post({ action: 'rankedMatch', map, avatar, ...waiting });
+      if (session?.token !== waiting.token) {
+        // Cancelled, or in another room, meanwhile: give up the seat this found.
+        if (res.ok && res.session) void post({ action: 'leave', ...res.session }).catch(() => {});
+        return;
+      }
+      handle(res);
+    } catch {
+      set({ connected: false });
+    }
+  };
+
   // Polling loop: the server pushes nothing, so each client asks about once a second.
   const pollOnce = async () => {
     if (!session || local) return;
     const polled = session;
+    if (get().queued && get().queuedRanked && Date.now() - lastSearch > RANKED_RETRY_MS) {
+      lastSearch = Date.now();
+      await search(get().avatar, polled);
+      return;
+    }
     const since = get().view?.code === polled.code ? get().view?.version : undefined;
     try {
       const res = await post({ action: 'poll', ...polled, since });
@@ -345,6 +372,7 @@ export const useGame = create<GameStore>((set, get) => {
     view: null,
     prevView: null,
     queued: false,
+    queuedRanked: false,
     notices: [],
     selectedId: null,
     selectedSquare: null,
@@ -378,6 +406,10 @@ export const useGame = create<GameStore>((set, get) => {
     },
     quickMatch(map) {
       void request({ action: 'quickMatch', name: get().name, map, avatar: get().avatar });
+    },
+    rankedMatch(map) {
+      lastSearch = Date.now();
+      void request({ action: 'rankedMatch', map, avatar: get().avatar });
     },
     cancelQueue() {
       void act('leave');

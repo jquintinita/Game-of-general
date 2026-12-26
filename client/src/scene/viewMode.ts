@@ -3,6 +3,7 @@ import { isThemeId, type ThemeId } from './themes.ts';
 
 const LABELS_KEY = 'gog-labels';
 const THEME_KEY = 'gog-theme';
+const LOBBY_MAP_KEY = 'gog-lobby-map';
 const MOVES_KEY = 'gog-moves';
 const LABEL_SIZE_KEY = 'gog-label-size';
 
@@ -19,9 +20,9 @@ function storedLabelSize(): number {
   }
 }
 
-function storedTheme(): ThemeId {
+function storedMap(key: string): ThemeId {
   try {
-    const v = localStorage.getItem(THEME_KEY);
+    const v = localStorage.getItem(key);
     return isThemeId(v) ? v : 'classic';
   } catch {
     return 'classic';
@@ -57,10 +58,13 @@ export interface ViewMode {
   labelSize: number;
   /** The moves panel on the right side. */
   moves: boolean;
-  /** Board theme (scenery around the board). */
+  /** The map picked last for a new game. */
   theme: ThemeId;
+  /** The scenery behind the lobby, chosen on the profile. Games never use it. */
+  lobbyMap: ThemeId;
   toggleFreeCam(): void;
   setTheme(theme: ThemeId): void;
+  setLobbyMap(map: ThemeId): void;
   toggleLabels(): void;
   setLabelSize(size: number): void;
   toggleMoves(): void;
@@ -71,7 +75,8 @@ export const useViewMode = create<ViewMode>((set, get) => ({
   labels: storedLabels(),
   labelSize: storedLabelSize(),
   moves: storedMoves(),
-  theme: storedTheme(),
+  theme: storedMap(THEME_KEY),
+  lobbyMap: storedMap(LOBBY_MAP_KEY),
   setTheme: (theme) => {
     try {
       localStorage.setItem(THEME_KEY, theme);
@@ -79,6 +84,14 @@ export const useViewMode = create<ViewMode>((set, get) => ({
       /* private mode: keep it for this visit only */
     }
     set({ theme });
+  },
+  setLobbyMap: (lobbyMap) => {
+    try {
+      localStorage.setItem(LOBBY_MAP_KEY, lobbyMap);
+    } catch {
+      /* private mode: keep it for this visit only */
+    }
+    set({ lobbyMap });
   },
   toggleFreeCam: () => set({ freeCam: !get().freeCam }),
   toggleLabels: () => {

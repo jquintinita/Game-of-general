@@ -1,13 +1,17 @@
+import { randomUUID } from 'node:crypto';
 import {
   Room as R,
   cleanAvatar,
   cleanMap,
+  matchWindow,
+  waitText,
   type ApiRequest,
   type ApiResponse,
   type AvatarId,
   type MapId,
   type Player,
 } from '@gog/shared';
+import type { Accounts, Player as Account } from './accounts.ts';
 import { ApiError } from './error.ts';
 import { Lounge, type Visitor } from './lounge.ts';
 import type { Store } from './store.ts';
@@ -17,6 +21,16 @@ const ROOM_TTL = 2 * 60 * 60;
 /** Write a player's "last seen" at most this often, to keep Redis commands low. */
 const SEEN_WRITE_MS = 4000;
 const QUEUE_KEY = 'gog:queue';
+/** Players waiting for a ranked game: account id to their waiting room. */
+const RANKED_KEY = 'gog:ranked';
+/** A waiting player must have been seen this recently to be given an opponent. */
+const WAITING_MS = 8000;
+
+interface Waiting {
+  code: string;
+  rating: number;
+  since: number;
+}
 
 const roomKey = (code: string) => `gog:room:${code}`;
 const seenKey = (code: string, p: Player) => `gog:seen:${code}:${p}`;
@@ -32,14 +46,19 @@ export class GameApi {
   constructor(
     private readonly store: Store,
     private readonly now: () => number = Date.now,
+    /** Missing when the server has no accounts: ranked games are then off. */
+    private readonly accounts: Accounts | null = null,
   ) {
     this.lounge = new Lounge(store, now);
   }
 
-  /** `connection` tells callers apart for the public chat's limits; it is not an identity. */
-  async handle(input: unknown, connection = ''): Promise<ApiResponse> {
+  /**
+   * `connection` tells callers apart for the public chat's limits; it is not an identity.
+   * `session` is the secret from the account cookie, if any.
+   */
+  async handle(input: unknown, connection = '', session: string | null = null): Promise<ApiResponse> {
     try {
-      return await this.dispatch(parseRequest(input), connection);
+      return await this.dispatch(parseRequest(input), connection, session);
     } catch (e) {
       if (e instanceof ApiError) return { ok: false, error: e.message, ...(e.gone ? { gone: true } : {}) };
       console.error(e);
@@ -47,12 +66,14 @@ export class GameApi {
     }
   }
 
-  private async dispatch(req: ApiRequest, connection: string): Promise<ApiResponse> {
+  private async dispatch(req: ApiRequest, connection: string, session: string | null): Promise<ApiResponse> {
     switch (req.action) {
       case 'createRoom':
         return this.create(req.name, false, req.map, req.avatar);
       case 'quickMatch':
         return this.quickMatch(req.name, req.map, req.avatar);
+      case 'rankedMatch':
+        return this.rankedMatch(await this.accounts?.player(session), req.map, req.avatar, req.code, req.token);
       case 'joinRoom':
         return this.join(req.code, req.name, req.avatar);
       case 'poll':
@@ -113,7 +134,13 @@ export class GameApi {
     return joined;
   }
 
-  private async create(name: string, isPublic: boolean, map?: MapId, avatar?: AvatarId): Promise<ApiResponse> {
+  private async create(
+    name: string,
+    isPublic: boolean,
+    map?: MapId,
+    avatar?: AvatarId,
+    account?: Account,
+  ): Promise<ApiResponse> {
     const now = this.now();
     for (let attempt = 0; attempt < 5; attempt++) {
       const code = R.newCode();
@@ -122,7 +149,8 @@ export class GameApi {
       const [existing] = await this.store.mget([roomKey(code)]);
       if (existing) continue;
       const room = R.newRoom(code, isPublic, cleanMap(map));
-      const seat = R.join(room, name, now, avatar)!;
+      if (account) room.ranked = { matchId: randomUUID(), startedAt: now };
+      const seat = R.join(room, name, now, avatar, account && { id: account.id, rating: account.rating })!;
       await this.save(room);
       await this.markSeen(code, seat.player, now);
       await this.store.del(lockKey(roomKey(code)));
@@ -131,14 +159,22 @@ export class GameApi {
     throw new ApiError('Could not create a room, please try again');
   }
 
-  private async join(rawCode: string, name: string, avatar?: AvatarId): Promise<ApiResponse> {
+  /** `map` is only for matched strangers, who each see their own. */
+  private async join(
+    rawCode: string,
+    name: string,
+    avatar?: AvatarId,
+    account?: Account,
+    map?: MapId,
+  ): Promise<ApiResponse> {
     const code = normalizeCode(rawCode);
     return this.withLock(roomKey(code), async () => {
       const now = this.now();
       const room = await this.load(code);
-      if (!room) throw new ApiError('Room not found');
+      // A ranked room only takes the player the ranked queue sends.
+      if (!room || !!room.ranked !== !!account) throw new ApiError('Room not found');
       if (room.phase !== 'waiting') throw new ApiError('That game has already started');
-      const seat = R.join(room, name, now, avatar);
+      const seat = R.join(room, name, now, avatar, account && { id: account.id, rating: account.rating }, map);
       if (!seat) throw new ApiError('Room is full');
       await this.save(room);
       await this.markSeen(code, seat.player, now);
@@ -157,13 +193,102 @@ export class GameApi {
         const hostOnline = seen[0] > 0 && now - seen[0] < 8000;
         if (room && room.phase === 'waiting' && room.isPublic && room.seats[0] && hostOnline) {
           await this.store.del(QUEUE_KEY);
-          return this.join(waitingCode, name, avatar);
+          return this.join(waitingCode, name, avatar, undefined, map);
         }
       }
       const res = await this.create(name, true, map, avatar);
       if (res.ok && res.session) await this.store.set(QUEUE_KEY, res.session.code, 120);
       return res;
     });
+  }
+
+  /**
+   * Seats a signed-in player against the waiting player closest in points, or keeps them waiting.
+   * Waiting browsers ask again every few seconds, and the allowed gap in points grows with the wait.
+   */
+  private async rankedMatch(
+    me: Account | null | undefined,
+    map?: MapId,
+    avatar?: AvatarId,
+    code?: string,
+    token?: string,
+  ): Promise<ApiResponse> {
+    if (!this.accounts) throw new ApiError('Ranked games are not available yet');
+    // `gone` also takes a waiting browser out of the queue.
+    if (!me) throw new ApiError('Please sign in first', true);
+    if (me.blockedUntil) {
+      throw new ApiError(
+        `You quit a ranked game early. Play ranked again in ${waitText(me.blockedUntil - this.now())}.`,
+        true,
+      );
+    }
+    return this.withLock(RANKED_KEY, async () => {
+      const now = this.now();
+      let own = code ? await this.load(code) : null;
+      const seat = own ? R.seatOfToken(own, String(token)) : null;
+      if (seat === null || !own?.ranked || own.seats[seat]?.account?.id !== me.id) own = null;
+      // An opponent was found since the browser last heard.
+      if (own && own.phase !== 'waiting')
+        return { ok: true, view: R.roomView(own, seat!, now, await this.seen(own.code)) };
+
+      const queue = await this.store.hgetall(RANKED_KEY);
+      const waiting = new Map(Object.entries(queue).map(([id, v]) => [id, JSON.parse(v) as Waiting]));
+      const mine = waiting.get(me.id);
+      const since = own && mine?.code === own.code ? mine.since : now;
+      waiting.delete(me.id);
+
+      const gone: string[] = [];
+      let best: { id: string; code: string; gap: number } | null = null;
+      await Promise.all(
+        [...waiting].map(async ([id, w]) => {
+          const [room, seen] = await Promise.all([this.load(w.code), this.seen(w.code)]);
+          const host = room?.seats.findIndex((s) => s?.account?.id === id) ?? -1;
+          if (!room || room.phase !== 'waiting' || host < 0 || now - seen[host] >= WAITING_MS) {
+            gone.push(id);
+            return;
+          }
+          const gap = Math.abs(w.rating - me.rating);
+          if (gap <= matchWindow(now - Math.min(since, w.since)) && (!best || gap < best.gap)) {
+            best = { id, code: w.code, gap };
+          }
+        }),
+      );
+      const match = best as { id: string; code: string } | null;
+      if (match) {
+        const joined = await this.join(match.code, me.name, avatar, me, own?.map ?? map);
+        await this.store.hdel(RANKED_KEY, [...gone, match.id, me.id]);
+        if (own) await this.store.del(roomKey(own.code));
+        return joined;
+      }
+      if (gone.length) await this.store.hdel(RANKED_KEY, gone);
+      let res: ApiResponse;
+      if (own) {
+        await this.markSeen(own.code, seat!, now);
+        res = { ok: true, view: R.roomView(own, seat!, now, await this.seen(own.code)) };
+      } else {
+        res = await this.create(me.name, true, map, avatar, me);
+      }
+      const roomCode = own?.code ?? (res.ok ? res.session?.code : undefined);
+      if (roomCode) {
+        const entry: Waiting = { code: roomCode, rating: me.rating, since };
+        await this.store.hset(RANKED_KEY, { [me.id]: JSON.stringify(entry) });
+      }
+      return res;
+    });
+  }
+
+  private unsettled(room: R.RoomData): boolean {
+    return this.accounts !== null && R.needsResult(room);
+  }
+
+  /** Puts a finished ranked game in the database. If that fails, the next poll tries again. */
+  private async settle(room: R.RoomData): Promise<void> {
+    if (!this.unsettled(room)) return;
+    try {
+      room.ranked!.result = await this.accounts!.record(room);
+    } catch (e) {
+      console.error('Ranked result not saved yet:', e);
+    }
   }
 
   private async poll(code: string, token: string, since?: number): Promise<ApiResponse> {
@@ -179,11 +304,11 @@ export class GameApi {
     }
     // A deadline passed or someone vanished: apply it under the lock.
     const probe = structuredClone(room);
-    if (R.tick(probe, now, seen)) {
+    if (R.tick(probe, now, seen) || this.unsettled(room)) {
       room = await this.withLock(roomKey(code), async () => {
         const fresh = (await this.load(code))!;
         seen = await this.seen(code);
-        if (R.tick(fresh, this.now(), seen)) await this.save(fresh);
+        if (R.tick(fresh, this.now(), seen) || this.unsettled(fresh)) await this.save(fresh);
         return fresh;
       });
     }
@@ -222,6 +347,7 @@ export class GameApi {
   }
 
   private async save(room: R.RoomData): Promise<void> {
+    await this.settle(room);
     room.version += 1;
     await this.store.set(roomKey(room.code), JSON.stringify(room), ROOM_TTL);
   }
@@ -269,6 +395,8 @@ function parseRequest(input: unknown): ApiRequest {
     case 'createRoom':
     case 'quickMatch':
       return { action: b.action, name: str('name'), map: cleanMap(b.map), avatar: cleanAvatar(b.avatar) };
+    case 'rankedMatch':
+      return { action: 'rankedMatch', map: cleanMap(b.map), avatar: cleanAvatar(b.avatar), code, token };
     case 'joinRoom':
       return { action: 'joinRoom', code, name: str('name'), avatar: cleanAvatar(b.avatar) };
     case 'poll':

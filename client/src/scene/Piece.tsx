@@ -66,7 +66,7 @@ useGame.subscribe((s) => {
   const theirs = uniformOf(s, you === 0 ? 1 : 0);
   if (armies === mine + theirs) return;
   armies = mine + theirs;
-  void preloadArmy(mine).then(() => preloadArmy(theirs));
+  void preloadArmy(mine).then(() => preloadArmy(theirs, true)); // their ranks only show at the end
 });
 
 export interface PieceItem {

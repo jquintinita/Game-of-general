@@ -12,7 +12,9 @@ The lobby has a public chat with a list of players online, who can be invited to
 (`packages/shared/src/moderation.ts`), and players can mute or report each other.
 Against the computer there are three levels (`packages/shared/src/ai.ts`, and `aiHard.ts` for Hard). None of them sees
 hidden ranks.
-Not yet built: accounts, ratings, match history.
+Players can sign in with Google for ranked matches: Elo points, military ranks, a profile and a leaderboard. Guests can
+play everything else. Every ranked game is saved with its setups and timed moves.
+Not yet built: replays, spectators, tournaments.
 
 ## Stack
 
@@ -37,6 +39,15 @@ Open two browser windows to play yourself.
 npm test             # rules + API tests
 npm run typecheck
 ```
+
+## Accounts and ranked games
+
+- `packages/shared/src/rating.ts`: points and military ranks. `server/src/accounts.ts`: sign-in, profiles, results.
+  `server/src/db.ts`: Postgres tables, created on first use
+- Set `DATABASE_URL` (Postgres, such as Neon) and `GOOGLE_CLIENT_ID` (a Google web client with the site's address under
+  Authorized JavaScript origins). Without both, the game runs with guest play only and hides the ranked button
+- A local server uses an in-memory Postgres and a test sign-in, so no setup is needed
+- To run the account tests against a real, empty Postgres: `TEST_DATABASE_URL=postgres://... npx vitest run server`
 
 ## Deploy (Vercel)
 

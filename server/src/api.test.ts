@@ -48,6 +48,15 @@ describe('game API', () => {
     expect(odd.view!.map).toBe('classic');
   });
 
+  it('shows each quick-match player the map they chose', async () => {
+    const t = setup();
+    const a = (await t.ok({ action: 'quickMatch', name: 'Alice', map: 'mayon' })).session as Session;
+    const joined = await t.ok({ action: 'quickMatch', name: 'Bob', map: 'boracay' });
+    expect(joined.view).toMatchObject({ phase: 'setup', map: 'boracay' });
+    expect((await t.ok({ action: 'poll', ...a })).view!.map).toBe('mayon');
+    expect((await t.ok({ action: 'poll', ...(joined.session as Session) })).view!.map).toBe('boracay');
+  });
+
   it('plays a whole game; enemy ranks never leak before the end', async () => {
     const t = setup();
     const { a, b, pa, pb } = await startGame(t);

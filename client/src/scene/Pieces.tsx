@@ -26,13 +26,13 @@ import { Piece, type PieceItem } from './Piece.tsx';
 /** Delay after T_DEATH until the toppling loser hits the board and shatters. */
 const SHATTER_DELAY = 0.36;
 
-/** A small static muster for the lobby backdrop. */
+/** A small static muster for the lobby backdrop, behind and beside the player's commander. */
 const LOBBY: PieceItem[] = [
   { key: 'l1', owner: 0, rank: Rank.FiveStarGeneral, x: 4, y: 1, interactive: false },
-  { key: 'l2', owner: 0, rank: Rank.Captain, x: 2, y: 2, interactive: false },
+  { key: 'l2', owner: 0, rank: Rank.Captain, x: 5, y: 2, interactive: false },
   { key: 'l3', owner: 0, rank: Rank.Spy, x: 6, y: 2, interactive: false },
-  { key: 'l4', owner: 0, rank: Rank.Private, x: 3, y: 3, interactive: false },
-  { key: 'l5', owner: 0, rank: Rank.Flag, x: 5, y: 0, interactive: false },
+  { key: 'l4', owner: 0, rank: Rank.Private, x: 4, y: 3, interactive: false },
+  { key: 'l5', owner: 0, rank: Rank.Flag, x: 3, y: 4, interactive: false },
   { key: 'l6', owner: 1, rank: Rank.Colonel, x: 4, y: 6, interactive: false },
   { key: 'l7', owner: 1, rank: Rank.Major, x: 6, y: 5, interactive: false },
   { key: 'l8', owner: 1, rank: null, x: 2, y: 5, interactive: false },

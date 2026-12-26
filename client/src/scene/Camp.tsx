@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { Player } from '@gog/shared';
+import { tracked } from '../loading.ts';
 import { LOW_QUALITY } from './quality.ts';
 import { upgradeThemeMaterial } from './themeMaterials.ts';
 import type { ThemeId } from './themes.ts';
@@ -12,7 +13,9 @@ const loader = new GLTFLoader();
 let campPromise: Promise<GLTF> | null = null;
 function loadCamp(): Promise<GLTF> {
   if (!campPromise) {
-    campPromise = loader.loadAsync(`${import.meta.env.BASE_URL}themes/camp.glb`).then((g) => {
+    campPromise = tracked(635_000, (onProgress) =>
+      loader.loadAsync(`${import.meta.env.BASE_URL}themes/camp.glb`, onProgress),
+    ).then((g) => {
       g.scene.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
@@ -150,7 +153,11 @@ export function Camp({
       fx.light.intensity = fx.base * (0.85 + 0.1 * Math.sin(t * 13 + fx.seed) + 0.06 * Math.sin(t * 23 + fx.seed * 2));
       fx.puffs.forEach((p, k) => {
         const life = (t * 0.32 + k / fx.puffs.length + fx.seed) % 1;
-        p.position.set(Math.sin(t * 0.7 + k * 2 + fx.seed) * 0.12 * life, (0.45 + life * 1.9) * fx.scale, Math.cos(t * 0.5 + k) * 0.08 * life);
+        p.position.set(
+          Math.sin(t * 0.7 + k * 2 + fx.seed) * 0.12 * life,
+          (0.45 + life * 1.9) * fx.scale,
+          Math.cos(t * 0.5 + k) * 0.08 * life,
+        );
         p.scale.setScalar((0.12 + life * 0.38) * fx.scale);
         (p.material as THREE.MeshBasicMaterial).opacity = 0.32 * Math.sin(life * Math.PI);
       });

@@ -6,3 +6,4 @@ export type { RoomData, Seat, Seen } from './room.ts';
 export * from './ai.ts';
 export { thinkHard } from './aiHard.ts';
 export * from './moderation.ts';
+export * from './rating.ts';

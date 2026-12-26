@@ -2,6 +2,7 @@ import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { accountsFromEnv } from './accounts.ts';
 import { GameApi } from './api.ts';
 import { apiHandler } from './http.ts';
 import { storeFromEnv } from './store.ts';
@@ -18,7 +19,9 @@ const MIME: Record<string, string> = {
   '.svg': 'image/svg+xml',
 };
 
-const api = apiHandler(new GameApi(storeFromEnv()));
+const store = storeFromEnv();
+const accounts = await accountsFromEnv(store);
+const api = apiHandler(new GameApi(store, Date.now, accounts), accounts);
 
 createServer((req, res) => {
   const path = decodeURIComponent((req.url ?? '/').split('?')[0]);
