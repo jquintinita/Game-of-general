@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useGame } from '../store.ts';
-import { isMuted, setMuted, sfx, subscribeMuted } from './sound.ts';
+import { getEffectsVolume, isMuted, setEffectsVolume, setMuted, sfx, subscribeMuted } from './sound.ts';
 import { GAITS, T_END } from '../scene/anim.ts';
 
 /** Current time, refreshed every `ms` while `active`. */
@@ -31,6 +31,11 @@ export function formatClock(secs: number) {
 export function useMuted(): [boolean, (v: boolean) => void] {
   const muted = useSyncExternalStore(subscribeMuted, isMuted, isMuted);
   return [muted, setMuted];
+}
+
+export function useEffectsVolume(): [number, (v: number) => void] {
+  const v = useSyncExternalStore(subscribeMuted, getEffectsVolume, getEffectsVolume);
+  return [v, setEffectsVolume];
 }
 
 /** How long the game-over sound and screen wait, so the last move or fight is seen first. */
