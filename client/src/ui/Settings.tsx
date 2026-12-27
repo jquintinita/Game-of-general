@@ -1,6 +1,6 @@
 import { useAmbienceVolume, useMusicVolume } from './ambience.ts';
 import { Modal } from './common.tsx';
-import { useMuted } from './hooks.ts';
+import { useEffectsVolume, useMuted } from './hooks.ts';
 import { LABEL_SIZE_MAX, LABEL_SIZE_MIN, useViewMode } from '../scene/viewMode.ts';
 
 function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
@@ -52,6 +52,7 @@ export function Settings({ onClose, onRules }: { onClose: () => void; onRules: (
   const [muted, setMuted] = useMuted();
   const [ambience, setAmbience] = useAmbienceVolume();
   const [music, setMusic] = useMusicVolume();
+  const [effects, setEffects] = useEffectsVolume();
   const { labels, moves, labelSize, toggleLabels, toggleMoves, setLabelSize } = useViewMode();
   // Turning a volume up says that the player wants to hear it.
   const volume = (set: (v: number) => void) => (v: number) => {
@@ -75,6 +76,7 @@ export function Settings({ onClose, onRules }: { onClose: () => void; onRules: (
           <Check label="Sound on" checked={!muted} onChange={() => setMuted(!muted)} />
           <Slider label="Music" value={music} onChange={volume(setMusic)} />
           <Slider label="Map sound" value={ambience} onChange={volume(setAmbience)} />
+          <Slider label="Game sounds" value={effects} onChange={volume(setEffects)} />
         </section>
         <section>
           <h3 className="field-label">Battle</h3>

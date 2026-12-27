@@ -4,14 +4,47 @@
  */
 
 const MUTE_KEY = 'gog-muted';
+const EFFECTS_KEY = 'gog-effects-volume';
+/** Loudness of the effects with their slider at 100%. */
+const FULL = 0.55;
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let muted = typeof localStorage !== 'undefined' && localStorage.getItem(MUTE_KEY) === '1';
+let effects = storedEffects();
 const listeners = new Set<() => void>();
 
+/**
+ * The effects volume saved in this browser. On the first visit since the slider was added, players
+ * who already had both the music and the map sound at 0 wanted silence, so they start at 0 too.
+ */
+function storedEffects(): number {
+  try {
+    const saved = localStorage.getItem(EFFECTS_KEY);
+    const v = Number(saved);
+    if (saved !== null && v >= 0 && v <= 1) return v;
+    const off = (key: string) => {
+      const other = localStorage.getItem(key);
+      return other !== null && Number(other) === 0;
+    };
+    const first = off('gog-music-level') && off('gog-map-volume') ? 0 : 1;
+    localStorage.setItem(EFFECTS_KEY, String(first));
+    return first;
+  } catch {
+    return 1;
+  }
+}
+
+const level = () => (muted ? 0 : effects * FULL);
+
+/** Applies the volume at once, also to a sound that is still playing. */
+function applyLevel() {
+  if (master && ctx) master.gain.setTargetAtTime(level(), ctx.currentTime, 0.03);
+  listeners.forEach((l) => l());
+}
+
 function audio(): { ac: AudioContext; out: GainNode } | null {
-  if (muted) return null;
+  if (level() === 0) return null;
   try {
     if (!ctx) {
       const AC =
@@ -19,7 +52,7 @@ function audio(): { ac: AudioContext; out: GainNode } | null {
       if (!AC) return null;
       ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = 0.55;
+      master.gain.value = level();
       master.connect(ctx.destination);
     }
     if (ctx.state === 'suspended') void ctx.resume();
@@ -36,9 +69,24 @@ export function isMuted() {
 export function setMuted(value: boolean) {
   muted = value;
   localStorage.setItem(MUTE_KEY, value ? '1' : '0');
-  listeners.forEach((l) => l());
+  applyLevel();
 }
 
+export function getEffectsVolume() {
+  return effects;
+}
+
+export function setEffectsVolume(value: number) {
+  effects = Math.max(0, Math.min(1, value));
+  try {
+    localStorage.setItem(EFFECTS_KEY, String(effects));
+  } catch {
+    /* private mode: keep it for this visit only */
+  }
+  applyLevel();
+}
+
+/** Calls the listener when the mute button or the effects volume changes. */
 export function subscribeMuted(listener: () => void) {
   listeners.add(listener);
   return () => {
