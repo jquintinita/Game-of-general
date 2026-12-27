@@ -166,6 +166,27 @@ describe('moves', () => {
     expect(r.state.winner).toBe(0);
   });
 
+  it('a flag that attacks any other piece is lost and ends the game', () => {
+    for (const player of [0, 1] as Player[]) {
+      const enemy: Player = player === 0 ? 1 : 0;
+      for (const { rank } of RANKS.filter((r) => r.rank !== Rank.Flag)) {
+        const s = stateWith(
+          [
+            { owner: player, rank: Rank.Flag, x: 4, y: 3 },
+            { owner: player, rank: Rank.Major, x: 0, y: 3 },
+            { owner: enemy, rank, x: 4, y: 4 },
+            { owner: enemy, rank: Rank.Flag, x: 8, y: 4 },
+          ],
+          player,
+        );
+        const r = applyMove(s, player, 'id0', { x: 4, y: 4 });
+        if (typeof r === 'string') throw new Error(r);
+        expect(r.state).toMatchObject({ phase: 'finished', winner: enemy, endReason: 'flag-captured' });
+        expect(r.state.pieces.map((p) => p.id)).toEqual(['id1', 'id2', 'id3']);
+      }
+    }
+  });
+
   it('flag on far row with no adjacent enemy wins at once', () => {
     const s = stateWith([
       { owner: 0, rank: Rank.Flag, x: 4, y: 6 },

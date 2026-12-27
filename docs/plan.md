@@ -59,6 +59,7 @@ Moving onto an enemy piece is a challenge. The arbiter compares ranks secretly a
 - Spy vs Spy and Private vs Private split.
 - Any piece, including the Flag, captures the enemy Flag. If the two Flags meet, the one that moved (the challenger) wins.
 - The Flag loses to every piece that challenges it.
+- A Flag that challenges any piece other than the enemy Flag is lost, and its owner loses the game.
 
 ### The arbiter
 
