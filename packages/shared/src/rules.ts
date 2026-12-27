@@ -42,7 +42,7 @@ export function neighbors(s: Square): Square[] {
 /**
  * Who survives a challenge. Attacker is the piece that moved.
  * - Any piece takes the Flag; a Flag that attacks the enemy Flag wins.
- * - A Flag that attacks anything else loses.
+ * - A Flag that attacks anything else loses, and `applyMove` ends the game.
  * - Equal ranks split (both removed).
  * - Spy beats every rank from Sergeant up; the Private beats the Spy.
  * - Otherwise the higher rank wins.
@@ -173,6 +173,8 @@ export function applyMove(state: GameState, player: Player, pieceId: string, to:
     }
     next = { ...next, pieces };
     if (target.rank === Rank.Flag) return { state: finish(next, player, 'flag-captured'), record };
+    // A Flag that attacks anything but the enemy Flag is lost, and the game with it.
+    if (mover.rank === Rank.Flag) return { state: finish(next, other(player), 'flag-captured'), record };
   } else {
     mover.x = to.x;
     mover.y = to.y;

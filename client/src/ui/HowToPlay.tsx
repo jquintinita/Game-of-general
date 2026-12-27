@@ -51,6 +51,7 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
               <li>The Spy eliminates every officer from Sergeant up, Generals included.</li>
               <li>A Private eliminates the Spy.</li>
               <li>Any piece captures the Flag. A Flag attacking the enemy Flag wins.</li>
+              <li>A Flag attacking any other piece is lost, and the game with it.</li>
             </ul>
           </div>
           <div>
