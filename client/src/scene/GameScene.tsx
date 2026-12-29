@@ -351,7 +351,7 @@ function useThemeScenery(): (LoadedTheme & { id: ThemeId }) | null {
 // Floor level around the War Room table (Board's floor disc sits at -FRAME_H + 0.06).
 const TABLE_FLOOR_Y = -0.28;
 
-function World() {
+export function World() {
   const side = useGame((s) => s.view?.you ?? null);
   const phase = useGame((s) => s.view?.phase ?? null);
   const won = useGame((s) => !!s.view && s.view.phase === 'finished' && s.view.winner === s.view.you);
@@ -385,7 +385,7 @@ function World() {
           <Lightformer form="ring" intensity={1.5} color="#ffb070" position={[6, 4, -2]} scale={3} />
         </Environment>
       )}
-      <CameraRig side={side} themed={!!look} />
+      {!(window as any).__film && <CameraRig side={side} themed={!!look} />}
       {!LOW_QUALITY && <PostFX />}
       {scenery && (
         <primitive
@@ -397,7 +397,7 @@ function World() {
         />
       )}
       {scenery && look?.board && (
-        <Camp theme={scenery.id} side={side} scenery={scenery.scene} ground={look.ground ?? -0.3} />
+        !(window as any).__nocamp && <Camp theme={scenery.id} side={side} scenery={scenery.scene} ground={look.ground ?? -0.3} />
       )}
       {/* The War Room table stands in an army camp too, on the floor around it. */}
       {classic && <Camp theme="classic" side={side} y={TABLE_FLOOR_Y} />}

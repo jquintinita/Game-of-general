@@ -55,6 +55,6 @@ export function PostFX() {
   }, [composer, gl, size.width, size.height]);
   useEffect(() => () => composer.dispose(), [composer]);
   // Priority 1 takes over rendering from react-three-fiber.
-  useFrame(() => composer.render(), 1);
+  useFrame(() => { if (!(window as any).__skip) composer.render(); }, 1);
   return null;
 }
